@@ -159,14 +159,14 @@ private struct ExerciseFigureView: UIViewRepresentable {
     let isPlaying: Bool
 
     func makeUIView(context: Context) -> ExerciseFigureUIView { ExerciseFigureUIView(figure: figure) }
-    func updateUIView(_ view: ExerciseFigureUIView, context: Context) { view.isPlaying = isPlaying }
+    func updateUIView(_ view: ExerciseFigureUIView, context: Context) { view.isMoving = isPlaying }
 }
 
 /// Moves the figure on every frame, and only while it is on screen.
 private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
     private let figure: ExerciseFigure
     private var link: CADisplayLink?
-    var isPlaying = false { didSet { updateLink() } }
+    var isMoving = false { didSet { updateLink() } }
 
     init(figure: ExerciseFigure) {
         self.figure = figure
@@ -192,7 +192,7 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
     }
 
     private func updateLink() {
-        let runs = isPlaying && window != nil
+        let runs = isMoving && window != nil
         guard runs != (link != nil) else { return }
         link?.invalidate()
         link = nil
