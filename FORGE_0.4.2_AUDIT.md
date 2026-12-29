@@ -35,7 +35,7 @@ The last column of each table says how the fix was checked. `FORGE_0.4.2_CHANGEL
 | M2 | Exported files stayed in the temporary folder. | `BackupService.swift` | The folder is emptied after saving and at launch | code review |
 | M3 | The previous result and the prefilled weight ignored how the exercise was logged (weight, assistance, time), and used only the first entry when an exercise appeared twice in a workout. | `WorkoutStore.swift` | Same exercise and same kind only, all entries of the workout | `previousResultMatchesTheKind` |
 | M4 | The workout list showed a smaller volume than the workout itself when body weight was needed and not stored with the workout. | `TrainingView.swift` | Both use the same record | `listAndDetailsShareOneRecord` |
-| M5 | The finished workout numbered warm-ups as sets ("Seria 1" was a warm-up in the editor and the first set in the summary). | `WorkoutDetailView.swift` | Same numbering as in the editor | screenshot |
+| M5 | The finished workout numbered warm-ups as sets ("Seria 1" was a warm-up in the editor and the first set in the summary). | `WorkoutDetailView.swift` | Same numbering as in the editor | code review |
 | M6 | Unticking every set of a finished workout left an empty workout in the history. | `WorkoutStore.swift` | Such an edit is undone and explained; deleting is a separate action | `aFinishedWorkoutCannotBecomeEmpty` |
 | M7 | A workout that was never ended lasted all night. | `WorkoutStore.swift` | If the last set is over 3 hours old, the workout ends at that set | `aForgottenWorkoutEndsAtItsLastSet` |
 | M8 | The rest timer was lost when iOS closed the app. | `WorkoutStore.swift` | It is rebuilt from the last ticked set | `restSurvivesARelaunch` |
@@ -93,10 +93,10 @@ Backup encryption and every failure of it, photos in backups, opening a database
 
 ## 6. Result of the last run
 
-Commit `66cbb23`, cloud Mac, Xcode 26, iPhone 17 Pro simulator, 2026-12-29. All passed, none was skipped or switched off.
+Commit `66cbb23`, cloud Mac, Xcode 26, iPhone 17 Pro simulator, 2026-12-29. All 131 passed, none was removed or switched off.
 
-- 72 tests of calculations, days, food values, muscles and the anatomy model
-- 49 tests of the database, backups, Apple Health import, reminders and the workout logic
+- 72 tests of calculations, days, food values, muscles and the anatomy model. One of them asks the real Open Food Facts; it runs only on request and passed in a separate run
+- 49 tests of the database, backups, Apple Health import, reminders and the workout logic, and 1 that draws the animation of all 55 exercises
 - 9 screen tests, among them saving a backup in Files, a refused wrong password and restoring it
 
 **Not covered by any test**, because it needs hardware or a signature from Apple: installation, camera and scanner, delivery and sound of notifications, vibration, Apple Health with a free account, recording on a real watch and its connection with the iPhone, smoothness and battery use. The steps are in `FORGE_DEVICE_TEST_CHECKLIST.md`.
