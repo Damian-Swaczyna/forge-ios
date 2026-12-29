@@ -139,9 +139,7 @@ private struct MacroChart: View {
         .chartForegroundStyleScale(["Białko": Color.seriesProtein, "Węglowodany": Color.seriesCarbs, "Tłuszcz": Color.seriesFat])
         .chartLegend(position: .bottom, alignment: .leading)
         .chartXAxis {
-            AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(Color.forgeSecondary)
-            }
+            BarDateAxis(dates: days.map(\.date), unit: unit)
         }
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { _ in
