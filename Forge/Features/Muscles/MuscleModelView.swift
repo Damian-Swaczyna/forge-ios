@@ -229,7 +229,7 @@ final class MuscleScene {
         return geometry
     }
 
-    private static func neutral(_ tissue: AnatomyModel.Tissue, fibres: UIImage) -> SCNMaterial {
+    private static func neutral(_ tissue: AnatomyModel.Tissue, fibres: CGImage?) -> SCNMaterial {
         switch tissue {
         case .muscle, .neutral: material(UIColor(white: 0.52, alpha: 1), roughness: 0.55, fibres: fibres)
         case .tendon: material(UIColor(white: 0.68, alpha: 1), roughness: 0.5, fibres: fibres)
@@ -238,7 +238,7 @@ final class MuscleScene {
         }
     }
 
-    private static func material(_ color: UIColor, roughness: CGFloat, fibres: UIImage?) -> SCNMaterial {
+    private static func material(_ color: UIColor, roughness: CGFloat, fibres: CGImage?) -> SCNMaterial {
         let material = SCNMaterial()
         material.lightingModel = .blinn
         material.diffuse.contents = color
@@ -255,27 +255,28 @@ final class MuscleScene {
     }
 
     /// Fine streaks along the muscle, drawn once. The seed is fixed, so the figure always looks the same.
-    private static func fibreTexture() -> UIImage {
-        let size = CGSize(width: 256, height: 512)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
+    /// Plain 8-bit RGBA: UIGraphicsImageRenderer may pick a pixel format that Metal refuses.
+    private static func fibreTexture() -> CGImage? {
+        let width = 256, height = 512
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         var seed: UInt64 = 7
         func random() -> CGFloat {
             seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return CGFloat(seed >> 40) / CGFloat(1 << 24)
         }
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            UIColor(white: 0.93, alpha: 1).setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-            for _ in 0..<520 {
-                let width = 0.6 + random() * 2.2, height = 120 + random() * 320
-                let x = random() * size.width, y = random() * size.height
-                (random() < 0.62 ? UIColor(white: 0.45, alpha: 0.10 + random() * 0.18) : UIColor(white: 1, alpha: 0.12 + random() * 0.2)).setFill()
-                // Drawn again on the other side of each edge, so the repeat has no seam.
-                for dx in [0, -size.width] { for dy in [0, -size.height] { UIBezierPath(ovalIn: CGRect(x: x + dx, y: y + dy, width: width, height: height)).fill() } }
-            }
+        func fill(_ white: CGFloat, _ alpha: CGFloat) { context.setFillColor(red: white, green: white, blue: white, alpha: alpha) }
+        fill(0.93, 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        for _ in 0..<520 {
+            let w = 0.6 + random() * 2.2, h = 120 + random() * 320
+            let x = random() * CGFloat(width), y = random() * CGFloat(height)
+            if random() < 0.62 { fill(0.45, 0.10 + random() * 0.18) } else { fill(1, 0.12 + random() * 0.2) }
+            // Drawn again on the other side of each edge, so the repeat has no seam.
+            for dx in [0, -CGFloat(width)] { for dy in [0, -CGFloat(height)] { context.fillEllipse(in: CGRect(x: x + dx, y: y + dy, width: w, height: h)) } }
         }
+        return context.makeImage()
     }
 
     private static func mix(_ a: UIColor, _ b: UIColor, _ t: Double) -> UIColor {
