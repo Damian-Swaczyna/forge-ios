@@ -197,7 +197,7 @@ struct DataView: View {
                 if let backup { ShareLink(item: backup, preview: SharePreview(backup.name)) { Label("Zapisz kopię danych", systemImage: "square.and.arrow.up") } }
                 Button { isImporting = true } label: { Label("Przywróć z kopii", systemImage: "square.and.arrow.down") }
             } header: { Text("Kopia") } footer: {
-                Text("Kopia zawiera profil, treningi, pomiary, suplementy i dietę. Nie zawiera zdjęć ćwiczeń ani danych z Apple Zdrowie, które wrócą po ponownym połączeniu. Przywracanie dodaje tylko brakujące dane. Plik nie jest szyfrowany, więc trzymaj go w bezpiecznym miejscu.")
+                Text("Kopia zawiera profil, treningi, pomiary, suplementy i dietę. Nie zawiera zdjęć ćwiczeń ani sylwetki, ani danych z Apple Zdrowie, które wrócą po ponownym połączeniu. Przywracanie dodaje tylko brakujące dane. Plik nie jest szyfrowany, więc trzymaj go w bezpiecznym miejscu.")
             }
             Section {
                 if let csv { ShareLink(item: csv, preview: SharePreview(csv.name)) { Label("Eksportuj treningi do CSV", systemImage: "tablecells") } }
@@ -240,6 +240,9 @@ struct PrivacyView: View {
             Section("Internet") {
                 Text("FORGE łączy się z internetem tylko wtedy, gdy szukasz produktu lub skanujesz kod. Do Open Food Facts trafia wtedy sam kod albo szukany tekst. Posiłki, treningi i dane o zdrowiu nie są nigdzie wysyłane.")
             }
+            Section("Zdjęcia sylwetki") {
+                Text("FORGE trzyma własną kopię bez danych o miejscu. Nie ma jej w aplikacji Zdjęcia ani w pliku z kopią danych, a po usunięciu nie da się jej odzyskać.")
+            }
             Section("Kopie") {
                 Text("Dane mogą trafić do kopii zapasowej iPhone'a, jeśli masz ją włączoną. Plik z ekranu „Eksport i kopia danych” trafia tylko tam, gdzie go zapiszesz.")
             }
@@ -247,7 +250,7 @@ struct PrivacyView: View {
                 Text("Jeśli połączysz Apple Zdrowie, FORGE tylko odczytuje dane i trzyma ich kopię na tym iPhonie. Niczego tam nie zapisuje i nigdzie ich nie wysyła.")
             }
             Section("Uprawnienia") {
-                Text("FORGE prosi o zgodę na powiadomienia dopiero wtedy, gdy włączysz przypomnienie. Aparat służy tylko do odczytania kodu, a obraz nie jest zapisywany. Dostęp do zdjęć obejmuje tylko te, które wybierzesz.")
+                Text("FORGE prosi o zgodę na powiadomienia dopiero wtedy, gdy włączysz przypomnienie. Aparat służy do odczytania kodu kreskowego, z którego obraz nie jest zapisywany, i do zdjęć sylwetki. Dostęp do zdjęć obejmuje tylko te, które wybierzesz.")
             }
         }
         .forgeScreen()

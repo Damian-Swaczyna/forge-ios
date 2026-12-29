@@ -95,7 +95,7 @@ final class BodyMeasurement {
     var sample: Sample { Sample(date: date, value: value) }
 }
 
-/// Stored on the device only. The screen for it arrives in stage 4.
+/// Stored on the device only.
 @Model
 final class ProgressPhoto {
     var id: UUID = UUID()
