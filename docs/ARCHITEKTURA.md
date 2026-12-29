@@ -32,9 +32,14 @@ tools/anatomy           skrypty tworzące rysunek mięśni
 postać, a obok niej osobny obraz każdej z 20 partii i mapę dotyku. Aplikacja barwi warstwy niezależnie. W rysunku otwarto cienkie
 powięzie, które w ciele zasłaniają prosty brzucha, prostownik grzbietu i mięśnie równoległoboczne.
 
-**Obracany model 3D powstaje z tych samych siatek.** `render_anatomy.py --export` upraszcza je, usuwa trójkąty niewidoczne z zewnątrz,
-zapisuje cieniowanie i kierunek włókien, a mięśnie parzyste zapisuje raz (aplikacja robi odbicie). Plik `Anatomy3D.bin` ma pół megabajta.
-Czyta go `AnatomyModel` w `ForgeCore`, a rysuje SceneKit.
+**Obracany model 3D powstaje z tych samych siatek.** `render_anatomy.py --export` upraszcza je, usuwa trójkąty niewidoczne z zewnątrz
+i liczy cieniowanie. `build_model.py` dodaje stawy i zapisuje `Anatomy3D.bin` (0,7 MB), a mięśnie parzyste zapisuje raz (aplikacja robi
+odbicie). Czyta go `AnatomyModel` w `ForgeCore`, a rysuje SceneKit.
+
+**Animacje ćwiczeń to ruch tej samej postaci, a nie filmy.** `rig.py` mówi, który staw porusza którym punktem siatki. `motions.py` opisuje
+pozycję początkową, końcową i sprzęt każdego z 55 ćwiczeń, a `solver.py` wylicza z tego ustawienie rąk i nóg. Wynik (`Motions.bin`, 0,2 MB)
+to 9 póz na ćwiczenie, między którymi aplikacja płynnie przechodzi. `sheet.py` rysuje pozy do sprawdzenia bez Maca. Ruch jest poglądowy:
+uproszczone maszyny i ustawienia nie zastępują trenera. Własne ćwiczenia nie mają animacji.
 
 **Zalecenia to jawne reguły, a nie model AI.** `Coach` porównuje białko, sen, przerwy i ostatnie serie z celami. Każde zalecenie pokazuje
 swoje dane, a gdy ich brakuje, milczy. Skład ciała liczy się tylko z wpisanego pomiaru tkanki tłuszczowej, nigdy z samej masy.

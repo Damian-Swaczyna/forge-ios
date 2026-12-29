@@ -20,6 +20,9 @@ Zalecenia po treningu (białko, sen, następny trening), każde z danymi, z któ
 Zdjęcia sylwetki z porównaniem, skład ciała z wpisanych pomiarów, analiza objętości i proporcji, statystyki treningu, obracany model
 3D mięśni. Osobna aplikacja na zegarek: czas, tętno, kalorie i odhaczanie serii.
 
+## Po etapie 4
+Liczba treningów na partię w tygodniu. Animacje wszystkich wbudowanych ćwiczeń z podświetlonymi mięśniami.
+
 ## Czego nie da się sprawdzić bez iPhone'a
 - wyświetlenie powiadomienia o suplemencie i o końcu przerwy
 - wibracje

@@ -15,7 +15,7 @@ ap.add_argument("stl"); ap.add_argument("out")
 ap.add_argument("--height", type=int, default=2400)
 ap.add_argument("--samples", type=int, default=96)
 ap.add_argument("--views", default="front,back")
-ap.add_argument("--export", action="store_true", help="write the 3D model (anatomy3d.bin) instead of images")
+ap.add_argument("--export", action="store_true", help="write the simplified meshes (parts.pkl) for build_model.py instead of images")
 args = ap.parse_args()
 os.makedirs(args.out, exist_ok=True)
 
@@ -240,24 +240,14 @@ if args.export:
                 if tree.ray_cast(p, Vector(d), .35)[0] is None: hit += a
             out[i] = hit / w if w else 0
         return out
-    parts, blob = [], b""
-    merged = {}
+    # One entry per mesh. build_model.py adds the joints and writes the app's file.
+    import pickle
+    out = []
     for name, (k, g, v, n, f, uv) in data.items():
-        ao = light(v, n); f = f[ao[f].max(1) > .015]
-        key = (k, g, name.endswith("_R")); merged.setdefault(key, []).append((v, n, f, uv, ao))
-    for (k, g, sym), items in sorted(merged.items()):
-        b = 0; V, N_, F, U, A = [], [], [], [], []
-        for v, n, f, uv, ao in items: V.append(v); N_.append(n); F.append(f + b); U.append(uv); A.append(ao); b += len(v)
-        v, n, f, uv, ao = map(np.concatenate, (V, N_, F, U, A))
-        used = np.unique(f); re_ = np.zeros(len(v), int); re_[used] = np.arange(len(used)); f = re_[f]
-        assert len(used) < 65536, (k, g, len(used))
-        rec = np.zeros(len(used), dtype=[("p", "<i2", 3), ("n", "i1", 3), ("a", "u1"), ("t", "<i2", 2)])
-        rec["p"] = np.round(v[used] * 1000 * 16); rec["n"] = np.round(n[used] * 127); rec["a"] = np.round(ao[used] * 255); rec["t"] = np.clip(np.round(uv[used] * 32), -32768, 32767)
-        parts.append({"kind": k, "muscle": ORDER[g - 1] if g else None, "mirrored": bool(sym), "vertices": len(used), "indices": f.size})
-        blob += rec.tobytes() + f.astype("<u2").tobytes()
-        print(parts[-1])
-    head = json.dumps(parts, separators=(",", ":")).encode(); head += b" " * (-len(head) % 4)
-    open(os.path.join(args.out, "anatomy3d.bin"), "wb").write(b"FORGE3D1" + struct.pack("<I", len(head)) + head + blob)
+        ao = light(v, n)
+        out.append({"id": name[:-2] if name.endswith("_R") else name, "kind": k, "muscle": ORDER[g - 1] if g else None, "mirrored": name.endswith("_R"),
+                    "v": v * 1000, "n": n, "f": f[ao[f].max(1) > .003], "uv": uv, "ao": ao})
+    pickle.dump(out, open(os.path.join(args.out, "parts.pkl"), "wb"))
     raise SystemExit
 
 # --- lighting, camera

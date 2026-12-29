@@ -29,6 +29,7 @@ struct ExerciseDetailView: View {
                 if let data = exercise.imageData, let image = UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().clipShape(.rect(cornerRadius: Space.radius)).accessibilityLabel("Zdjęcie ćwiczenia")
                 }
+                ExerciseAnimation(slug: exercise.slug, intensities: settings.highlighter.byRole(exercise.involvements))
                 MuscleStage(intensities: settings.highlighter.byRole(exercise.involvements), height: 300)
                 VStack(alignment: .leading, spacing: Space.s) {
                     muscles("Główne", .primary)

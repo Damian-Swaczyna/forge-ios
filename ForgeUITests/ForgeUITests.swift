@@ -141,6 +141,37 @@ final class ForgeUITests: XCTestCase {
         shot("20-supplements")
     }
 
+    /// The figure moves on the exercise page, stops when asked and turns when dragged.
+    func testExerciseAnimation() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        app.tabBars.buttons["Trening"].tap()
+        app.buttons["Ćwiczenia"].firstMatch.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("Przysiad ze sztangą")
+        let squat = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Przysiad ze sztangą'")).firstMatch
+        XCTAssertTrue(squat.waitForExistence(timeout: 5))
+        squat.tap()
+        let figure = app.descendants(matching: .any)["exerciseAnimation"].firstMatch
+        XCTAssertTrue(figure.waitForExistence(timeout: 20))
+        sleep(1)
+        shot("22-animation")
+        let first = figure.screenshot().pngRepresentation
+        Thread.sleep(forTimeInterval: 0.7)
+        XCTAssertNotEqual(first, figure.screenshot().pngRepresentation, "The figure must move")
+        app.buttons["animationPlayPause"].tap()
+        XCTAssertTrue(app.buttons["Odtwórz animację"].waitForExistence(timeout: 3))
+        sleep(1)
+        let still = figure.screenshot().pngRepresentation
+        sleep(1)
+        XCTAssertEqual(still, figure.screenshot().pngRepresentation, "A stopped figure must stay still")
+        figure.swipeLeft()
+        sleep(1)
+        XCTAssertNotEqual(still, figure.screenshot().pngRepresentation, "Dragging must turn the figure")
+        shot("23-animation-turned")
+    }
+
     /// Search online, scan by typing a code, add an unknown product, and find it again without the internet.
     func testFoodLookup() {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestFood")

@@ -96,6 +96,10 @@ final class MuscleScene {
 
     let scene = SCNScene()
     let camera = SCNNode()
+    /// Holds the figure in the directions of the file. Equipment goes here too.
+    let body = SCNNode()
+    /// The joints that move the figure. Empty when it stands still.
+    private(set) var bones: [SCNNode] = []
     private let turntable = SCNNode()
     private let tilt = SCNNode()
     private var materials: [MuscleGroup: SCNMaterial] = [:]
@@ -113,10 +117,17 @@ final class MuscleScene {
         }.value
     }
 
-    init(model: AnatomyModel) {
+    init(model: AnatomyModel, motion: ExerciseMotions.Motion? = nil) {
         let fibres = Self.fibreTexture()
         var others: [AnatomyModel.Tissue: SCNMaterial] = [:]
-        let body = SCNNode()
+        if motion != nil {
+            bones = model.joints.map { joint in
+                let bone = SCNNode()
+                bone.simdPosition = joint
+                body.addChildNode(bone)
+                return bone
+            }
+        }
         for part in model.parts {
             let material: SCNMaterial
             if let muscle = part.muscle {
@@ -128,11 +139,22 @@ final class MuscleScene {
             }
             let node = SCNNode(geometry: Self.geometry(part, material: material))
             node.name = part.muscle?.rawValue
+            if motion != nil {
+                // Bending opens small gaps between muscles; the inner sides close them.
+                material.isDoubleSided = true
+                node.skinner = Self.skinner(part, geometry: node.geometry, bones: bones, joints: model.joints)
+            }
             body.addChildNode(node)
         }
         // The file is z up with the face towards -y. SceneKit is y up and looks along -z.
         body.eulerAngles.x = -.pi / 2
-        body.position = SCNVector3(0, -0.815, -0.09)
+        if let motion {
+            body.position = SCNVector3(-motion.center.x, -motion.center.z, motion.center.y)
+            yaw = -motion.yaw * .pi / 180
+            pitch = motion.pitch * .pi / 180
+        } else {
+            body.position = SCNVector3(0, -0.815, -0.09)
+        }
         turntable.addChildNode(body)
         tilt.addChildNode(turntable)
         scene.rootNode.addChildNode(tilt)
@@ -142,7 +164,7 @@ final class MuscleScene {
         camera.camera?.orthographicScale = Self.restingScale
         camera.camera?.zNear = 0.1
         camera.camera?.zFar = 10
-        camera.position = SCNVector3(0, Self.restingHeight, 3)
+        camera.position = SCNVector3(0, motion == nil ? Self.restingHeight : 0, 3)
         scene.rootNode.addChildNode(camera)
         light(.directional, 950, from: SCNVector3(-2.2, 2.4, 2.6))
         light(.directional, 260, from: SCNVector3(2.4, 0.6, 2))
@@ -204,7 +226,22 @@ final class MuscleScene {
         tilt.eulerAngles.x = pitch
     }
 
+    /// Makes a movement fill the view.
+    func fit(halfWidth: Float, halfHeight: Float, aspect: Float) {
+        camera.camera?.orthographicScale = Double(max(halfHeight, halfWidth / max(0.1, aspect)) * 1.04)
+    }
+
     // MARK: Building
+
+    private static func skinner(_ part: AnatomyModel.Part, geometry: SCNGeometry?, bones: [SCNNode], joints: [SIMD3<Float>]) -> SCNSkinner {
+        let n = part.positions.count / 3
+        let weights = SCNGeometrySource(data: part.weights.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: .boneWeights, vectorCount: n, usesFloatComponents: true,
+                                        componentsPerVector: 4, bytesPerComponent: 4, dataOffset: 0, dataStride: 16)
+        let indices = SCNGeometrySource(data: Data(part.bones), semantic: .boneIndices, vectorCount: n, usesFloatComponents: false,
+                                        componentsPerVector: 4, bytesPerComponent: 1, dataOffset: 0, dataStride: 4)
+        let inverse = joints.map { NSValue(scnMatrix4: SCNMatrix4MakeTranslation(-$0.x, -$0.y, -$0.z)) }
+        return SCNSkinner(baseGeometry: geometry, bones: bones, boneInverseBindTransforms: inverse, boneWeights: weights, boneIndices: indices)
+    }
 
     private static func geometry(_ part: AnatomyModel.Part, material: SCNMaterial) -> SCNGeometry {
         func source(_ values: [Float], _ semantic: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource {
