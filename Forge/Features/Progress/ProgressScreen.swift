@@ -52,7 +52,7 @@ private struct BodyProgress: View {
                     Text(kind.title).font(.forgeTitle)
                     Spacer()
                     if !items.isEmpty { NavigationLink("Lista") { MeasurementListView(kind: kind) }.font(.subheadline).tint(Color.forgeAccentText) }
-                    Button { adding = kind } label: { Image(systemName: "plus").frame(width: 44, height: 36) }
+                    Button { adding = kind } label: { Image(systemName: "plus").frame(width: 44, height: 44).contentShape(Rectangle()) }
                         .tint(Color.forgeAccentText).accessibilityLabel("Dodaj pomiar: \(kind.title)")
                 }
                 if samples.isEmpty {

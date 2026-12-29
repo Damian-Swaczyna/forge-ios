@@ -223,7 +223,7 @@ final class BackupTests {
     @Test func unknownExercisesAreCreatedOnce() throws {
         var backup = Backup()
         let item = Backup.Item(slug: "future-machine", name: "Maszyna przyszłości", kind: "weighted", isPerSide: false, bodyweightFraction: 0, notes: "", restSeconds: 60,
-                               sets: [.init(weightKg: 50, reps: 10, seconds: 0, isWarmup: false)])
+                               sets: [.init(weightKg: 50, reps: 10, seconds: 0, rpe: nil, isWarmup: false, completedAt: nil, restedSeconds: nil)])
         backup.workouts = (1...3).map { .init(id: UUID(), name: "T", startedAt: .now.addingTimeInterval(Double(-$0) * 86_400), endedAt: .now.addingTimeInterval(Double(-$0) * 86_400 + 60), notes: "", source: "forge", bodyweightKg: nil, items: [item, item]) }
         let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).forgebackup")
         var writer = try BackupWriter(url: url, password: testPassword, parts: 1)

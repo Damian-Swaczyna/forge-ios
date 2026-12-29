@@ -194,7 +194,7 @@ struct ExerciseCard: View {
             Button("Usuń ćwiczenie", systemImage: "trash", role: .destructive) {
                 if item.orderedSets.contains(where: \.isCompleted) { confirmsRemoval = true } else { withAnimation(.snappy) { store.remove(item) } }
             }
-        } label: { Image(systemName: "ellipsis").frame(width: 44, height: 36).contentShape(Rectangle()) }
+        } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
             .accessibilityLabel("Opcje ćwiczenia \(item.exerciseName)")
     }
 }

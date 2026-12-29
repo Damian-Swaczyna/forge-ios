@@ -44,7 +44,7 @@ The last column of each table says how the fix was checked. `FORGE_0.4.2_CHANGEL
 | M12 | Two reminder updates at the same time could bring back a removed reminder. | `NotificationService.swift` | Updates run one after another, only the newest counts | `remindersAreReplacedNotAdded` |
 | M13 | Failed saves in nutrition, supplements, photos and profile were ignored. | `NutritionStore.swift`, `SupplementStore.swift` and others | Every save reports its error | code review |
 | M14 | With FORGE left open past midnight, the start screen and the nutrition tab stayed on yesterday, so food was logged to the wrong day. | `RootView.swift`, `HomeView.swift`, `NutritionView.swift` | Both follow the current day | code review |
-| M15 | "Low protein" advice ignored that protein was unknown for some of the food. | `Coach.swift` | No advice from incomplete data | `CoachTests` |
+| M15 | "Low protein" advice ignored that protein was unknown for some of the food. | `Coach.swift` | No advice from incomplete data | `incompleteProteinGivesNoAdvice` |
 | M16 | Restoring could create two meals of the same name, or two measurements, on one day. | `BackupService.swift` | Merged by day | `BackupTests` |
 | M17 | Deleting an exercise with ticked sets from a workout happened at once, without a question. | `WorkoutSessionView.swift` | It asks first when sets are ticked | code review |
 

@@ -24,7 +24,7 @@ struct BodyCompositionCard: View {
                 Text("Skład ciała").font(.forgeTitle)
                 Spacer()
                 if all.contains(where: { $0.kind == .bodyFat }) { NavigationLink("Lista") { MeasurementListView(kind: .bodyFat) }.font(.subheadline).tint(Color.forgeAccentText) }
-                Button { adding = true } label: { Image(systemName: "plus").frame(width: 44, height: 36) }
+                Button { adding = true } label: { Image(systemName: "plus").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .tint(Color.forgeAccentText).accessibilityLabel("Dodaj pomiar tkanki tłuszczowej")
             }
             if let last = shown.last {

@@ -119,6 +119,8 @@ struct Chip: View {
                 .frame(minHeight: 38)
                 .foregroundStyle(isOn ? Color.forgeOnAccent : Color.forgeText)
                 .background(isOn ? Color.forgeAccent : Color.forgeRaised, in: .capsule)
+                // Reacts to touches a little outside the shape, 44 points in all.
+                .contentShape(Rectangle().inset(by: -3))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
