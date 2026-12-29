@@ -15,6 +15,7 @@ struct ForgeApp: App {
                     .environment(services.workouts)
                     .environment(services.router)
                     .environment(services.health)
+                    .environment(services.watch)
                     .environment(\.notifications, services.notifications)
                     .environment(\.foodCatalog, services.foodCatalog)
                     .modelContainer(services.container)
@@ -33,6 +34,7 @@ struct AppServices {
     let notifications: NotificationService
     let workouts: WorkoutStore
     let health: HealthSync
+    let watch: WatchLink
     let router = AppRouter()
     var foodCatalog: any FoodCatalog = OpenFoodFacts()
 
@@ -43,6 +45,7 @@ struct AppServices {
         notifications = NotificationService()
         workouts = WorkoutStore(context: container.mainContext, settings: settings, notifications: notifications)
         health = HealthSync(reader: reader, workouts: workouts, settings: settings)
+        watch = WatchLink(workouts: workouts, settings: settings)
     }
 
     static func launch() -> Result<AppServices, any Error> {
@@ -50,7 +53,9 @@ struct AppServices {
             #if DEBUG
             if let test = try UITestSupport.services() { return test }
             #endif
-            return try AppServices(container: Database.container(), settings: AppSettings())
+            let services = try AppServices(container: Database.container(), settings: AppSettings())
+            services.watch.start()
+            return services
         }
     }
 }

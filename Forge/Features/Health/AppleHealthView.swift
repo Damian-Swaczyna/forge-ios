@@ -6,6 +6,7 @@ import ForgeCore
 struct AppleHealthView: View {
     @Environment(HealthSync.self) private var health
     @Environment(AppSettings.self) private var settings
+    @Environment(WatchLink.self) private var watch
     @Query private var workouts: [HealthWorkout]
     @Query private var metrics: [HealthMetric]
     @Query(filter: #Predicate<BodyMeasurement> { $0.healthUUID != nil }) private var measurements: [BodyMeasurement]
@@ -20,6 +21,7 @@ struct AppleHealthView: View {
             } else {
                 intro
             }
+            if let text = watchText { Section("Apple Watch") { Text(text) } }
             if let message = health.errorMessage {
                 Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Color.forgeDanger) }
             }
@@ -31,6 +33,14 @@ struct AppleHealthView: View {
         } message: { Text("FORGE usunie swoją kopię tych danych. W Apple Zdrowiu nic się nie zmieni.") }
     }
 
+    private var watchText: String? {
+        switch watch.status {
+        case .unsupported, .notPaired: nil
+        case .notInstalled: "Aplikacji FORGE nie ma jeszcze na zegarku. Zainstalujesz ją w aplikacji Watch na tym iPhonie."
+        case .ready: "Aplikacja na zegarku jest gotowa. Nagrywa tętno i czas, a serie odhaczysz na nadgarstku."
+        }
+    }
+
     private var intro: some View {
         Group {
             Section {
@@ -38,9 +48,9 @@ struct AppleHealthView: View {
                 Label("Treningi i tętno", systemImage: "heart")
                 Label("Kalorie aktywne i spoczynkowe", systemImage: "flame")
                 Label("Kroki, marsz, bieg i rower", systemImage: "figure.walk")
-                Label("Masa ciała i talia", systemImage: "scalemass")
+                Label("Masa ciała, tkanka tłuszczowa i talia", systemImage: "scalemass")
                 Label("Sen, do zaleceń po treningu", systemImage: "bed.double")
-            } footer: { Text("FORGE tylko odczytuje te dane. Niczego nie zapisuje w Apple Zdrowiu i nigdzie ich nie wysyła.") }
+            } footer: { Text("FORGE na iPhonie tylko odczytuje te dane i nigdzie ich nie wysyła. Do Apple Zdrowia zapisuje jedynie trening, który nagrasz aplikacją na Apple Watch.") }
             Section {
                 Button { Task { await health.connect() } } label: { Text(health.isSyncing ? "Wczytuję…" : "Połącz z Apple Zdrowiem") }
                     .buttonStyle(.forgePrimary)

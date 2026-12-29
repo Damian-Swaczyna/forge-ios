@@ -247,7 +247,7 @@ struct PrivacyView: View {
                 Text("Dane mogą trafić do kopii zapasowej iPhone'a, jeśli masz ją włączoną. Plik z ekranu „Eksport i kopia danych” trafia tylko tam, gdzie go zapiszesz.")
             }
             Section("Apple Zdrowie") {
-                Text("Jeśli połączysz Apple Zdrowie, FORGE tylko odczytuje dane i trzyma ich kopię na tym iPhonie. Niczego tam nie zapisuje i nigdzie ich nie wysyła.")
+                Text("Jeśli połączysz Apple Zdrowie, FORGE odczytuje dane i trzyma ich kopię na tym iPhonie. Nigdzie ich nie wysyła. Zapisuje tam tylko trening nagrany aplikacją na Apple Watch.")
             }
             Section("Uprawnienia") {
                 Text("FORGE prosi o zgodę na powiadomienia dopiero wtedy, gdy włączysz przypomnienie. Aparat służy do odczytania kodu kreskowego, z którego obraz nie jest zapisywany, i do zdjęć sylwetki. Dostęp do zdjęć obejmuje tylko te, które wybierzesz.")

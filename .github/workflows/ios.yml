@@ -54,6 +54,20 @@ jobs:
                   if name[:2].isdigit(): os.rename(a["exportedFileName"], name.split("_")[0] + ".png")
           PY
           rm -f manifest.json
+          # The watch app, with fixed values in place of sensors.
+          (
+            set -e
+            watch=$(xcrun simctl list devices available | grep "Apple Watch" | grep -oE "[0-9A-F-]{36}" | head -1)
+            xcrun simctl bootstatus "$watch" -b
+            xcrun simctl install "$watch" ../build/Build/Products/Debug-watchsimulator/ForgeWatch.app
+            n=80
+            for screen in start metrics set rest; do
+              xcrun simctl launch --terminate-running-process "$watch" app.forge.fitness.watchkitapp -forgeTestWatch $screen
+              sleep 6
+              xcrun simctl io "$watch" screenshot "$n-watch-$screen.png"
+              n=$((n + 1))
+            done
+          ) > ../watch.log 2>&1 || { echo "Watch screenshots failed"; tail -15 ../watch.log; }
           git init -q -b ci-screenshots && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-screenshots
@@ -74,6 +88,11 @@ jobs:
           mkdir -p out/Payload
           cp -R build/Build/Products/Release-iphoneos/Forge.app out/Payload/
           # An ad-hoc signature carries the HealthKit entitlement, so that Sideloadly can ask Apple for it.
+          # Two files: signing with a free Apple account can fail on a watch app, so the usual one is for the iPhone only.
+          codesign -f -s - --entitlements Config/ForgeWatch.entitlements out/Payload/Forge.app/Watch/ForgeWatch.app
+          codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
+          (cd out && zip -qry FORGE-watch.ipa Payload)
+          rm -rf out/Payload/Forge.app/Watch
           codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
           codesign -d --entitlements - out/Payload/Forge.app
           cd out && zip -qry FORGE.ipa Payload && rm -rf Payload && ls -l

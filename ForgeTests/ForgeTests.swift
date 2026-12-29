@@ -76,6 +76,29 @@ struct ForgeTests {
         #expect(item.orderedSets.allSatisfy { $0.weightKg == 62.5 })
     }
 
+    @Test func theWatchSeesTheNextSetAndTicksItOnce() throws {
+        let s = try services()
+        #expect(s.watch.currentState() == WatchState())
+        try log("machine-chest-press", [(60, 11), (60, 10)], s, daysAgo: 3)
+        let workout = s.workouts.start(name: "Test")
+        s.workouts.add([try exercise("machine-chest-press", s), try exercise("plank", s)], to: workout)
+        let first = try #require(s.watch.currentState().next)
+        #expect(first.number == 1 && first.count == 2 && first.weight == "60 kg" && !first.isTimed && first.amount > 0)
+        s.watch.complete(WatchSetDone(setID: first.id, amount: 9))
+        s.watch.complete(WatchSetDone(setID: first.id, amount: 5))
+        s.watch.complete(WatchSetDone(setID: UUID(), amount: 5))
+        let sets = try #require(workout.orderedItems.first).orderedSets
+        #expect(sets[0].isCompleted && sets[0].reps == 9 && !sets[1].isCompleted)
+        let state = s.watch.currentState()
+        #expect(state.completedSets == 1 && state.next?.number == 2 && state.next?.amount == 9 && state.restEndsAt != nil)
+        s.watch.complete(WatchSetDone(setID: sets[1].id, amount: 0))
+        #expect(!sets[1].isCompleted)
+        s.watch.complete(WatchSetDone(setID: sets[1].id, amount: 8))
+        #expect(s.watch.currentState().next?.isTimed == true)
+        s.workouts.finish()
+        #expect(s.watch.currentState().workoutName == nil)
+    }
+
     @Test func theModelHasEveryMuscleOnBothSides() async throws {
         let model = try #require(await MuscleScene.load())
         for muscle in MuscleGroup.allCases { #expect(model.parts.count { $0.muscle == muscle } == 2, "\(muscle.rawValue)") }
