@@ -79,13 +79,14 @@ struct AmountView: View {
                     if isFromWeb { Text("Dane z Open Food Facts, wpisane przez wolontariuszy.") }
                 }
             }
-            Button("Popraw wartości", action: onEdit)
+            // Before the correction, so that the main button is on the screen without scrolling.
             VStack(spacing: Space.m) {
                 Button("Dodaj") { onLog(amount, false) }.buttonStyle(.forgePrimary).accessibilityIdentifier("logProduct")
                 Button("Dodaj i wybierz następny") { onLog(amount, true) }.buttonStyle(.forgeSecondary).accessibilityIdentifier("logAndNext")
             }
             .disabled(amount <= 0)
             .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            Button("Popraw wartości", action: onEdit)
         }
         .forgeScreen()
         .navigationTitle("Ilość")
