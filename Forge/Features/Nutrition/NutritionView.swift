@@ -150,6 +150,7 @@ private struct EntryEditor: View {
             }
             .forgeScreen()
             .navigationTitle(entry.name)
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }

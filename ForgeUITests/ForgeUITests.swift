@@ -48,6 +48,14 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Pomiń"].waitForExistence(timeout: 3), "Rest timer should start")
         shot("02-active-workout")
 
+        // Minimise the workout, look around and come back.
+        app.buttons["Zwiń trening"].tap()
+        let bar = app.buttons["Trwa trening. Wróć do niego."].firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("04-minimised")
+        bar.tap()
+
         app.buttons["Zakończ"].tap()
         app.buttons["Zakończ i zapisz"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))

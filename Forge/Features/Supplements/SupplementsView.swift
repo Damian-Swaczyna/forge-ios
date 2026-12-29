@@ -136,6 +136,7 @@ struct SupplementEditor: View {
             }
             .forgeScreen()
             .navigationTitle(supplement == nil ? "Nowy suplement" : "Edytuj suplement")
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }

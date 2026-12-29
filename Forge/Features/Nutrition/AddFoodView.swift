@@ -122,6 +122,7 @@ private struct AmountView: View {
         }
         .forgeScreen()
         .navigationTitle(product.name)
+        .keyboardDoneButton()
         .onAppear { if amount == 0 { amount = product.lastAmount } }
     }
 }
@@ -146,6 +147,7 @@ private struct ProductEditor: View {
         }
         .forgeScreen()
         .navigationTitle(product == nil ? "Nowy produkt" : "Edytuj produkt")
+        .keyboardDoneButton()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Zapisz") {
@@ -184,6 +186,7 @@ private struct QuickEntryView: View {
         }
         .forgeScreen()
         .navigationTitle("Szybki wpis")
+        .keyboardDoneButton()
     }
 }
 
