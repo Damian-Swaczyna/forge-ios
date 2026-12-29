@@ -117,3 +117,31 @@ public enum NutritionPlanner {
         return Macros(kcal: kcal, protein: protein, carbs: carbs, fat: fat, fiber: (kcal / 1000 * 14).rounded())
     }
 }
+
+/// Averages over the days on which something was logged. Empty days are unknown, not zero.
+public struct NutritionSummary: Equatable, Sendable {
+    public var loggedDays = 0
+    public var average = Macros()
+    /// Days within 10% of the calorie target.
+    public var daysOnCalories = 0
+    /// Days with at least 95% of the protein target.
+    public var daysOnProtein = 0
+
+    public init(days: [Macros], target: Macros) {
+        let logged = days.filter { $0.kcal > 0 }
+        guard !logged.isEmpty else { return }
+        loggedDays = logged.count
+        average = logged.reduce(Macros(), +).scaled(toAmount: 100 / Double(logged.count))
+        if target.kcal > 0 { daysOnCalories = logged.count { abs($0.kcal - target.kcal) <= target.kcal * 0.1 } }
+        if target.protein > 0 { daysOnProtein = logged.count { $0.protein >= target.protein * 0.95 } }
+    }
+}
+
+extension Macros {
+    /// Share of energy from protein, carbohydrates and fat, adding up to 1. Nil without macros.
+    public var energyShares: (protein: Double, carbs: Double, fat: Double)? {
+        let total = energyFromMacros
+        guard total > 0 else { return nil }
+        return (protein * 4 / total, carbs * 4 / total, fat * 9 / total)
+    }
+}
