@@ -1,5 +1,6 @@
 name: iOS
 # macOS minutes are limited, so the app is only built when asked for: by hand or by a commit message with [ios].
+# [ipa] builds an unsigned Release .ipa for a real iPhone and puts it on the ci-ipa branch. Sideloadly signs it.
 on:
   workflow_dispatch:
   push:
@@ -53,3 +54,23 @@ jobs:
           git init -q -b ci-screenshots && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-screenshots
+
+  ipa:
+    if: contains(github.event.head_commit.message, '[ipa]')
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for iPhone
+        run: |
+          xcodebuild build -project Forge.xcodeproj -scheme Forge -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; tail -5 build.log; exit 1; }
+      - name: Pack and publish
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/Forge.app out/Payload/
+          cd out && zip -qry FORGE.ipa Payload && rm -rf Payload && ls -l
+          git init -q -b ci-ipa && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "FORGE.ipa of ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-ipa
