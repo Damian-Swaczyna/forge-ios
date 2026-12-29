@@ -17,7 +17,8 @@ i potoczne nazwy ćwiczeń oraz podpowiedź mięśni dla własnych ćwiczeń.
 
 ## 4. Analityka i Apple Watch
 Zalecenia po treningu (białko, sen, następny trening), każde z danymi, z których wynika.
-Zdjęcia sylwetki, trendy diety, szersza analiza objętości, osobna aplikacja na zegarek.
+Zdjęcia sylwetki z porównaniem, skład ciała z wpisanych pomiarów, analiza objętości i proporcji, statystyki treningu, obracany model
+3D mięśni. Osobna aplikacja na zegarek: czas, tętno, kalorie i odhaczanie serii.
 
 ## Czego nie da się sprawdzić bez iPhone'a
 - wyświetlenie powiadomienia o suplemencie i o końcu przerwy
@@ -26,6 +27,8 @@ Zdjęcia sylwetki, trendy diety, szersza analiza objętości, osobna aplikacja n
 - prawdziwe dane z Apple Watch (rozpoznanie zegarka sprawdzają testy na danych zastępczych)
 - działanie Apple Zdrowia po podpisaniu darmowym kontem Apple
 - skanowanie kodu aparatem (symulator nie ma aparatu, więc testy wpisują kod ręcznie)
-- aplikacja na Apple Watch w kolejnym etapie
+- czujniki i zapis treningu na prawdziwym Apple Watch oraz rozmowę zegarka z telefonem (testy sprawdzają logikę i wygląd ekranów)
+- zrobienie zdjęcia sylwetki aparatem
+- instalację aplikacji na zegarku darmowym kontem Apple, dlatego zwykły plik do instalacji jest bez niej
 
 Instalacja na własnym iPhonie wymaga podpisu Apple.

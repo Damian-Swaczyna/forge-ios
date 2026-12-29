@@ -5,13 +5,16 @@ Packages/ForgeCore      czysty Swift, bez UI i bazy danych, testowany także na 
   Domain                mięśnie, typy ćwiczeń, jednostki, migawki treningów
   Catalog               wbudowane ćwiczenia z przypisanymi mięśniami
   Analytics             objętość, 1RM, rekordy, obciążenie mięśni, trendy, zapotrzebowanie
-  Anatomy               położenie warstw rysunku i mapa dotyku
+  Anatomy               położenie warstw rysunku, mapa dotyku, odczyt modelu 3D
+  Coach                 zalecenia i cel na następny trening
+  Watch                 wiadomości między telefonem a zegarkiem
 Forge
   App                   start aplikacji, zakładki
   Models                modele SwiftData i wersja schematu
   Services              jedyne miejsca, które zapisują dane i planują powiadomienia
   DesignSystem          kolory, odstępy, typografia, karty, przyciski, wykresy
   Features              ekrany
+ForgeWatch                aplikacja na Apple Watch
 ForgeTests, ForgeUITests
 tools/anatomy           skrypty tworzące rysunek mięśni
 ```
@@ -26,9 +29,21 @@ tools/anatomy           skrypty tworzące rysunek mięśni
 ## Najważniejsze decyzje
 
 **Mapa mięśni to warstwy 2D z prawdziwego modelu 3D.** Każdy mięsień jest osobną siatką z BodyParts3D. Skrypt renderuje
-postać, a obok niej osobny obraz każdej z 20 partii i mapę dotyku. Aplikacja barwi warstwy niezależnie. Obracany model 3D
-ważyłby dziesiątki megabajtów i wolniej się ładował, a na telefonie nie byłby czytelniejszy. W rysunku otwarto cienkie
+postać, a obok niej osobny obraz każdej z 20 partii i mapę dotyku. Aplikacja barwi warstwy niezależnie. W rysunku otwarto cienkie
 powięzie, które w ciele zasłaniają prosty brzucha, prostownik grzbietu i mięśnie równoległoboczne.
+
+**Obracany model 3D powstaje z tych samych siatek.** `render_anatomy.py --export` upraszcza je, usuwa trójkąty niewidoczne z zewnątrz,
+zapisuje cieniowanie i kierunek włókien, a mięśnie parzyste zapisuje raz (aplikacja robi odbicie). Plik `Anatomy3D.bin` ma pół megabajta.
+Czyta go `AnatomyModel` w `ForgeCore`, a rysuje SceneKit.
+
+**Zalecenia to jawne reguły, a nie model AI.** `Coach` porównuje białko, sen, przerwy i ostatnie serie z celami. Każde zalecenie pokazuje
+swoje dane, a gdy ich brakuje, milczy. Skład ciała liczy się tylko z wpisanego pomiaru tkanki tłuszczowej, nigdy z samej masy.
+
+**Zegarek nagrywa, telefon prowadzi trening.** `ForgeWatch` nagrywa sesję `HKWorkoutSession` i zapisuje ją w Apple Zdrowiu, skąd telefon ją
+importuje i łączy z seriami. Telefon wysyła na zegarek następną serię, a zegarek odsyła identyfikator zrobionej serii, więc powtórzona
+wiadomość niczego nie zmienia.
+
+**Zdjęcia sylwetki** są zmniejszane, tracą metadane (także miejsce) i leżą tylko w bazie aplikacji. Nie ma ich w kopii danych.
 
 **Udział mięśni jest daną, a nie kodem UI.** `ExerciseMuscleMapping` łączy ćwiczenie z mięśniem, rolą i udziałem.
 Seria liczy się dla mięśnia jako: waga roli × udział. Domyślnie główny 100%, pomocniczy 50%, do zmiany w ustawieniach.

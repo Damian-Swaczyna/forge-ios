@@ -186,7 +186,7 @@ struct ExerciseEditor: View {
                     Text(kind == .bodyweight ? "Włącz dla podciągania i dipów. Wyłącz dla brzuszków, gdzie unosisz tylko część ciała." : exercise == nil ? "Na jedną stronę: wpisujesz ciężar jednego hantla, a objętość liczy oba." : "Sposobu zapisu nie można zmienić, bo historia przestałaby być porównywalna.")
                 }
                 Section {
-                    MuscleStage(intensities: roles.mapValues { $0 == .primary ? 1 : 0.45 }, height: 320) { cycle($0) }
+                    MuscleStage(intensities: roles.mapValues { $0 == .primary ? 1 : 0.45 }, height: 320, onTap: { cycle($0) })
                         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                     ForEach(MuscleGroup.allCases) { muscle in
                         Picker(muscle.name, selection: $roles[muscle]) {
