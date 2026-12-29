@@ -101,7 +101,8 @@ final class MuscleScene {
     private var materials: [MuscleGroup: SCNMaterial] = [:]
     private var yaw: Float = 0.35
     private var pitch: Float = 0
-    private static let restingScale = 0.95
+    private static let restingScale = 1.04
+    private static let restingHeight: Float = -0.13
     private static let muscleColor = UIColor(white: 0.60, alpha: 1)
 
     /// Reads the model away from the main thread.
@@ -141,7 +142,7 @@ final class MuscleScene {
         camera.camera?.orthographicScale = Self.restingScale
         camera.camera?.zNear = 0.1
         camera.camera?.zFar = 10
-        camera.position = SCNVector3(0, -0.06, 3)
+        camera.position = SCNVector3(0, Self.restingHeight, 3)
         scene.rootNode.addChildNode(camera)
         light(.directional, 950, from: SCNVector3(-2.2, 2.4, 2.6))
         light(.directional, 260, from: SCNVector3(2.4, 0.6, 2))
@@ -182,7 +183,7 @@ final class MuscleScene {
         SCNTransaction.animationDuration = 0.6
         applyRotation()
         camera.camera?.orthographicScale = Self.restingScale
-        camera.position.y = -0.06
+        camera.position.y = Self.restingHeight
         SCNTransaction.commit()
     }
     func drag(x: Float, y: Float) {
@@ -196,7 +197,7 @@ final class MuscleScene {
         lens.orthographicScale = min(Self.restingScale, max(0.22, old / factor))
         // Keeps the pinched height in place.
         let limit = Float(Self.restingScale - lens.orthographicScale)
-        camera.position.y = min(limit, max(-limit, camera.position.y + 0.06 + height * Float(old - lens.orthographicScale))) - 0.06
+        camera.position.y = min(limit, max(-limit, camera.position.y - Self.restingHeight + height * Float(old - lens.orthographicScale))) + Self.restingHeight
     }
     private func applyRotation() {
         turntable.eulerAngles.y = yaw
