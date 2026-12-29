@@ -27,6 +27,21 @@ public enum Coach {
         return total / 3600
     }
 
+    /// The night before `day` lasts from 6 p.m. to 2 p.m.
+    public static func night(before day: Date, calendar: Calendar = .current) -> DateInterval {
+        let midnight = calendar.startOfDay(for: day)
+        return DateInterval(start: midnight.addingTimeInterval(-6 * 3600), end: midnight.addingTimeInterval(14 * 3600))
+    }
+    /// Hours of sleep per night, dated by the morning. Nights without data are left out, because they are unknown, not sleepless.
+    public static func nights(_ periods: [DateInterval], days: Int, now: Date, calendar: Calendar = .current) -> [Sample] {
+        (0..<days).reversed().compactMap { back in
+            guard let day = calendar.date(byAdding: .day, value: -back, to: calendar.startOfDay(for: now)) else { return nil }
+            let night = night(before: day, calendar: calendar)
+            let own = periods.compactMap { $0.intersection(with: night) }.filter { $0.duration > 0 }
+            return own.isEmpty ? nil : Sample(date: day, value: hours(own))
+        }
+    }
+
     public struct Context: Sendable {
         public var now: Date
         /// Finished workouts, newest first, including the one that was just saved.
@@ -203,7 +218,7 @@ public enum Coach {
     }
 
     /// Smallest common step: dumbbells 2 kg a hand, leg exercises 5 kg, the rest 2.5 kg. In pounds 5, 10 and 5.
-    static func increment(_ e: ExerciseRecord, _ unit: WeightUnit) -> Double {
+    public static func increment(_ e: ExerciseRecord, _ unit: WeightUnit) -> Double {
         let legs: Set<MuscleGroup> = [.quads, .glutes, .hamstrings, .calves]
         let isLegs = e.muscles.contains { $0.role == .primary && legs.contains($0.muscle) }
         guard unit == .kg else { return unit.toKg(isLegs && !e.isPerSide ? 10 : 5) }

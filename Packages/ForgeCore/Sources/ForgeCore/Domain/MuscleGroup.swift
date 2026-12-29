@@ -100,4 +100,17 @@ public struct MuscleInvolvement: Codable, Hashable, Sendable {
             }
         }
     }
+
+    /// A short text for the database, such as "chest:primary:1,triceps:secondary:0.5".
+    public static func encode(_ list: [MuscleInvolvement]) -> String {
+        list.map { "\($0.muscle.rawValue):\($0.role.rawValue):\($0.contribution)" }.joined(separator: ",")
+    }
+    /// Unknown muscles or roles are left out.
+    public static func decode(_ text: String) -> [MuscleInvolvement] {
+        text.split(separator: ",").compactMap { part in
+            let fields = part.split(separator: ":").map(String.init)
+            guard fields.count == 3, let muscle = MuscleGroup(rawValue: fields[0]), let role = MuscleRole(rawValue: fields[1]), let share = Double(fields[2]) else { return nil }
+            return MuscleInvolvement(muscle, role, contribution: share)
+        }
+    }
 }

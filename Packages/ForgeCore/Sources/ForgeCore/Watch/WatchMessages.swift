@@ -27,8 +27,16 @@ public struct WatchState: Codable, Hashable, Sendable {
     public var completedSets: Int
     public var next: NextSet?
     public var restEndsAt: Date?
+    // Optional, so that an iPhone and a watch with different versions still understand each other.
+    public var startedAt: Date?
+    public var totalSets: Int?
+    /// The user records with Apple's Workout app, so FORGE on the watch shouldn't offer its own recording first.
+    public var usesAppleWorkout: Bool?
 
-    public init(workoutName: String? = nil, completedSets: Int = 0, next: NextSet? = nil, restEndsAt: Date? = nil) {
+    public init(workoutName: String? = nil, completedSets: Int = 0, next: NextSet? = nil, restEndsAt: Date? = nil, startedAt: Date? = nil, totalSets: Int? = nil, usesAppleWorkout: Bool? = nil) {
+        self.startedAt = startedAt
+        self.totalSets = totalSets
+        self.usesAppleWorkout = usesAppleWorkout
         self.workoutName = workoutName
         self.completedSets = completedSets
         self.next = next

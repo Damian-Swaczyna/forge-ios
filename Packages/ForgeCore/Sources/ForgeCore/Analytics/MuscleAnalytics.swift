@@ -87,4 +87,33 @@ public struct MuscleHighlighter: Hashable, Sendable {
             return primaryIntensity * (0.2 + 0.8 * min(1, load.effectiveSets / weeklyTarget))
         }
     }
+
+    /// Steps of the "days since training" map: up to that many days, how bright, and what the legend says.
+    public static let recency: [(days: Int, intensity: Double, title: String)] = [(1, 1, "0–1 dzień"), (3, 0.7, "2–3 dni"), (6, 0.45, "4–6 dni"), (13, 0.2, "7–13 dni")]
+
+    /// Brighter means trained more recently. After two weeks, or never, the muscle is dark. This is a calendar, not a measurement of recovery.
+    public func byRecency(_ days: [MuscleGroup: Int]) -> [MuscleGroup: Double] {
+        days.compactMapValues { day in Self.recency.first { day <= $0.days }.map { $0.intensity * primaryIntensity } }
+    }
+}
+
+/// Sets per muscle in the last four weeks against the four before.
+public struct MuscleComparison: Hashable, Sendable, Identifiable {
+    public var muscle: MuscleGroup
+    /// Effective sets per week.
+    public var now: Double
+    public var before: Double
+    public var id: MuscleGroup { muscle }
+    public var change: Double { now - before }
+
+    /// Nil when there is no training in the older period to compare with.
+    public static func fourWeeks(_ sessions: [SessionRecord], now: Date, weighting: MuscleWeighting = .init(), calendar: Calendar = .current) -> [MuscleComparison]? {
+        let today = calendar.startOfDay(for: now)
+        guard let middle = calendar.date(byAdding: .day, value: -27, to: today), let start = calendar.date(byAdding: .day, value: -55, to: today) else { return nil }
+        let old = sessions.filter { $0.date >= start && $0.date < middle }
+        guard !old.isEmpty else { return nil }
+        let a = MuscleAnalytics.loads(sessions.filter { $0.date >= middle && $0.date <= now }, weighting: weighting), b = MuscleAnalytics.loads(old, weighting: weighting)
+        return MuscleGroup.allCases.map { MuscleComparison(muscle: $0, now: (a[$0]?.effectiveSets ?? 0) / 4, before: (b[$0]?.effectiveSets ?? 0) / 4) }
+            .filter { $0.now > 0 || $0.before > 0 }.sorted { (abs($0.change), $1.muscle.rawValue) > (abs($1.change), $0.muscle.rawValue) }
+    }
 }
