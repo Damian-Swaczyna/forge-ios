@@ -131,6 +131,98 @@ final class ForgeUITests: XCTestCase {
         shot("20-supplements")
     }
 
+    /// Search online, scan by typing a code, add an unknown product, and find it again without the internet.
+    func testFoodLookup() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestFood")
+        app.tabBars.buttons["Dieta"].tap()
+        app.buttons["Dodaj jedzenie"].firstMatch.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("skyr wan")
+        app.buttons["searchOnline"].tap()
+        let found = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Skyr waniliowy'")).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 5))
+        shot("50-food-online")
+        found.tap()
+        XCTAssertTrue(app.buttons["logProduct"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("51-food-amount")
+        app.buttons["logProduct"].tap()
+        XCTAssertTrue(app.staticTexts["Skyr waniliowy"].waitForExistence(timeout: 5))
+        shot("52-food-day")
+
+        openScanner(app, code: "5900000000039")
+        XCTAssertTrue(app.buttons["Dodaj ten produkt"].waitForExistence(timeout: 5))
+        shot("53-food-not-found")
+        app.buttons["Dodaj ten produkt"].tap()
+        let name = app.textFields["Nazwa"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Domowy hummus")
+        app.textFields["Kalorie"].tap()
+        app.textFields["Kalorie"].typeText("250")
+        app.buttons["Zapisz"].tap()
+        XCTAssertTrue(app.buttons["logProduct"].waitForExistence(timeout: 5))
+        app.buttons["logProduct"].tap()
+        XCTAssertTrue(app.staticTexts["Domowy hummus"].waitForExistence(timeout: 5))
+
+        openScanner(app, code: "5900000000039")
+        XCTAssertTrue(app.staticTexts["Domowy hummus"].waitForExistence(timeout: 5), "A saved product must be found by its code")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Zamknij"].tap()
+
+        openScanner(app, code: "5900000000022")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'brakuje: białko'")).firstMatch.waitForExistence(timeout: 5))
+        shot("54-food-review")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Zamknij"].tap()
+
+        app.swipeUp()
+        app.buttons["Historia i wykresy"].tap()
+        XCTAssertTrue(app.staticTexts["Średnio dziennie"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("55-food-history")
+        app.swipeUp()
+        app.swipeUp()
+        sleep(1)
+        shot("56-food-history-macros")
+    }
+
+    private func openScanner(_ app: XCUIApplication, code: String) {
+        app.buttons["Dodaj jedzenie"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Skanuj kod kreskowy"].waitForExistence(timeout: 5))
+        app.buttons["Skanuj kod kreskowy"].tap()
+        let field = app.textFields["typedCode"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(code)
+        app.buttons["Szukaj"].firstMatch.tap()
+    }
+
+    /// English machine names find the Polish exercise, and an unknown machine gets suggested muscles.
+    func testExerciseNames() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        app.tabBars.buttons["Trening"].tap()
+        app.buttons["Ćwiczenia"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("chest press")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch.waitForExistence(timeout: 5))
+        shot("60-exercise-english")
+        search.buttons.firstMatch.tap()
+        search.typeText("Leg Press Technogym")
+        XCTAssertTrue(app.buttons["createFromSearch"].waitForExistence(timeout: 5))
+        app.buttons["createFromSearch"].tap()
+        XCTAssertTrue(app.buttons["useSuggestion"].waitForExistence(timeout: 5))
+        app.buttons["useSuggestion"].tap()
+        sleep(1)
+        shot("61-exercise-suggestion")
+        app.buttons["Zapisz"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Leg Press Technogym'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     /// The real HealthKit store of the simulator: permission, import, linking and charts.
     func testAppleHealth() {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestHealth")
@@ -170,7 +262,7 @@ final class ForgeUITests: XCTestCase {
         shot("46-health-session")
 
         app.tabBars.buttons["Postępy"].tap()
-        app.segmentedControls.buttons["Aktywność"].tap()
+        app.segmentedControls.buttons["Ruch"].tap()
         XCTAssertTrue(app.staticTexts["Kroki"].waitForExistence(timeout: 5))
         sleep(1)
         shot("47-health-activity")

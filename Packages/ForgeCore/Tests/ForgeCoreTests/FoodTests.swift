@@ -63,6 +63,10 @@ import Testing
         print("LIVE product:", nutella as Any)
         #expect(nutella?.needsReview == false && (500...580).contains(nutella?.per100.kcal ?? 0))
         #expect(try await api.product(barcode: "2999999999994") == nil)
+        for query in [OpenFoodFacts.polishQuery("skyr naturalny"), "skyr naturalny"] {
+            let (data, status) = try await api.ask(query)
+            print("LIVE answer:", query, status, String(decoding: data.prefix(700), as: UTF8.self))
+        }
         let found = try await api.search("skyr naturalny")
         print("LIVE search:", found.count, found.prefix(6).map { "\($0.name) | \($0.brand) | \($0.per100.kcal) kcal, \($0.per100.protein) g | \($0.missing)" })
         #expect(found.count >= 5 && found.contains { !$0.needsReview })

@@ -2,37 +2,39 @@ import SwiftUI
 import SwiftData
 import ForgeCore
 
-/// Logs a saved product, creates a new one or adds a quick entry. Works fully offline.
+/// Logs a saved product, finds one online, scans a barcode, creates a new product or adds a quick entry.
+/// Everything except the online search works offline.
 struct AddFoodView: View {
     let day: Date
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.foodCatalog) private var catalog
     @Environment(AppSettings.self) private var settings
     @Query(sort: \FoodProduct.lastUsedAt, order: .reverse) private var products: [FoodProduct]
     @State private var mealName = ""
     @State private var search = ""
-    @State private var route: Route?
+    @State private var route: FoodRoute?
+    @State private var online = FoodSearch()
 
-    private enum Route: Identifiable, Hashable {
-        case amount(FoodProduct), new, edit(FoodProduct), quick
-        var id: Self { self }
-    }
-
+    private var query: String { search.trimmingCharacters(in: .whitespaces) }
     private var results: [FoodProduct] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        return products.filter { query.isEmpty || $0.name.localizedStandardContains(query) || $0.brand.localizedStandardContains(query) }
+        products.filter { query.isEmpty || $0.name.localizedStandardContains(query) || $0.brand.localizedStandardContains(query) }
             .sorted { ($0.isFavorite ? 0 : 1) < ($1.isFavorite ? 0 : 1) }
     }
+    private var store: NutritionStore { NutritionStore(context: context) }
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Picker("Posiłek", selection: $mealName) { ForEach(settings.values.mealNames, id: \.self) { Text($0).tag($0) } }
-                }
-                Section {
-                    Button { route = .new } label: { Label("Nowy produkt", systemImage: "plus") }
-                    Button { route = .quick } label: { Label("Szybki wpis samych wartości", systemImage: "bolt") }
+                if query.isEmpty {
+                    Section {
+                        Picker("Posiłek", selection: $mealName) { ForEach(settings.values.mealNames, id: \.self) { Text($0).tag($0) } }
+                    }
+                    Section {
+                        Button { route = .scan } label: { Label("Skanuj kod kreskowy", systemImage: "barcode.viewfinder") }
+                        Button { route = .new(barcode: nil) } label: { Label("Nowy produkt", systemImage: "plus") }
+                        Button { route = .quick } label: { Label("Szybki wpis samych wartości", systemImage: "bolt") }
+                    }
                 }
                 Section("Twoje produkty") {
                     if results.isEmpty {
@@ -40,19 +42,10 @@ struct AddFoodView: View {
                     }
                     ForEach(results) { product in
                         Button { route = .amount(product) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(product.name)
-                                    Text("\(Int(product.kcal)) kcal, białko \(NumberText.short(product.protein)) g / 100 \(product.unit)")
-                                        .font(.footnote).foregroundStyle(Color.forgeSecondary)
-                                }
-                                Spacer()
-                                if product.isFavorite { Image(systemName: "star.fill").foregroundStyle(Color.forgeAccentText).accessibilityLabel("Ulubiony") }
-                            }
+                            ProductRow(name: product.name, brand: product.brand, per100: product.per100, unit: product.unit, isFavorite: product.isFavorite)
                         }
-                        .foregroundStyle(Color.forgeText)
                         .swipeActions {
-                            Button("Usuń", role: .destructive) { context.delete(product) }
+                            Button("Usuń", role: .destructive) { store.delete(product) }
                             Button("Edytuj") { route = .edit(product) }
                         }
                         .swipeActions(edge: .leading) {
@@ -60,34 +53,80 @@ struct AddFoodView: View {
                         }
                     }
                 }
+                if query.count >= 2 { onlineSection }
             }
             .listRowBackground(Color.forgeCard)
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Szukaj w swoich produktach")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Nazwa produktu")
+            .onSubmit(of: .search, find)
             .forgeScreen()
             .navigationTitle("Dodaj jedzenie")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { dismiss() } } }
-            .navigationDestination(item: $route) { route in
-                switch route {
-                case .amount(let product): AmountView(product: product) { amount in
-                        NutritionStore(context: context).log(product, amount: amount, in: meal())
-                        dismiss()
-                    }
-                case .new: ProductEditor(product: nil) { self.route = .amount($0) }
-                case .edit(let product): ProductEditor(product: product) { _ in self.route = nil }
-                case .quick: QuickEntryView { name, macros in
-                        NutritionStore(context: context).logQuick(name: name, macros: macros, in: meal())
-                        dismiss()
-                    }
-                }
-            }
+            .navigationDestination(item: $route) { destination($0) }
             .onAppear { if mealName.isEmpty { mealName = suggestedMeal } }
         }
         .tint(Color.forgeAccentText)
     }
 
+    @ViewBuilder private var onlineSection: some View {
+        Section {
+            switch online.state(for: query) {
+            case .idle:
+                Button(action: find) { Label("Szukaj „\(query)” w Open Food Facts", systemImage: "globe") }.accessibilityIdentifier("searchOnline")
+            case .loading:
+                HStack(spacing: Space.m) {
+                    ProgressView()
+                    Text("Szukam…").foregroundStyle(Color.forgeSecondary)
+                }
+            case .failed(let message):
+                Text(message).foregroundStyle(Color.forgeSecondary)
+                Button("Spróbuj ponownie", action: find)
+            case .found(let found):
+                if found.isEmpty {
+                    Text("Open Food Facts nie ma takiego produktu.").foregroundStyle(Color.forgeSecondary)
+                    Button { route = .new(barcode: nil) } label: { Label("Dodaj go ręcznie", systemImage: "plus") }
+                }
+                ForEach(found) { product in
+                    Button { route = .picked(product, store: store) } label: {
+                        ProductRow(name: product.name, brand: product.brand, per100: product.per100, unit: product.isLiquid ? "ml" : "g", needsReview: product.needsReview)
+                    }
+                }
+            }
+        } header: { Text("Open Food Facts") } footer: {
+            if case .found(let found) = online.state(for: query), !found.isEmpty { Text("Wartości wpisują wolontariusze. Porównaj je z etykietą.") }
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: FoodRoute) -> some View {
+        switch route {
+        case .amount(let product):
+            AmountView(product: product, onEdit: { self.route = .edit(product) }) { log(product, $0) }
+        case .remote(let remote):
+            AmountView(remote: remote, onEdit: { self.route = .review(remote) }) { log(store.save(remote), $0) }
+        case .new(let barcode): ProductEditor(seed: .new(barcode: barcode)) { self.route = .amount($0) }
+        case .review(let remote): ProductEditor(seed: .remote(remote)) { self.route = .amount($0) }
+        case .edit(let product): ProductEditor(seed: .edit(product)) { _ in self.route = nil }
+        case .scan: BarcodeView { self.route = $0 }
+        case .quick:
+            QuickEntryView { name, macros in
+                store.logQuick(name: name, macros: macros, in: meal())
+                dismiss()
+            }
+        }
+    }
+
+    private func find() {
+        hideKeyboard()
+        online.run(query, in: catalog)
+    }
+
+    private func log(_ product: FoodProduct, _ amount: Double) {
+        store.log(product, amount: amount, in: meal())
+        dismiss()
+    }
+
     private func meal() -> Meal {
-        NutritionStore(context: context).meal(named: mealName, order: settings.values.mealNames.firstIndex(of: mealName) ?? 99, on: day)
+        store.meal(named: mealName, order: settings.values.mealNames.firstIndex(of: mealName) ?? 99, on: day)
     }
 
     private var suggestedMeal: String {
@@ -103,73 +142,38 @@ struct AddFoodView: View {
     }
 }
 
-private struct AmountView: View {
-    let product: FoodProduct
-    let onLog: (Double) -> Void
-    @State private var amount = 0.0
-    var body: some View {
-        let macros = product.per100.scaled(toAmount: amount)
-        Form {
-            NumberRow(label: "Ilość", unit: product.unit, value: amount, maximum: 5000) { amount = $0 }
-            Section("W tej porcji") {
-                LabeledContent("Kalorie", value: "\(Int(macros.kcal.rounded())) kcal")
-                LabeledContent("Białko", value: "\(NumberText.short(macros.protein)) g")
-                LabeledContent("Węglowodany", value: "\(NumberText.short(macros.carbs)) g")
-                LabeledContent("Tłuszcz", value: "\(NumberText.short(macros.fat)) g")
-            }
-            Button("Dodaj") { onLog(amount) }.buttonStyle(.forgePrimary).disabled(amount <= 0)
-                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-        }
-        .forgeScreen()
-        .navigationTitle(product.name)
-        .keyboardDoneButton()
-        .onAppear { if amount == 0 { amount = product.lastAmount } }
+/// Where the user goes from the list of products.
+enum FoodRoute: Identifiable, Hashable {
+    case amount(FoodProduct), remote(RemoteProduct), new(barcode: String?), review(RemoteProduct), edit(FoodProduct), quick, scan
+    var id: Self { self }
+
+    /// A product from the web: the copy on the phone if there is one, a review if values are missing or impossible.
+    @MainActor static func picked(_ remote: RemoteProduct, store: NutritionStore) -> FoodRoute {
+        if let saved = store.product(barcode: remote.barcode) { return .amount(saved) }
+        return remote.needsReview ? .review(remote) : .remote(remote)
     }
 }
 
-private struct ProductEditor: View {
-    let product: FoodProduct?
-    let onSave: (FoodProduct) -> Void
-    @Environment(\.modelContext) private var context
-    @State private var name = ""
-    @State private var brand = ""
-    @State private var isLiquid = false
-    @State private var macros = Macros()
-
+private struct ProductRow: View {
+    let name: String
+    let brand: String
+    let per100: Macros
+    let unit: String
+    var isFavorite = false
+    var needsReview = false
     var body: some View {
-        Form {
-            Section {
-                TextField("Nazwa", text: $name)
-                TextField("Marka (opcjonalnie)", text: $brand)
-                Toggle("Napój, podaję w ml", isOn: $isLiquid)
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).multilineTextAlignment(.leading)
+                if !brand.isEmpty { Text(brand).font(.footnote).foregroundStyle(Color.forgeSecondary) }
+                Text(needsReview ? "Niepełne wartości, uzupełnij z etykiety" : "\(Int(per100.kcal.rounded())) kcal, białko \(NumberText.short(per100.protein)) g / 100 \(unit)")
+                    .font(.footnote).foregroundStyle(needsReview ? Color.seriesFat : Color.forgeSecondary)
             }
-            MacroSection(title: "Wartości w 100 \(isLiquid ? "ml" : "g")", macros: $macros, limitsToWeight: true)
+            Spacer()
+            if isFavorite { Image(systemName: "star.fill").foregroundStyle(Color.forgeAccentText).accessibilityLabel("Ulubiony") }
         }
-        .forgeScreen()
-        .navigationTitle(product == nil ? "Nowy produkt" : "Edytuj produkt")
-        .keyboardDoneButton()
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Zapisz") {
-                    let target = product ?? FoodProduct(name: name, per100: macros)
-                    if product == nil { context.insert(target) }
-                    target.name = name.trimmingCharacters(in: .whitespaces)
-                    target.brand = brand
-                    target.isLiquid = isLiquid
-                    target.per100 = macros
-                    try? context.save()
-                    onSave(target)
-                }
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || macros.kcal + macros.energyFromMacros <= 0 || macros.protein + macros.carbs + macros.fat > 101)
-            }
-        }
-        .onAppear {
-            guard let product, name.isEmpty else { return }
-            name = product.name
-            brand = product.brand
-            isLiquid = product.isLiquid
-            macros = product.per100
-        }
+        .foregroundStyle(Color.forgeText)
+        .contentShape(Rectangle())
     }
 }
 
@@ -190,7 +194,7 @@ private struct QuickEntryView: View {
     }
 }
 
-private struct MacroSection: View {
+struct MacroSection: View {
     let title: String
     @Binding var macros: Macros
     let limitsToWeight: Bool

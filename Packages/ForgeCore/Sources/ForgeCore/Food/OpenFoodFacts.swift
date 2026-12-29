@@ -36,25 +36,40 @@ public struct OpenFoodFacts: FoodCatalog {
     public func search(_ text: String) async throws -> [RemoteProduct] {
         let words = Self.words(text)
         guard !words.isEmpty else { return [] }
-        let polish = try await hits(#"\#(words) countries_tags:"en:poland""#)
+        var polish: [RemoteProduct] = []
+        do {
+            let (data, status) = try await ask(Self.polishQuery(words))
+            polish = try Self.readHits(data, status: status)
+        } catch FoodCatalogError.unavailable {
+            // The country filter can be refused on its own. The plain search below then decides.
+        }
         // Few Polish products: look in the whole database as well.
-        return polish.count >= 8 ? polish : Self.unique(polish + (try await hits(words)))
+        if polish.count >= 8 { return polish }
+        let (data, status) = try await ask(words)
+        return Self.unique(polish + (try Self.readHits(data, status: status)))
     }
 
-    private func hits(_ query: String) async throws -> [RemoteProduct] {
-        let (data, status) = try await get("https://search.openfoodfacts.org/search", [
-            URLQueryItem(name: "q", value: query), URLQueryItem(name: "langs", value: "pl,en"),
-            URLQueryItem(name: "page_size", value: "30"), URLQueryItem(name: "fields", value: Self.fields),
-        ])
-        return try Self.readHits(data, status: status)
+    static func polishQuery(_ words: String) -> String { #"\#(words) countries:"en:poland""# }
+
+    /// Sent as POST, so that the searched text doesn't end up in addresses and logs.
+    func ask(_ query: String) async throws -> (Data, Int) {
+        var request = URLRequest(url: URL(string: "https://search.openfoodfacts.org/search")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["q": query, "langs": ["pl", "en"], "page_size": 30, "fields": Self.fields.components(separatedBy: ",")] as [String: Any])
+        return try await send(request)
     }
 
     private func get(_ address: String, _ query: [URLQueryItem]) async throws -> (Data, Int) {
         guard var components = URLComponents(string: address) else { throw FoodCatalogError.unreadable }
         components.queryItems = query
         guard let url = components.url else { throw FoodCatalogError.unreadable }
+        return try await send(URLRequest(url: url))
+    }
+
+    private func send(_ request: URLRequest) async throws -> (Data, Int) {
         do {
-            let (data, response) = try await session.data(from: url)
+            let (data, response) = try await session.data(for: request)
             return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
         } catch let error as URLError {
             if error.code == .cancelled { throw CancellationError() }

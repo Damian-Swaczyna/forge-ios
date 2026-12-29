@@ -16,6 +16,7 @@ struct ForgeApp: App {
                     .environment(services.router)
                     .environment(services.health)
                     .environment(\.notifications, services.notifications)
+                    .environment(\.foodCatalog, services.foodCatalog)
                     .modelContainer(services.container)
             case .failure(let error):
                 DatabaseErrorView(message: error.localizedDescription)
@@ -33,6 +34,7 @@ struct AppServices {
     let workouts: WorkoutStore
     let health: HealthSync
     let router = AppRouter()
+    var foodCatalog: any FoodCatalog = OpenFoodFacts()
 
     init(container: ModelContainer, settings: AppSettings, health reader: any HealthReading = HealthKitReader()) throws {
         self.container = container
@@ -63,4 +65,6 @@ struct DatabaseErrorView: View {
 
 extension EnvironmentValues {
     @Entry var notifications: NotificationService?
+    /// Set at launch. Without it, product search says that it is unavailable.
+    @Entry var foodCatalog: (any FoodCatalog)?
 }

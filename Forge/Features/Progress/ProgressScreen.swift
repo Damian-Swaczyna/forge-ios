@@ -4,7 +4,7 @@ import ForgeCore
 
 struct ProgressScreen: View {
     private enum Page: String, CaseIterable, Identifiable {
-        case body = "Ciało", strength = "Siła", training = "Trening", activity = "Aktywność"
+        case body = "Ciało", strength = "Siła", training = "Trening", activity = "Ruch", food = "Dieta"
         var id: String { rawValue }
     }
     @State private var page = Page.body
@@ -24,6 +24,7 @@ struct ProgressScreen: View {
                 case .strength: StrengthProgress(range: range)
                 case .training: TrainingProgress(range: range)
                 case .activity: ActivityProgress(range: range)
+                case .food: NutritionProgress(range: range)
                 }
             }
             .padding(Space.l)

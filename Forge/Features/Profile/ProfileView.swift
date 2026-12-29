@@ -235,7 +235,10 @@ struct PrivacyView: View {
     var body: some View {
         Form {
             Section("Gdzie są Twoje dane") {
-                Text("Wszystko, co wpisujesz, jest zapisane tylko na tym iPhonie. FORGE nie ma konta, reklam ani śledzenia i nie łączy się z internetem.")
+                Text("Wszystko, co wpisujesz, jest zapisane tylko na tym iPhonie. FORGE nie ma konta, reklam ani śledzenia.")
+            }
+            Section("Internet") {
+                Text("FORGE łączy się z internetem tylko wtedy, gdy szukasz produktu lub skanujesz kod. Do Open Food Facts trafia wtedy sam kod albo szukany tekst. Posiłki, treningi i dane o zdrowiu nie są nigdzie wysyłane.")
             }
             Section("Kopie") {
                 Text("Dane mogą trafić do kopii zapasowej iPhone'a, jeśli masz ją włączoną. Plik z ekranu „Eksport i kopia danych” trafia tylko tam, gdzie go zapiszesz.")
@@ -244,7 +247,7 @@ struct PrivacyView: View {
                 Text("Jeśli połączysz Apple Zdrowie, FORGE tylko odczytuje dane i trzyma ich kopię na tym iPhonie. Niczego tam nie zapisuje i nigdzie ich nie wysyła.")
             }
             Section("Uprawnienia") {
-                Text("FORGE prosi o zgodę na powiadomienia dopiero wtedy, gdy włączysz przypomnienie. Dostęp do zdjęć obejmuje tylko te, które wybierzesz.")
+                Text("FORGE prosi o zgodę na powiadomienia dopiero wtedy, gdy włączysz przypomnienie. Aparat służy tylko do odczytania kodu, a obraz nie jest zapisywany. Dostęp do zdjęć obejmuje tylko te, które wybierzesz.")
             }
         }
         .forgeScreen()
@@ -261,6 +264,11 @@ struct AboutView: View {
                 Text("Zmiany: modele mięśni zostały zrenderowane jako ilustracja, a fragmenty osłaniające głębsze mięśnie zostały przycięte.")
                     .font(.footnote).foregroundStyle(Color.forgeSecondary)
                 if let url = URL(string: "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html") { Link("Źródło i licencja", destination: url) }
+            }
+            Section("Baza produktów") {
+                Text("Dane o produktach pochodzą z Open Food Facts i są udostępniane na licencji Open Database License (ODbL). Wpisują je wolontariusze, więc mogą zawierać błędy.")
+                if let url = URL(string: "https://world.openfoodfacts.org") { Link("Open Food Facts", destination: url) }
+                if let url = URL(string: "https://opendatacommons.org/licenses/odbl/1-0/") { Link("Licencja ODbL", destination: url) }
             }
             Section("Obliczenia") {
                 Text("Szacowany 1RM: wzór Epleya, tylko dla serii do 12 powtórzeń. Zapotrzebowanie: wzór Mifflina-St Jeora. To szacunki, a nie porada medyczna.")

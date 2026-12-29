@@ -7,6 +7,7 @@ import ForgeCore
 ///   -forgeTest           separate database and settings
 ///   -forgeTestReset      start from an empty database
 ///   -forgeTestSample     fill it with ten weeks of sample training
+///   -forgeTestFood       answer product lookups from the phone instead of the internet
 ///   -forgeTestHealth     write sample data to the simulator's Apple Health when it is connected
 @MainActor
 enum UITestSupport {
@@ -31,7 +32,8 @@ enum UITestSupport {
             let last = try container.mainContext.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])).first
             reader = HealthTestData.reader(session: last.flatMap { w in w.endedAt.map { DateInterval(start: w.startedAt, end: $0) } })
         }
-        let services = try AppServices(container: container, settings: settings, health: reader)
+        var services = try AppServices(container: container, settings: settings, health: reader)
+        if arguments.contains("-forgeTestFood") { services.foodCatalog = TestCatalog() }
         if arguments.contains("-forgeTestSample") {
             settings.update {
                 $0.didOnboard = true
@@ -107,6 +109,18 @@ enum UITestSupport {
             profile.targets = Macros(kcal: 2700, protein: 160, carbs: 330, fat: 80, fiber: 35)
         }
         try context.save()
+    }
+}
+
+/// Fixed answers for UI tests, one for each case the screens have to handle.
+private struct TestCatalog: FoodCatalog {
+    private let skyr = RemoteProduct(barcode: "5900000000015", name: "Skyr waniliowy", brand: "Test", per100: Macros(kcal: 78, protein: 9.5, carbs: 9.6, fat: 0.1), serving: 150)
+    private let bar = RemoteProduct(barcode: "5900000000022", name: "Baton bez białka na etykiecie", per100: Macros(kcal: 380, carbs: 40, fat: 14), missing: [.protein])
+
+    func product(barcode: String) async throws -> RemoteProduct? { [skyr, bar].first { $0.barcode == barcode } }
+    func search(_ text: String) async throws -> [RemoteProduct] {
+        if text == "offline" { throw FoodCatalogError.offline }
+        return [skyr, bar].filter { $0.name.localizedStandardContains(text) }
     }
 }
 #endif

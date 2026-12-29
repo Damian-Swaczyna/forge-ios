@@ -22,6 +22,7 @@ struct ExerciseDetailView: View {
             VStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(exercise.name).font(.title.bold())
+                    if let english = ExerciseFinder.englishNames[exercise.slug] { Text(english).foregroundStyle(Color.forgeSecondary) }
                     Text("\(exercise.category.title) · \(exercise.equipment.title) · \(exercise.difficulty.title)")
                         .font(.subheadline).foregroundStyle(Color.forgeSecondary)
                 }

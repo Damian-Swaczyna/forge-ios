@@ -6,6 +6,30 @@ import ForgeCore
 struct NutritionStore {
     let context: ModelContext
 
+    static let webSource = "openFoodFacts"
+
+    func product(barcode: String) -> FoodProduct? {
+        (try? context.fetch(FetchDescriptor<FoodProduct>(predicate: #Predicate { $0.barcode == barcode })))?.first
+    }
+
+    /// Saves a product from the web. A copy that is already on the phone wins, because the user may have corrected it.
+    func save(_ remote: RemoteProduct) -> FoodProduct {
+        if let existing = product(barcode: remote.barcode) { return existing }
+        let product = FoodProduct(name: remote.name, per100: remote.per100, isLiquid: remote.isLiquid)
+        context.insert(product)
+        product.brand = remote.brand
+        product.barcode = remote.barcode
+        product.sourceRaw = Self.webSource
+        product.lastAmount = remote.serving ?? 100
+        try? context.save()
+        return product
+    }
+
+    func delete(_ product: FoodProduct) {
+        context.delete(product)
+        try? context.save()
+    }
+
     func meals(on day: Date) -> [Meal] {
         let start = Calendar.current.startOfDay(for: day)
         return (try? context.fetch(FetchDescriptor<Meal>(predicate: #Predicate { $0.day == start }, sortBy: [SortDescriptor(\.order)]))) ?? []

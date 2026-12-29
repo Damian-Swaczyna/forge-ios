@@ -8,16 +8,19 @@ struct ExerciseList<Row: View>: View {
     @Query(filter: #Predicate<Exercise> { !$0.isArchived }, sort: \Exercise.name) private var exercises: [Exercise]
     @State private var search = ""
     @State private var category: ExerciseCategory?
+    /// Offered when nothing matches the search, with the typed name.
+    let onCreate: (String) -> Void
     @ViewBuilder let row: (Exercise) -> Row
 
     private var results: [Exercise] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        return exercises.filter { e in
-            (category == nil || e.category == category) &&
-                (query.isEmpty || e.name.localizedStandardContains(query) || e.equipment.title.localizedStandardContains(query)
-                    || e.muscleNames(.primary).localizedStandardContains(query))
+        exercises.compactMap { e -> (Exercise, Int)? in
+            guard category == nil || e.category == category else { return nil }
+            return ExerciseFinder.score(search, slug: e.slug, name: e.name, extra: [e.equipment.title, e.category.title, e.muscleNames(.primary)]).map { (e, $0) }
         }
-        .sorted { ($0.isFavorite ? 0 : 1, $0.name.lowercased()) < ($1.isFavorite ? 0 : 1, $1.name.lowercased()) }
+        .sorted { a, b in
+            a.1 != b.1 ? a.1 > b.1 : a.0.isFavorite != b.0.isFavorite ? a.0.isFavorite : a.0.name.localizedStandardCompare(b.0.name) == .orderedAscending
+        }
+        .map(\.0)
     }
 
     var body: some View {
@@ -33,7 +36,15 @@ struct ExerciseList<Row: View>: View {
             .listRowSeparator(.hidden)
             ForEach(results) { row($0).listRowBackground(Color.forgeCard) }
             if results.isEmpty {
-                ContentUnavailableView.search(text: search).listRowBackground(Color.clear)
+                let name = search.trimmingCharacters(in: .whitespaces)
+                ContentUnavailableView {
+                    Label("Nie ma takiego ćwiczenia", systemImage: "magnifyingglass")
+                } description: {
+                    Text(name.isEmpty ? "Wybierz inną partię." : "Możesz dodać je jako własne. FORGE podpowie mięśnie, jeśli rozpozna nazwę.")
+                } actions: {
+                    if !name.isEmpty { Button("Dodaj „\(name)”") { onCreate(name) }.buttonStyle(.forgeSecondary).accessibilityIdentifier("createFromSearch") }
+                }
+                .listRowBackground(Color.clear)
             }
         }
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Ćwiczenie, mięsień lub sprzęt")
@@ -49,6 +60,7 @@ struct ExerciseLabel: View {
                 Text(exercise.name).font(.body.weight(.medium))
                 if exercise.isFavorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.forgeAccentText).accessibilityLabel("Ulubione") }
             }
+            if let english = ExerciseFinder.englishNames[exercise.slug] { Text(english).font(.footnote) }
             Text("\(exercise.muscleNames(.primary)) · \(exercise.equipment.title)").font(.footnote).foregroundStyle(Color.forgeSecondary)
         }
         .foregroundStyle(Color.forgeText)
@@ -57,26 +69,31 @@ struct ExerciseLabel: View {
 }
 
 struct ExerciseLibraryView: View {
-    @State private var isCreating = false
+    @State private var creating: NewExercise?
     var body: some View {
-        ExerciseList { exercise in
+        ExerciseList(onCreate: { creating = NewExercise(name: $0) }) { exercise in
             NavigationLink { ExerciseDetailView(exercise: exercise) } label: { ExerciseLabel(exercise: exercise) }
         }
         .navigationTitle("Ćwiczenia")
-        .toolbar { Button("Nowe ćwiczenie", systemImage: "plus") { isCreating = true } }
-        .sheet(isPresented: $isCreating) { ExerciseEditor(exercise: nil) }
+        .toolbar { Button("Nowe ćwiczenie", systemImage: "plus") { creating = NewExercise() } }
+        .sheet(item: $creating) { ExerciseEditor(exercise: nil, initialName: $0.name) }
     }
+}
+
+struct NewExercise: Identifiable {
+    let id = UUID()
+    var name = ""
 }
 
 struct ExercisePicker: View {
     let onAdd: ([Exercise]) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var picked: [Exercise] = []
-    @State private var isCreating = false
+    @State private var creating: NewExercise?
 
     var body: some View {
         NavigationStack {
-            ExerciseList { exercise in
+            ExerciseList(onCreate: { creating = NewExercise(name: $0) }) { exercise in
                 Button {
                     if let index = picked.firstIndex(of: exercise) { picked.remove(at: index) } else { picked.append(exercise) }
                 } label: {
@@ -97,7 +114,7 @@ struct ExercisePicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) { Button("Nowe ćwiczenie", systemImage: "plus") { isCreating = true } }
+                ToolbarItem(placement: .primaryAction) { Button("Nowe ćwiczenie", systemImage: "plus") { creating = NewExercise() } }
             }
             .safeAreaInset(edge: .bottom) {
                 if !picked.isEmpty {
@@ -110,7 +127,7 @@ struct ExercisePicker: View {
                     .accessibilityIdentifier("addPicked")
                 }
             }
-            .sheet(isPresented: $isCreating) { ExerciseEditor(exercise: nil) { picked.append($0) } }
+            .sheet(item: $creating) { ExerciseEditor(exercise: nil, initialName: $0.name) { picked.append($0) } }
         }
         .tint(Color.forgeAccentText)
     }
@@ -119,6 +136,7 @@ struct ExercisePicker: View {
 /// Creates a custom exercise or edits one. Built-in exercises are not editable.
 struct ExerciseEditor: View {
     let exercise: Exercise?
+    var initialName = ""
     var onSave: (Exercise) -> Void = { _ in }
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -134,14 +152,27 @@ struct ExerciseEditor: View {
     @State private var photo: PhotosPickerItem?
     @State private var imageData: Data?
     @State private var error: String?
+    @State private var applied: ExerciseFinder.Suggestion?
 
+    private var suggestion: ExerciseFinder.Suggestion? { exercise == nil ? ExerciseFinder.suggestion(for: name) : nil }
     private var isValid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && roles.values.contains(.primary) }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Nazwa", text: $name)
+                    TextField("Nazwa, na przykład maszyny", text: $name).accessibilityIdentifier("exerciseName")
+                    if let suggestion, suggestion != applied {
+                        Button { apply(suggestion) } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Użyj podpowiedzi: \(suggestion.muscles.map(\.muscle.name).joined(separator: ", "))")
+                                    if let model = suggestion.model { Text("Jak w ćwiczeniu „\(model.name)”").font(.footnote).foregroundStyle(Color.forgeSecondary) }
+                                }
+                            } icon: { Image(systemName: "sparkles") }
+                        }
+                        .accessibilityIdentifier("useSuggestion")
+                    }
                     Picker("Partia", selection: $category) { ForEach(ExerciseCategory.allCases) { Text($0.title).tag($0) } }
                     Picker("Sprzęt", selection: $equipment) { ForEach(Equipment.allCases) { Text($0.title).tag($0) } }
                     Picker("Poziom", selection: $difficulty) { ForEach(Difficulty.allCases) { Text($0.title).tag($0) } }
@@ -200,7 +231,20 @@ struct ExerciseEditor: View {
         }
     }
 
+    /// Fills the form like the similar built-in exercise. Everything can still be changed.
+    private func apply(_ suggestion: ExerciseFinder.Suggestion) {
+        applied = suggestion
+        category = suggestion.category
+        roles = Dictionary(suggestion.muscles.map { ($0.muscle, $0.role) }, uniquingKeysWith: { a, _ in a })
+        guard let model = suggestion.model else { return }
+        equipment = model.equipment
+        kind = model.kind
+        isPerSide = model.isPerSide
+        liftsBody = model.bodyweightFraction > 0
+    }
+
     private func load() {
+        if exercise == nil, name.isEmpty { name = initialName }
         guard let exercise, name.isEmpty else { return }
         name = exercise.name
         category = exercise.category

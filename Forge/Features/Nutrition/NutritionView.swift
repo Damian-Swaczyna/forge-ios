@@ -21,6 +21,7 @@ struct NutritionView: View {
                 DayNutrition(day: day).id(day)
                 Button { isAdding = true } label: { Label("Dodaj jedzenie", systemImage: "plus") }.buttonStyle(.forgePrimary)
                 WeekCaloriesCard()
+                NavigationLink { NutritionHistoryView() } label: { Label("Historia i wykresy", systemImage: "chart.bar.xaxis") }.buttonStyle(.forgeSecondary)
             }
             .padding(Space.l)
         }
@@ -64,6 +65,7 @@ private struct DayNutrition: View {
                 macro("Węglowodany", total.carbs, target.carbs, .seriesCarbs)
                 macro("Tłuszcz", total.fat, target.fat, .seriesFat)
             }
+            MacroShareBar(macros: total)
             if total.fiber > 0 { Text("Błonnik: \(NumberText.short(total.fiber)) g").font(.footnote).foregroundStyle(Color.forgeSecondary) }
         }
         .forgeCard()
@@ -98,6 +100,10 @@ private struct DayNutrition: View {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(Color.forgeSecondary).lineLimit(1).minimumScaleFactor(0.7)
             Text("\(Int(value.rounded())) g").font(.headline).monospacedDigit()
             ProgressBar(value: target > 0 ? value / target : 0, color: color)
+            if target > 0 {
+                Text(value < target ? "zostało \(Int((target - value).rounded())) g" : "cel osiągnięty").font(.caption2).foregroundStyle(Color.forgeSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

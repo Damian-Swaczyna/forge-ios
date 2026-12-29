@@ -223,7 +223,12 @@ struct BackupService {
             }
         }
         var products = Dictionary(try context.fetch(FetchDescriptor<FoodProduct>()).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let codes = Dictionary(products.values.compactMap { p in p.barcode.map { ($0, p) } }, uniquingKeysWith: { a, _ in a })
         for p in backup.products where products[p.id] == nil {
+            if let same = p.barcode.flatMap({ codes[$0] }) {
+                products[p.id] = same
+                continue
+            }
             let item = FoodProduct(name: p.name, per100: p.per100, isLiquid: p.isLiquid)
             context.insert(item)
             item.id = p.id
