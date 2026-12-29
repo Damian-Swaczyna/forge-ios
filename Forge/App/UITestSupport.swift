@@ -1,0 +1,99 @@
+#if DEBUG
+import Foundation
+import SwiftData
+import ForgeCore
+
+/// Test-only launch modes. Compiled out of release builds, so sample data can never reach a real user.
+///   -forgeTest           separate database and settings
+///   -forgeTestReset      start from an empty database
+///   -forgeTestSample     fill it with ten weeks of sample training
+@MainActor
+enum UITestSupport {
+    static func services() throws -> AppServices? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("-forgeTest") else { return nil }
+        let folder = URL.temporaryDirectory.appending(path: "forge-test")
+        let suite = "forge.test"
+        if arguments.contains("-forgeTestReset") {
+            try? FileManager.default.removeItem(at: folder)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let settings = AppSettings(defaults: UserDefaults(suiteName: suite) ?? .standard)
+        let services = try AppServices(container: Database.container(url: folder.appending(path: "forge.store")), settings: settings)
+        if arguments.contains("-forgeTestSample") {
+            try addSample(services.container.mainContext)
+            settings.update { $0.didOnboard = true }
+            services.workouts.rebuildHistory()
+        }
+        return services
+    }
+
+    static func addSample(_ context: ModelContext) throws {
+        let calendar = Calendar.current
+        let exercises = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Exercise>()).map { ($0.slug, $0) })
+        let plans: [(String, [(String, Double, Int)])] = [
+            ("Push", [("machine-chest-press", 50, 10), ("dumbbell-shoulder-press", 16, 10), ("lateral-raise", 8, 12), ("triceps-pushdown", 22.5, 12)]),
+            ("Pull", [("lat-pulldown", 52.5, 10), ("seated-cable-row", 47.5, 10), ("face-pull", 17.5, 12), ("hammer-curl", 12, 10)]),
+            ("Nogi", [("leg-press", 120, 10), ("leg-curl", 40, 12), ("standing-calf-raise", 60, 12), ("crunch", 0, 15)]),
+        ]
+        let monday = calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+        for week in 0..<10 {
+            for (n, plan) in plans.enumerated() {
+                guard let day = calendar.date(byAdding: .day, value: -7 * (9 - week) + n * 2, to: monday),
+                      let start = calendar.date(bySettingHour: 17, minute: 30, second: 0, of: day), start < .now else { continue }
+                let workout = Workout(name: plan.0, startedAt: start)
+                context.insert(workout)
+                workout.endedAt = start.addingTimeInterval(3480)
+                for (order, line) in plan.1.enumerated() {
+                    guard let exercise = exercises[line.0] else { continue }
+                    let item = WorkoutExercise(exercise: exercise, order: order, restSeconds: 90)
+                    context.insert(item)
+                    item.workout = workout
+                    for s in 0..<3 {
+                        let weight = line.1 == 0 ? 0 : line.1 + Double(week / 2) * 2.5
+                        let set = WorkoutSet(order: s, weightKg: weight, reps: line.2 + (week % 2) - (s == 2 ? 1 : 0))
+                        context.insert(set)
+                        set.item = item
+                        set.isCompleted = true
+                    }
+                }
+            }
+        }
+        for day in stride(from: 70, through: 0, by: -2) {
+            guard let date = calendar.date(byAdding: .day, value: -day, to: .now) else { continue }
+            let wave = Double((day * 7) % 5) * 0.15 - 0.3
+            context.insert(BodyMeasurement(kind: .weight, value: ((84 - Double(70 - day) * 0.03 + wave) * 10).rounded() / 10, date: date))
+            if day % 14 == 0 { context.insert(BodyMeasurement(kind: .waist, value: 88 - Double(70 - day) * 0.04, date: date)) }
+        }
+        let creatine = Supplement(name: "Kreatyna", dose: 5, unit: "g")
+        creatine.createdAt = calendar.date(byAdding: .day, value: -40, to: .now) ?? .now
+        context.insert(creatine)
+        for day in 1..<30 where day % 9 != 0 {
+            let log = SupplementLog(takenAt: calendar.date(byAdding: .day, value: -day, to: .now) ?? .now, dose: 5)
+            context.insert(log)
+            log.supplement = creatine
+        }
+        let store = NutritionStore(context: context)
+        let oats = FoodProduct(name: "Płatki owsiane", per100: Macros(kcal: 372, protein: 13.5, carbs: 58.7, fat: 7, fiber: 10))
+        let skyr = FoodProduct(name: "Skyr naturalny", per100: Macros(kcal: 64, protein: 12, carbs: 4.1, fat: 0))
+        let chicken = FoodProduct(name: "Pierś z kurczaka", per100: Macros(kcal: 121, protein: 22.5, carbs: 0, fat: 3.4))
+        let rice = FoodProduct(name: "Ryż biały, suchy", per100: Macros(kcal: 349, protein: 6.7, carbs: 78.9, fat: 0.7, fiber: 1.4))
+        for p in [oats, skyr, chicken, rice] { context.insert(p) }
+        for back in 0..<7 {
+            let day = calendar.date(byAdding: .day, value: -back, to: .now) ?? .now
+            let breakfast = store.meal(named: "Śniadanie", order: 0, on: day)
+            store.log(oats, amount: 80, in: breakfast)
+            store.log(skyr, amount: 200, in: breakfast)
+            let lunch = store.meal(named: "Obiad", order: 2, on: day)
+            store.log(chicken, amount: 220 + Double(back * 15), in: lunch)
+            store.log(rice, amount: 120, in: lunch)
+        }
+        if let profile = try context.fetch(FetchDescriptor<UserProfile>()).first {
+            profile.name = "Test"
+            profile.targets = Macros(kcal: 2700, protein: 160, carbs: 330, fat: 80, fiber: 35)
+        }
+        try context.save()
+    }
+}
+#endif

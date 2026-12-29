@@ -1,0 +1,30 @@
+import Foundation
+import SwiftData
+
+/// Version 1 of the database. For a breaking change, freeze these models in this enum,
+/// add ForgeSchemaV2 and describe the step in `ForgeMigrationPlan.stages`.
+enum ForgeSchemaV1: VersionedSchema {
+    static let versionIdentifier = Schema.Version(1, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [UserProfile.self, Exercise.self, ExerciseMuscleMapping.self, Workout.self, WorkoutExercise.self, WorkoutSet.self,
+         PersonalRecord.self, BodyMeasurement.self, ProgressPhoto.self, HealthMetric.self, Supplement.self, SupplementLog.self,
+         FoodProduct.self, Meal.self, FoodEntry.self]
+    }
+}
+
+enum ForgeMigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [ForgeSchemaV1.self] }
+    static var stages: [MigrationStage] { [] }
+}
+
+enum Database {
+    static func container(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
+        let schema = Schema(versionedSchema: ForgeSchemaV1.self)
+        let configuration: ModelConfiguration = if let url {
+            ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
+        } else {
+            ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+        }
+        return try ModelContainer(for: schema, migrationPlan: ForgeMigrationPlan.self, configurations: configuration)
+    }
+}

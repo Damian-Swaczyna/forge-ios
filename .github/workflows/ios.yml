@@ -1,0 +1,55 @@
+name: iOS
+# macOS minutes are limited, so the app is only built when asked for: by hand or by a commit message with [ios].
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**", main]
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path Packages/ForgeCore
+  app:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]')
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Forge.xcodeproj -scheme Forge \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:|warning: unre" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
+          grep -E "warning:" build.log | sort -u | head -40 || true
+      - name: Test
+        run: |
+          xcodebuild test-without-building -project Forge.xcodeproj -scheme Forge \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
+            -resultBundlePath result.xcresult > test.log 2>&1; code=$?
+          grep -E "✔|✘|error:|Test Case|Test run|passed|failed" test.log | head -120
+          exit $code
+      - name: Publish screenshots
+        if: always()
+        run: |
+          [ -d result.xcresult ] || exit 0
+          xcrun xcresulttool export attachments --path result.xcresult --output-path shots
+          cd shots && python3 - <<'PY'
+          import json, os
+          for test in json.load(open("manifest.json")):
+              for a in test["attachments"]:
+                  name = a.get("suggestedHumanReadableName", a["exportedFileName"])
+                  if name[:2].isdigit(): os.rename(a["exportedFileName"], name.split("_")[0] + ".png")
+          PY
+          rm -f manifest.json
+          git init -q -b ci-screenshots && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-screenshots

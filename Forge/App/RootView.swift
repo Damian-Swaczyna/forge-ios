@@ -1,0 +1,85 @@
+import SwiftUI
+import SwiftData
+import Observation
+import ForgeCore
+
+enum AppTab: Hashable { case home, training, progress, nutrition, profile }
+
+@MainActor @Observable
+final class AppRouter {
+    var tab: AppTab = .home
+    var isWorkoutOpen = false
+    var isAddingFood = false
+}
+
+struct RootView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppRouter.self) private var router
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.modelContext) private var context
+    @Environment(\.notifications) private var notifications
+
+    var body: some View {
+        @Bindable var router = router
+        TabView(selection: $router.tab) {
+            Tab("Start", systemImage: "house.fill", value: AppTab.home) { screen { HomeView() } }
+            Tab("Trening", systemImage: "dumbbell.fill", value: AppTab.training) { screen { TrainingView() } }
+            Tab("Postępy", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.progress) { screen { ProgressScreen() } }
+            Tab("Dieta", systemImage: "fork.knife", value: AppTab.nutrition) { screen { NutritionView() } }
+            Tab("Profil", systemImage: "person.fill", value: AppTab.profile) { screen { ProfileView() } }
+        }
+        .tint(Color.forgeAccentText)
+        .preferredColorScheme(settings.values.theme.colorScheme)
+        .fullScreenCover(isPresented: $router.isWorkoutOpen) {
+            WorkoutSessionView().preferredColorScheme(settings.values.theme.colorScheme)
+        }
+        .sheet(isPresented: Binding(get: { !settings.values.didOnboard }, set: { _ in })) {
+            OnboardingView().interactiveDismissDisabled().preferredColorScheme(settings.values.theme.colorScheme)
+        }
+        .alert("Coś poszło nie tak", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
+            Button("OK") {}
+        } message: { Text(store.errorMessage ?? "") }
+        .onChange(of: phase, initial: true) { _, new in
+            guard new == .active, let notifications else { return }
+            SupplementStore(context: context, notifications: notifications).syncReminders()
+        }
+    }
+
+    private func screen(@ViewBuilder _ content: () -> some View) -> some View {
+        NavigationStack { content() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let workout = store.active, !router.isWorkoutOpen { ActiveWorkoutBar(workout: workout) }
+            }
+    }
+}
+
+/// Stays above the tab bar while a workout is running.
+struct ActiveWorkoutBar: View {
+    let workout: Workout
+    @Environment(AppRouter.self) private var router
+    var body: some View {
+        Button { router.isWorkoutOpen = true } label: {
+            HStack(spacing: Space.m) {
+                Image(systemName: "figure.strengthtraining.traditional").font(.title3)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(workout.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    TimelineView(.periodic(from: workout.startedAt, by: 1)) { timeline in
+                        Text(NumberText.duration(Int(timeline.date.timeIntervalSince(workout.startedAt)))).font(.footnote).monospacedDigit()
+                    }
+                }
+                Spacer()
+                Text("Wróć").font(.subheadline.weight(.semibold))
+                Image(systemName: "chevron.up")
+            }
+            .foregroundStyle(Color.forgeOnAccent)
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, 10)
+            .background(Color.forgeAccent, in: .rect(cornerRadius: 18))
+            .padding(.horizontal, Space.m)
+            .padding(.bottom, Space.s)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Trwa trening. Wróć do niego.")
+    }
+}

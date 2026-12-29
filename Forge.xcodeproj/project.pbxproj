@@ -1,0 +1,442 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		F00000000000000000000001 /* ForgeCore in Frameworks */ = {isa = PBXBuildFile; productRef = F00000000000000000000002 /* ForgeCore */; };
+		F00000000000000000000003 /* ForgeCore in Frameworks */ = {isa = PBXBuildFile; productRef = F00000000000000000000004 /* ForgeCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F00000000000000000000005 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F00000000000000000000006;
+			proxyType = 1;
+			remoteGlobalIDString = F00000000000000000000007;
+			remoteInfo = Forge;
+		};
+		F00000000000000000000008 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F00000000000000000000006;
+			proxyType = 1;
+			remoteGlobalIDString = F00000000000000000000007;
+			remoteInfo = Forge;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		F00000000000000000000009 /* Forge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Forge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000000A /* ForgeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ForgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000000B /* ForgeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ForgeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Config/Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		F0000000000000000000000D /* Forge */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Forge; sourceTree = "<group>"; };
+		F0000000000000000000000E /* ForgeTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ForgeTests; sourceTree = "<group>"; };
+		F0000000000000000000000F /* ForgeUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ForgeUITests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F00000000000000000000010 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F00000000000000000000001 /* ForgeCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F00000000000000000000011 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F00000000000000000000003 /* ForgeCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F00000000000000000000012 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		F00000000000000000000013 = {
+			isa = PBXGroup;
+			children = (
+				F0000000000000000000000D /* Forge */,
+				F0000000000000000000000E /* ForgeTests */,
+				F0000000000000000000000F /* ForgeUITests */,
+				F0000000000000000000000C /* Info.plist */,
+				F00000000000000000000014 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F00000000000000000000014 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F00000000000000000000009 /* Forge.app */,
+				F0000000000000000000000A /* ForgeTests.xctest */,
+				F0000000000000000000000B /* ForgeUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F00000000000000000000007 /* Forge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F00000000000000000000015;
+			buildPhases = (
+				F00000000000000000000016 /* Sources */,
+				F00000000000000000000010 /* Frameworks */,
+				F00000000000000000000017 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				F0000000000000000000000D /* Forge */,
+			);
+			name = Forge;
+			packageProductDependencies = (
+				F00000000000000000000002 /* ForgeCore */,
+			);
+			productName = Forge;
+			productReference = F00000000000000000000009 /* Forge.app */;
+			productType = "com.apple.product-type.application";
+		};
+		F00000000000000000000019 /* ForgeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F0000000000000000000001A;
+			buildPhases = (
+				F0000000000000000000001B /* Sources */,
+				F00000000000000000000011 /* Frameworks */,
+				F0000000000000000000001C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F00000000000000000000018,
+			);
+			fileSystemSynchronizedGroups = (
+				F0000000000000000000000E /* ForgeTests */,
+			);
+			name = ForgeTests;
+			packageProductDependencies = (
+				F00000000000000000000004 /* ForgeCore */,
+			);
+			productName = ForgeTests;
+			productReference = F0000000000000000000000A /* ForgeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		F0000000000000000000001E /* ForgeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F0000000000000000000001F;
+			buildPhases = (
+				F00000000000000000000020 /* Sources */,
+				F00000000000000000000012 /* Frameworks */,
+				F00000000000000000000021 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F0000000000000000000001D,
+			);
+			fileSystemSynchronizedGroups = (
+				F0000000000000000000000F /* ForgeUITests */,
+			);
+			name = ForgeUITests;
+			packageProductDependencies = (
+			);
+			productName = ForgeUITests;
+			productReference = F0000000000000000000000B /* ForgeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F00000000000000000000006 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+				TargetAttributes = {
+					F00000000000000000000019 = {
+						TestTargetID = F00000000000000000000007;
+					};
+					F0000000000000000000001E = {
+						TestTargetID = F00000000000000000000007;
+					};
+				};
+			};
+			buildConfigurationList = F00000000000000000000022;
+			developmentRegion = pl;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				pl,
+				Base,
+			);
+			mainGroup = F00000000000000000000013;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				F00000000000000000000023 /* XCLocalSwiftPackageReference "Packages/ForgeCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = F00000000000000000000014 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F00000000000000000000007 /* Forge */,
+				F00000000000000000000019 /* ForgeTests */,
+				F0000000000000000000001E /* ForgeUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F00000000000000000000017 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F0000000000000000000001C = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F00000000000000000000021 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F00000000000000000000016 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F0000000000000000000001B = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F00000000000000000000020 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F00000000000000000000018 = {
+			isa = PBXTargetDependency;
+			target = F00000000000000000000007 /* Forge */;
+			targetProxy = F00000000000000000000005;
+		};
+		F0000000000000000000001D = {
+			isa = PBXTargetDependency;
+			target = F00000000000000000000007 /* Forge */;
+			targetProxy = F00000000000000000000008;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		F00000000000000000000024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		F00000000000000000000025 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		F00000000000000000000026 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = FORGE;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.forge.fitness;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		F00000000000000000000027 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = FORGE;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.forge.fitness;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		F00000000000000000000028 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.forge.fitness.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Forge.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Forge";
+			};
+			name = Debug;
+		};
+		F00000000000000000000029 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.forge.fitness.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Forge.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Forge";
+			};
+			name = Release;
+		};
+		F0000000000000000000002A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = app.forge.fitness.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Forge;
+			};
+			name = Debug;
+		};
+		F0000000000000000000002B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = app.forge.fitness.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Forge;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F00000000000000000000022 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F00000000000000000000024 /* Debug */,
+				F00000000000000000000025 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F00000000000000000000015 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F00000000000000000000026 /* Debug */,
+				F00000000000000000000027 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F0000000000000000000001A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F00000000000000000000028 /* Debug */,
+				F00000000000000000000029 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F0000000000000000000001F = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F0000000000000000000002A /* Debug */,
+				F0000000000000000000002B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		F00000000000000000000023 /* XCLocalSwiftPackageReference "Packages/ForgeCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/ForgeCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F00000000000000000000002 /* ForgeCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ForgeCore;
+		};
+		F00000000000000000000004 /* ForgeCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ForgeCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = F00000000000000000000006 /* Project object */;
+}

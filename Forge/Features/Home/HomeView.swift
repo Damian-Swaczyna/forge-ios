@@ -1,0 +1,274 @@
+import SwiftUI
+import SwiftData
+import ForgeCore
+
+struct HomeView: View {
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    @Environment(AppRouter.self) private var router
+    @Query private var profiles: [UserProfile]
+    @State private var isCustomizing = false
+
+    var body: some View {
+        @Bindable var router = router
+        let profile = profiles.first
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Space.l) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                    Text(profile.map { $0.name.isEmpty ? "Cześć" : "Cześć, \($0.name)" } ?? "Cześć").font(.largeTitle.bold())
+                }
+                HStack(spacing: Space.m) {
+                    Button {
+                        store.start()
+                        router.isWorkoutOpen = true
+                    } label: { Label(store.active == nil ? "Trening" : "Wróć", systemImage: "play.fill") }
+                        .buttonStyle(.forgePrimary)
+                        .accessibilityLabel(store.active == nil ? "Rozpocznij trening" : "Wróć do treningu")
+                        .accessibilityIdentifier("startWorkout")
+                    Button { router.isAddingFood = true } label: { Label("Posiłek", systemImage: "plus") }
+                        .buttonStyle(.forgeSecondary)
+                        .frame(minHeight: 52)
+                        .accessibilityLabel("Dodaj posiłek")
+                }
+                ForEach(settings.values.cards) { card in
+                    switch card {
+                    case .muscles: WeekCard(goal: profile?.weeklyWorkoutGoal ?? 3)
+                    case .weight: MeasurementCard(kind: .weight)
+                    case .waist: MeasurementCard(kind: .waist)
+                    case .nutrition: NutritionCard(targets: profile?.targets ?? Macros())
+                    case .supplements: SupplementsCard()
+                    case .lastWorkout: LastWorkoutCard()
+                    case .records: RecordsCard()
+                    }
+                }
+                Button { isCustomizing = true } label: { Label("Dostosuj ekran", systemImage: "slider.horizontal.3") }.buttonStyle(.forgeSecondary)
+            }
+            .padding(Space.l)
+        }
+        .forgeScreen()
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
+        .sheet(isPresented: $isCustomizing) { CustomizeHomeView() }
+        .sheet(isPresented: $router.isAddingFood) { AddFoodView(day: .now) }
+    }
+}
+
+private struct WeekCard: View {
+    let goal: Int
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    var body: some View {
+        let start = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start
+        let week = store.sessions(from: start)
+        let loads = MuscleAnalytics.loads(week, weighting: settings.values.weighting)
+        let streak = Trends.weekStreak(store.sessions.map(\.date), goal: goal, now: .now)
+        NavigationLink { WeeklyMusclesView() } label: {
+            HStack(spacing: Space.l) {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text("Ten tydzień").font(.forgeTitle)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(week.count)").font(.forgeHero).monospacedDigit()
+                        Text("/ \(goal)").font(.forgeNumber).foregroundStyle(Color.forgeSecondary)
+                    }
+                    Text(Plural.form(week.count, "trening", "treningi", "treningów")).font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+                    ProgressBar(value: Double(week.count) / Double(max(goal, 1)))
+                    if streak > 0 {
+                        Label("\(Plural.text(streak, "tydzień", "tygodnie", "tygodni")) z rzędu", systemImage: "flame.fill")
+                            .font(.footnote.weight(.medium)).foregroundStyle(Color.forgeAccentText)
+                    }
+                    Label("Mapa mięśni", systemImage: "chevron.right").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                }
+                HStack(spacing: Space.xs) {
+                    ForEach(BodySide.allCases) {
+                        MuscleFigure(side: $0, intensities: settings.highlighter.byVolume(loads, weeklyTarget: settings.values.weeklySetTarget))
+                    }
+                }
+                .frame(height: 220)
+                .padding(Space.s)
+                .background(StageBackground())
+                .accessibilityHidden(true)
+            }
+            .forgeCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct MeasurementCard: View {
+    let kind: MeasurementKind
+    @Environment(AppSettings.self) private var settings
+    @Query private var items: [BodyMeasurement]
+    @State private var isAdding = false
+
+    init(kind: MeasurementKind) {
+        self.kind = kind
+        let raw = kind.rawValue
+        _items = Query(filter: #Predicate { $0.kindRaw == raw }, sort: \.date)
+    }
+
+    var body: some View {
+        let samples = items.map(\.sample)
+        let start = TimeRange.month.start(from: .now)
+        HStack(alignment: .center, spacing: Space.l) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(kind.title).font(.forgeTitle)
+                if let last = samples.last {
+                    Text(text(last.value)).font(.forgeNumber).monospacedDigit()
+                    if let change = Trends.change(samples, since: start) {
+                        Text("\(change < 0 ? "−" : "+")\(text(abs(change))) w 30 dni").font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
+                    }
+                } else {
+                    Text("Dodaj pierwszy pomiar").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                }
+            }
+            Spacer(minLength: 0)
+            let recent = samples.filter { $0.date >= (start ?? .distantPast) }
+            if recent.count > 1 { Sparkline(samples: recent).frame(width: 90, height: 44) }
+            Button { isAdding = true } label: {
+                Image(systemName: "plus").font(.headline).foregroundStyle(Color.forgeText).frame(width: 44, height: 44).background(Color.forgeRaised, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dodaj pomiar: \(kind.title)")
+        }
+        .forgeCard()
+        .sheet(isPresented: $isAdding) { AddMeasurementView(kind: kind) }
+    }
+
+    private func text(_ value: Double) -> String { kind == .weight ? settings.weight(value) : settings.length(value) }
+}
+
+private struct NutritionCard: View {
+    let targets: Macros
+    @Environment(AppRouter.self) private var router
+    @Query private var meals: [Meal]
+
+    init(targets: Macros) {
+        self.targets = targets
+        let today = Calendar.current.startOfDay(for: .now)
+        _meals = Query(filter: #Predicate { $0.day == today })
+    }
+
+    var body: some View {
+        let total = meals.map(\.total).reduce(Macros(), +)
+        Button { router.tab = .nutrition } label: {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle(title: "Dzisiaj", detail: "Dieta")
+                row("Kalorie", total.kcal, targets.kcal, "kcal")
+                row("Białko", total.protein, targets.protein, "g")
+            }
+            .forgeCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func row(_ title: String, _ value: Double, _ target: Double, _ unit: String) -> some View {
+        VStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.subheadline)
+                Spacer()
+                Text("\(Int(value.rounded()))").font(.forgeNumber).monospacedDigit()
+                Text(target > 0 ? "/ \(Int(target)) \(unit)" : unit).font(.footnote).foregroundStyle(Color.forgeSecondary)
+            }
+            if target > 0 { ProgressBar(value: value / target) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct SupplementsCard: View {
+    @Query(filter: #Predicate<Supplement> { !$0.isArchived }, sort: \Supplement.createdAt) private var supplements: [Supplement]
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            NavigationLink { SupplementsView() } label: {
+                HStack {
+                    Text("Suplementy").font(.forgeTitle)
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(Color.forgeSecondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if supplements.isEmpty {
+                Text("Dodaj kreatynę lub inny suplement i odhaczaj porcje.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+            }
+            ForEach(supplements) { SupplementTick(supplement: $0) }
+        }
+        .forgeCard()
+    }
+}
+
+private struct LastWorkoutCard: View {
+    @Query private var workouts: [Workout]
+    init() {
+        var descriptor = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }, sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        descriptor.fetchLimit = 1
+        _workouts = Query(descriptor)
+    }
+    var body: some View {
+        if let workout = workouts.first {
+            VStack(alignment: .leading, spacing: Space.s) {
+                SectionTitle(title: "Ostatni trening")
+                NavigationLink(value: workout) { WorkoutRow(workout: workout) }.buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+private struct RecordsCard: View {
+    @Query private var records: [PersonalRecord]
+    init() {
+        var descriptor = FetchDescriptor<PersonalRecord>(sortBy: [SortDescriptor(\.date, order: .reverse)])
+        descriptor.fetchLimit = 3
+        _records = Query(descriptor)
+    }
+    var body: some View {
+        if !records.isEmpty {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle(title: "Ostatnie rekordy")
+                ForEach(records) { RecordRow(record: $0, showsDate: true) }
+            }
+            .forgeCard()
+        }
+    }
+}
+
+/// Choose and order the cards.
+struct CustomizeHomeView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let shown = settings.values.cards
+        let hidden = DashboardCard.allCases.filter { !shown.contains($0) }
+        NavigationStack {
+            List {
+                Section("Widoczne") {
+                    ForEach(shown) { Label($0.title, systemImage: $0.icon) }
+                        .onMove { from, to in settings.update { $0.cards.move(fromOffsets: from, toOffset: to) } }
+                        .onDelete { offsets in settings.update { $0.cards.remove(atOffsets: offsets) } }
+                }
+                if !hidden.isEmpty {
+                    Section("Ukryte") {
+                        ForEach(hidden) { card in
+                            Button { settings.update { $0.cards.append(card) } } label: {
+                                HStack {
+                                    Label(card.title, systemImage: card.icon)
+                                    Spacer()
+                                    Image(systemName: "plus.circle.fill").foregroundStyle(Color.forgeAccentText)
+                                }
+                            }
+                            .foregroundStyle(Color.forgeText)
+                        }
+                    }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .forgeScreen()
+            .navigationTitle("Dostosuj ekran")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { dismiss() } } }
+        }
+    }
+}

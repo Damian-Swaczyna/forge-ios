@@ -1,0 +1,165 @@
+import Foundation
+
+/// A number an exercise can be judged by. Two values are only comparable when the exercise
+/// and the metric are both the same.
+public enum StrengthMetric: String, Codable, CaseIterable, Sendable, Identifiable {
+    case estimatedOneRepMax, heaviestSet, sessionVolume, mostReps, longestHold
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .estimatedOneRepMax: "Szacowany 1RM"
+        case .heaviestSet: "Największy ciężar"
+        case .sessionVolume: "Objętość treningu"
+        case .mostReps: "Najwięcej powtórzeń"
+        case .longestHold: "Najdłuższy czas"
+        }
+    }
+    public enum Unit: Sendable { case weight, reps, seconds }
+    public var unit: Unit {
+        switch self {
+        case .estimatedOneRepMax, .heaviestSet, .sessionVolume: .weight
+        case .mostReps: .reps
+        case .longestHold: .seconds
+        }
+    }
+}
+
+public extension ExerciseKind {
+    /// Metrics that make sense for this kind. The first one is the default chart.
+    func metrics(bodyweightFraction: Double) -> [StrengthMetric] {
+        switch self {
+        case .weighted: [.estimatedOneRepMax, .heaviestSet, .sessionVolume, .mostReps]
+        case .bodyweight: bodyweightFraction > 0 ? [.mostReps, .estimatedOneRepMax, .sessionVolume] : [.mostReps]
+        case .assisted: [.estimatedOneRepMax, .mostReps]
+        case .timed: [.longestHold]
+        }
+    }
+}
+
+public struct SessionTotals: Hashable, Sendable {
+    public var volumeKg: Double = 0
+    public var sets = 0
+    public var reps = 0
+}
+
+public struct ProgressPoint: Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var date: Date
+    public var value: Double
+}
+
+public struct RecordEntry: Hashable, Sendable {
+    public var exerciseID: String
+    public var exerciseName: String
+    public var metric: StrengthMetric
+    public var value: Double
+    public var previousValue: Double
+    public var date: Date
+    public var sessionID: UUID
+}
+
+public enum StrengthAnalytics {
+    /// Beyond this many reps, 1RM formulas are too unreliable to show.
+    public static let maxRepsForOneRepMax = 12
+
+    /// Epley: w × (1 + r / 30). A single is its own maximum.
+    public static func estimatedOneRepMax(loadKg: Double, reps: Int) -> Double? {
+        guard loadKg > 0, (1...maxRepsForOneRepMax).contains(reps) else { return nil }
+        return reps == 1 ? loadKg : loadKg * (1 + Double(reps) / 30)
+    }
+
+    /// Load moved in one rep, before counting both sides. Nil when it can't be known,
+    /// such as a pull-up without a recorded body weight.
+    public static func load(_ set: SetRecord, in exercise: ExerciseRecord, bodyweightKg: Double?) -> Double? {
+        switch exercise.kind {
+        case .weighted: return set.weightKg
+        case .bodyweight:
+            guard exercise.bodyweightFraction > 0 else { return set.weightKg }
+            return bodyweightKg.map { $0 * exercise.bodyweightFraction + set.weightKg }
+        case .assisted: return bodyweightKg.map { max(0, $0 * exercise.bodyweightFraction - set.weightKg) }
+        case .timed: return nil
+        }
+    }
+
+    public static func volume(_ set: SetRecord, in exercise: ExerciseRecord, bodyweightKg: Double?) -> Double {
+        (load(set, in: exercise, bodyweightKg: bodyweightKg) ?? 0) * Double(set.reps) * (exercise.isPerSide ? 2 : 1)
+    }
+
+    public static func totals(_ session: SessionRecord) -> SessionTotals {
+        session.exercises.reduce(into: SessionTotals()) { total, exercise in
+            let one = totals(exercise, bodyweightKg: session.bodyweightKg)
+            total.volumeKg += one.volumeKg
+            total.sets += one.sets
+            total.reps += one.reps
+        }
+    }
+
+    public static func totals(_ exercise: ExerciseRecord, bodyweightKg: Double?) -> SessionTotals {
+        exercise.workingSets.reduce(into: SessionTotals()) { total, set in
+            total.volumeKg += volume(set, in: exercise, bodyweightKg: bodyweightKg)
+            total.sets += 1
+            total.reps += exercise.kind.usesReps ? set.reps : 0
+        }
+    }
+
+    /// Best value of `metric` for one exercise in one session, or nil when it does not apply.
+    public static func best(_ metric: StrengthMetric, _ exercise: ExerciseRecord, bodyweightKg: Double?) -> Double? {
+        guard exercise.kind.metrics(bodyweightFraction: exercise.bodyweightFraction).contains(metric) else { return nil }
+        let sets = exercise.workingSets
+        let value: Double? = switch metric {
+        case .estimatedOneRepMax:
+            sets.compactMap { set in
+                load(set, in: exercise, bodyweightKg: bodyweightKg).flatMap { estimatedOneRepMax(loadKg: $0, reps: set.reps) }
+            }.max()
+        case .heaviestSet: sets.map(\.weightKg).max()
+        case .sessionVolume: sets.isEmpty ? nil : totals(exercise, bodyweightKg: bodyweightKg).volumeKg
+        case .mostReps: sets.map { Double($0.reps) }.max()
+        case .longestHold: sets.map { Double($0.seconds) }.max()
+        }
+        return value.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// The same exercise can appear twice in a workout; its sets count as one.
+    static func merged(_ id: String, in session: SessionRecord) -> ExerciseRecord? {
+        let same = session.exercises.filter { $0.exerciseID == id }
+        guard var first = same.first else { return nil }
+        first.sets = same.filter { $0.kind == first.kind }.flatMap(\.sets)
+        return first
+    }
+
+    public static func progression(_ metric: StrengthMetric, exerciseID: String, sessions: [SessionRecord]) -> [ProgressPoint] {
+        sessions.sorted { $0.date < $1.date }.compactMap { session in
+            guard let exercise = merged(exerciseID, in: session),
+                  let value = best(metric, exercise, bodyweightKg: session.bodyweightKg) else { return nil }
+            return ProgressPoint(id: session.id, date: session.date, value: value)
+        }
+    }
+
+    /// Every time a previous best was beaten, oldest first. The first time an exercise is done sets
+    /// the baseline and is not celebrated as a record. Session volume is not a record metric.
+    public static func records(sessions: [SessionRecord]) -> [RecordEntry] {
+        struct Key: Hashable { let exercise: String; let kind: ExerciseKind; let metric: StrengthMetric }
+        var bests: [Key: Double] = [:]
+        var out: [RecordEntry] = []
+        for session in sessions.sorted(by: { $0.date < $1.date }) {
+            var seen = Set<String>()
+            for id in session.exercises.map(\.exerciseID) where seen.insert(id).inserted {
+                guard let exercise = merged(id, in: session) else { continue }
+                for metric in exercise.kind.metrics(bodyweightFraction: exercise.bodyweightFraction) where metric != .sessionVolume {
+                    // Reps with a loaded bar only mean something at the same weight.
+                    if metric == .mostReps, exercise.kind != .bodyweight { continue }
+                    guard let value = best(metric, exercise, bodyweightKg: session.bodyweightKg) else { continue }
+                    let key = Key(exercise: id, kind: exercise.kind, metric: metric)
+                    if let old = bests[key] {
+                        guard value > old + 0.001 else { continue }
+                        out.append(RecordEntry(exerciseID: id, exerciseName: exercise.name, metric: metric, value: value,
+                                               previousValue: old, date: session.date, sessionID: session.id))
+                    }
+                    bests[key] = value
+                }
+            }
+        }
+        return out
+    }
+}
