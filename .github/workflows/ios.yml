@@ -25,6 +25,14 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]')
     runs-on: macos-26
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every UI test has to be in one of the parts. The first one also runs the unit tests.
+        tests:
+          - unit testAssistantAndGymHelpers testLogWorkoutAndRelaunch testLightThemeWithLargeText
+          - testScreensWithSampleData testAppleHealth testBackup
+          - testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -38,13 +46,18 @@ jobs:
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          # [only testName] in the commit message runs the unit tests and that one UI test.
-          name=$(printf '%s' "$MESSAGE" | sed -nE 's/.*\[only ([A-Za-z]+)\].*/\1/p' | head -1)
-          only=""; [ -z "$name" ] || only="-only-testing:ForgeTests -only-testing:ForgeUITests/ForgeUITests/$name"
+          # [only testA testB] in the commit message limits the UI tests to those. The unit tests always run.
+          names=$(printf '%s' "$MESSAGE" | sed -nE 's/.*\[only ([A-Za-z ]+)\].*/\1/p' | head -1)
+          only=""
+          for name in ${{ matrix.tests }}; do
+            if [ "$name" = unit ]; then only="$only -only-testing:ForgeTests"
+            elif [ -z "$names" ] || [[ " $names " == *" $name "* ]]; then only="$only -only-testing:ForgeUITests/ForgeUITests/$name"; fi
+          done
+          [ -n "$only" ] || exit 0
           code=0
           xcodebuild test-without-building -project Forge.xcodeproj -scheme Forge \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
-            -resultBundlePath result.xcresult $only > test.log 2>&1 || code=$?
+            -resultBundlePath result.xcresult -test-timeouts-enabled YES -maximum-test-execution-time-allowance 420 $only > test.log 2>&1 || code=$?
           for report in $(ls -t ~/Library/Logs/DiagnosticReports/Forge-*.ips 2>/dev/null | head -2); do
             echo "Crash: $report"
             python3 - "$report" <<'PY'
@@ -71,7 +84,7 @@ jobs:
           PY
           rm -f manifest.json
           # The watch app, with fixed values in place of sensors.
-          (
+          [ "${{ strategy.job-index }}" != 0 ] || (
             set -e
             watch=$(xcrun simctl list devices available | grep "Apple Watch" | grep -oE "[0-9A-F-]{36}" | head -1)
             xcrun simctl bootstatus "$watch" -b
@@ -84,9 +97,9 @@ jobs:
               n=$((n + 1))
             done
           ) > ../watch.log 2>&1 || { echo "Watch screenshots failed"; tail -15 ../watch.log; }
-          git init -q -b ci-screenshots && git add -A
+          git init -q -b ci-screenshots-${{ strategy.job-index }} && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-screenshots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-screenshots-${{ strategy.job-index }}
 
   ipa:
     if: contains(github.event.head_commit.message, '[ipa]')

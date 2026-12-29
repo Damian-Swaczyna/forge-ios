@@ -7,7 +7,7 @@ SwiftUI, SwiftData, Swift Charts. iOS 18 lub nowszy. Bez zewnętrznych bibliotek
 
 - **Na Macu:** otwórz `Forge.xcodeproj` w Xcode 26 lub nowszym i uruchom schemat `Forge`.
 - **Bez Maca:** GitHub Actions buduje i testuje aplikację w symulatorze. Build uruchamia commit z `[ios]` w opisie
-  albo przycisk *Run workflow* w zakładce Actions. Zrzuty ekranu z testów trafiają na gałąź `ci-screenshots`.
+  albo przycisk *Run workflow* w zakładce Actions. Zrzuty ekranu z testów trafiają na gałąź `ci-screenshots-0` do `-2`.
 - **Testy samych obliczeń (także na Linuksie):** `swift test --package-path Packages/ForgeCore`
 
 ## Dokumentacja
