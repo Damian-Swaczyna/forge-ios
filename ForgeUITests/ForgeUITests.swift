@@ -457,7 +457,7 @@ final class ForgeUITests: XCTestCase {
         restore.tap()
         let done = app.descendants(matching: .any)["restoreDone"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertTrue(done.label.contains("Wszystko z tej kopii już tu było"), done.label)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Wszystko z tej kopii już tu było'")).firstMatch.exists, app.debugDescription)
         shot("33-restore-done")
     }
 

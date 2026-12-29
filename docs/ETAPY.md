@@ -23,6 +23,10 @@ Zdjęcia sylwetki z porównaniem, skład ciała z wpisanych pomiarów, analiza o
 ## Po etapie 4
 Liczba treningów na partię w tygodniu. Animacje wszystkich wbudowanych ćwiczeń z podświetlonymi mięśniami.
 
+## 0.4.2: stabilizacja
+Przegląd całego kodu, naprawione błędy, zaszyfrowana kopia ze zdjęciami i trzecia wersja bazy. Zawiera wszystko z 0.5.0.
+Szczegóły: `FORGE_0.4.2_AUDIT.md`, `FORGE_0.4.2_CHANGELOG.md`, `FORGE_DEVICE_TEST_CHECKLIST.md`.
+
 ## Czego nie da się sprawdzić bez iPhone'a
 - wyświetlenie powiadomienia o suplemencie i o końcu przerwy
 - wibracje
