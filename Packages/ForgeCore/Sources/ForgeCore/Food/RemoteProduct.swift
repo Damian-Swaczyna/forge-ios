@@ -77,7 +77,8 @@ enum OpenFoodFactsParser {
 
     private static func brand(_ value: Any?) -> String {
         let all = (value as? [String]) ?? (value as? String)?.components(separatedBy: ",") ?? []
-        return all.first?.trimmingCharacters(in: .whitespaces) ?? ""
+        // The search answers with a language in front: "xx:Bakoma".
+        return (all.first ?? "").replacingOccurrences(of: "^[a-z]{2}:", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     }
 
     static func number(_ value: Any?) -> Double? {

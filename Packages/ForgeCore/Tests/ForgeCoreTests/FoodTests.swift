@@ -30,7 +30,7 @@ import Testing
     }
 
     @Test func searchAnswerWithLanguagesAndRepeats() throws {
-        let hit = #"{"code":"3017620422003","product_name":{"main":"Nutella","pl":"Krem"},"brands":["Ferrero"],"nutriments":{"energy-kcal_100g":539,"proteins_100g":6.3,"carbohydrates_100g":57.5,"fat_100g":30.9}}"#
+        let hit = #"{"code":"3017620422003","product_name":{"main":"Nutella","pl":"Krem"},"brands":["xx:Ferrero"],"nutriments":{"energy-kcal_100g":539,"proteins_100g":6.3,"carbohydrates_100g":57.5,"fat_100g":30.9}}"#
         let found = try OpenFoodFacts.readHits(json(#"{"hits":[\#(hit),\#(hit),{"code":"3017620422003x"},{"code":"96385074"}]}"#), status: 200)
         #expect(found.map(\.name) == ["Krem"] && found.first?.brand == "Ferrero")
     }

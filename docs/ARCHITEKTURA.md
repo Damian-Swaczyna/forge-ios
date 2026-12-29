@@ -51,6 +51,13 @@ Przypisane mięśnie są czytane na bieżąco, więc poprawka mapowania działa 
 iOS nie zdradza, że użytkownik odmówił odczytu, dlatego pusta odpowiedź nigdy niczego nie usuwa. Tętno w czasie treningu jest
 czytane na żądanie i nie jest zapisywane.
 
+**Open Food Facts jest podpowiedzią, a nie źródłem prawdy.** Klient w `ForgeCore/Food` odczytuje różne postaci odpowiedzi, sprawdza
+cyfrę kontrolną kodu i oznacza braki. Produkt zapisany na telefonie ma pierwszeństwo przed bazą, bo użytkownik mógł go poprawić.
+Wysyłany jest tylko kod lub szukany tekst. Limity (około 15 odczytów i 10 wyszukiwań na minutę) są powodem, że szukanie rusza na żądanie.
+
+**Rozpoznawanie ćwiczeń działa na telefonie.** `ExerciseFinder` porównuje słowa z polskimi, angielskimi i potocznymi nazwami.
+Gdy kilka ćwiczeń pasuje tak samo dobrze i nie mają wspólnego głównego mięśnia, nie podpowiada nic.
+
 **Schemat bazy ma wersję** (`ForgeSchemaV2`) i spełnia wymagania CloudKit, żeby synchronizację dało się dodać później.
 
 ## Uprawnienia i zależności

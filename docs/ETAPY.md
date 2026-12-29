@@ -11,9 +11,12 @@ jest z nim łączony, a powtórki tej samej aktywności z kilku aplikacji są uk
 na ekranie startowym, masa ciała i talia z Apple Zdrowia. Wartość wpisana ręcznie ma pierwszeństwo.
 
 ## 3. Dieta
-Open Food Facts, skaner kodów, historia i wykresy makro.
+Wyszukiwanie i odczyt produktów z Open Food Facts, skaner kodów, poprawianie i zapis produktów na telefonie, historia z wykresami
+kalorii, białka i makro. Braki i błędne wartości z bazy są oznaczane i trzeba je uzupełnić przed zapisem. Dodatkowo: angielskie
+i potoczne nazwy ćwiczeń oraz podpowiedź mięśni dla własnych ćwiczeń.
 
 ## 4. Analityka i Apple Watch
+Zalecenia po treningu (białko, sen, następny trening), każde z danymi, z których wynika.
 Zdjęcia sylwetki, trendy diety, szersza analiza objętości, osobna aplikacja na zegarek.
 
 ## Czego nie da się sprawdzić bez iPhone'a
@@ -22,6 +25,7 @@ Zdjęcia sylwetki, trendy diety, szersza analiza objętości, osobna aplikacja n
 - wygodę mapy mięśni pod palcem
 - prawdziwe dane z Apple Watch (rozpoznanie zegarka sprawdzają testy na danych zastępczych)
 - działanie Apple Zdrowia po podpisaniu darmowym kontem Apple
-- aparat i aplikacja na Apple Watch w kolejnych etapach
+- skanowanie kodu aparatem (symulator nie ma aparatu, więc testy wpisują kod ręcznie)
+- aplikacja na Apple Watch w kolejnym etapie
 
 Instalacja na własnym iPhonie wymaga podpisu Apple.
