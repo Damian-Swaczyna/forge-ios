@@ -46,7 +46,12 @@ Seria liczy się dla mięśnia jako: waga roli × udział. Domyślnie główny 1
 **Historia się nie zmienia.** Trening kopiuje nazwę i rodzaj ćwiczenia, a wpis w diecie kopiuje wartości odżywcze.
 Przypisane mięśnie są czytane na bieżąco, więc poprawka mapowania działa też wstecz.
 
-**Schemat bazy ma wersję** (`ForgeSchemaV1`) i spełnia wymagania CloudKit, żeby synchronizację dało się dodać później.
+**Apple Zdrowie jest osobnym źródłem.** `HealthKitReader` tylko czyta, `HealthSync` zapisuje kopię, a `HealthMatcher` w `ForgeCore`
+łączy i odsiewa powtórki. Zaimportowany trening to osobny model `HealthWorkout` bez serii, więc nie trafia do rekordów ani mapy mięśni.
+iOS nie zdradza, że użytkownik odmówił odczytu, dlatego pusta odpowiedź nigdy niczego nie usuwa. Tętno w czasie treningu jest
+czytane na żądanie i nie jest zapisywane.
+
+**Schemat bazy ma wersję** (`ForgeSchemaV2`) i spełnia wymagania CloudKit, żeby synchronizację dało się dodać później.
 
 ## Uprawnienia i zależności
 

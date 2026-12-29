@@ -163,7 +163,8 @@ struct HealthTests {
             $0.didOnboard = true
             $0.cards = [.muscles, .weight]
         }
-        var stored = try #require(JSONSerialization.jsonObject(with: #require(defaults.data(forKey: "forge.settings"))) as? [String: Any])
+        let saved = try #require(defaults.data(forKey: "forge.settings"))
+        var stored = try #require(try JSONSerialization.jsonObject(with: saved) as? [String: Any])
         stored["healthConnected"] = nil
         defaults.set(try JSONSerialization.data(withJSONObject: stored), forKey: "forge.settings")
         let values = AppSettings(defaults: defaults).values

@@ -6,7 +6,9 @@ i licznikiem przerw, historia, rekordy, wykresy, mapa mięśni dla treningu i ty
 kopia danych i eksport CSV. Ręczny zapis posiłków i pomiarów jest już teraz, bo ekran startowy go potrzebuje.
 
 ## 2. Apple Health
-Zgody, import, łączenie treningów bez duplikatów, wykresy tętna i aktywności. Karty kroków i aktywności na ekranie startowym.
+Zgoda tylko na odczyt, import ostatniego roku, a potem samych zmian. Trening z Apple Watch nagrany w czasie treningu FORGE
+jest z nim łączony, a powtórki tej samej aktywności z kilku aplikacji są ukrywane. Wykresy tętna i aktywności, karta aktywności
+na ekranie startowym, masa ciała i talia z Apple Zdrowia. Wartość wpisana ręcznie ma pierwszeństwo.
 
 ## 3. Dieta
 Open Food Facts, skaner kodów, historia i wykresy makro.
@@ -18,6 +20,8 @@ Zdjęcia sylwetki, trendy diety, szersza analiza objętości, osobna aplikacja n
 - wyświetlenie powiadomienia o suplemencie i o końcu przerwy
 - wibracje
 - wygodę mapy mięśni pod palcem
-- HealthKit, aparat i Apple Watch w kolejnych etapach
+- prawdziwe dane z Apple Watch (rozpoznanie zegarka sprawdzają testy na danych zastępczych)
+- działanie Apple Zdrowia po podpisaniu darmowym kontem Apple
+- aparat i aplikacja na Apple Watch w kolejnych etapach
 
 Instalacja na własnym iPhonie wymaga podpisu Apple.
