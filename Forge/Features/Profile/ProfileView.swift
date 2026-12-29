@@ -272,6 +272,7 @@ struct AboutView: View {
             }
             Section("Obliczenia") {
                 Text("Szacowany 1RM: wzór Epleya, tylko dla serii do 12 powtórzeń. Zapotrzebowanie: wzór Mifflina-St Jeora. To szacunki, a nie porada medyczna.")
+                Text("Zalecenia po treningu wynikają ze stałych reguł: najpierw więcej powtórzeń, potem większy ciężar, co najmniej 7 godzin snu i Twoje cele z profilu.")
             }
         }
         .forgeScreen()

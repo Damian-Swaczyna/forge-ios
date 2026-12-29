@@ -13,7 +13,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>FORGE odczytuje aparatem kod kreskowy produktu. Obraz nie jest zapisywany ani wysyłany.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>FORGE pokazuje tętno, kalorie, kroki, dystans i masę ciała obok Twoich treningów. Dane zostają na tym iPhonie.</string>
+	<string>FORGE pokazuje tętno, kalorie, kroki, dystans i masę ciała obok Twoich treningów, a sen bierze pod uwagę w zaleceniach. Dane zostają na tym iPhonie.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

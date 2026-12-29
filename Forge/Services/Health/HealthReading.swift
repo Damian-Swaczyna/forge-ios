@@ -38,4 +38,6 @@ protocol HealthReading: Sendable {
     func body(_ kind: MeasurementKind, from start: Date) async throws -> [HealthBodyData]
     /// Heart rate in beats per minute.
     func heartRate(from start: Date, to end: Date) async throws -> [Sample]
+    /// Periods of sleep. Sources can overlap.
+    func sleep(from start: Date, to end: Date) async throws -> [DateInterval]
 }

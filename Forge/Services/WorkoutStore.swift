@@ -238,6 +238,20 @@ final class WorkoutStore {
         return nil
     }
 
+    /// What to use for an exercise in the workout that follows `session`, or in the next one of all.
+    func nextStep(for slug: String, after session: SessionRecord? = nil, before workout: Workout? = nil) -> NextStep? {
+        let limit = session?.date ?? workout?.startedAt ?? .distantFuture
+        let past = sessions.filter { (session == nil ? $0.date < limit : $0.date <= limit) && $0.id != workout?.id }
+            .lazy.compactMap { $0.exercises.first { $0.exerciseID == slug && !$0.workingSets.isEmpty } }.prefix(2)
+        return past.first.flatMap { Coach.nextStep(for: $0, previous: past.dropFirst().first, unit: settings.values.weightUnit) }
+    }
+
+    /// Puts the suggested weight into the sets that are not done yet.
+    func apply(_ step: NextStep, to item: WorkoutExercise) {
+        for set in item.orderedSets where !set.isCompleted && !set.isWarmup { set.weightKg = step.weightKg }
+        save()
+    }
+
     func sessions(from start: Date?, to end: Date = .distantFuture) -> [SessionRecord] {
         sessions.filter { $0.date >= (start ?? .distantPast) && $0.date < end }
     }

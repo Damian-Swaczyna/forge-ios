@@ -10,6 +10,7 @@ private final class FakeHealth: HealthReading, @unchecked Sendable {
     var changes = HealthWorkoutChanges()
     var days: [HealthMetricKind: [Sample]] = [:]
     var bodies: [MeasurementKind: [HealthBodyData]] = [:]
+    var sleep: [DateInterval] = []
     var error: (any Error)?
     private(set) var anchors: [Data?] = []
 
@@ -22,6 +23,7 @@ private final class FakeHealth: HealthReading, @unchecked Sendable {
     func daily(_ kind: HealthMetricKind, from start: Date) async throws -> [Sample] { (days[kind] ?? []).filter { $0.date >= start } }
     func body(_ kind: MeasurementKind, from start: Date) async throws -> [HealthBodyData] { bodies[kind] ?? [] }
     func heartRate(from start: Date, to end: Date) async throws -> [Sample] { [Sample(date: start, value: 120)] }
+    func sleep(from start: Date, to end: Date) async throws -> [DateInterval] { sleep }
 }
 
 @MainActor
@@ -127,6 +129,16 @@ struct HealthTests {
         #expect(try BackupService(context: context).export().measurements.map(\.value) == [80])
         s.health.disconnect()
         #expect(try all(BodyMeasurement.self, s).map(\.value) == [80] && !s.health.isConnected)
+    }
+
+    @Test func sleepIsReadForTheNightBefore() async throws {
+        let s = try services()
+        fake.sleep = [DateInterval(start: today.addingTimeInterval(-3600), duration: 6 * 3600), DateInterval(start: today, duration: 3600)]
+        #expect(await s.health.sleepHours(before: .now) == nil, "Not connected")
+        await s.health.connect()
+        #expect(await s.health.sleepHours(before: .now) == 6)
+        fake.sleep = []
+        #expect(await s.health.sleepHours(before: .now) == nil)
     }
 
     @Test func aFailureIsShownAndKeepsTheData() async throws {

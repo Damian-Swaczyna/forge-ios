@@ -61,6 +61,12 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
         sleep(2)
         shot("03-summary")
+        let advice = app.staticTexts["Zalecenia"]
+        for _ in 0..<4 where !advice.isHittable { app.swipeUp() }
+        XCTAssertTrue(advice.isHittable, "Recommendations must follow a workout")
+        app.swipeUp()
+        sleep(1)
+        shot("05-advice")
         app.buttons["Gotowe"].firstMatch.tap()
 
         app.terminate()

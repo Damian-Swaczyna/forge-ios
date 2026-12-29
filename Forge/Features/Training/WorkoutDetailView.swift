@@ -49,6 +49,8 @@ struct WorkoutDetailView: View {
                 }
                 .forgeCard()
 
+                if record.id == store.sessions.first?.id { CoachCard(session: record) }
+
                 SessionHealthCard(workout: workout)
 
                 if !records.isEmpty {

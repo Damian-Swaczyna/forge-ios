@@ -13,6 +13,7 @@ struct HealthKitReader: HealthReading {
         HKObjectType.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.restingHeartRate), HKQuantityType(.activeEnergyBurned),
         HKQuantityType(.basalEnergyBurned), HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling),
         HKQuantityType(.bodyMass), HKQuantityType(.waistCircumference),
+        HKCategoryType(.sleepAnalysis),
     ]
     private static let bpm = HKUnit.count().unitDivided(by: .minute())
 
@@ -93,6 +94,15 @@ struct HealthKitReader: HealthReading {
 
     func heartRate(from start: Date, to end: Date) async throws -> [Sample] {
         try await samples(HKQuantityType(.heartRate), from: start, to: end).map { Sample(date: $0.startDate, value: $0.quantity.doubleValue(for: Self.bpm)) }
+    }
+
+    func sleep(from start: Date, to end: Date) async throws -> [DateInterval] {
+        // Only sleep itself. Time in bed and awake phases are left out.
+        let asleep = HKCategoryValueSleepAnalysis.predicateForSamples(equalTo: HKCategoryValueSleepAnalysis.allAsleepValues)
+        let night = HKQuery.predicateForSamples(withStart: start, end: end)
+        return try await HKSampleQueryDescriptor(
+            predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: NSCompoundPredicate(andPredicateWithSubpredicates: [night, asleep]))],
+            sortDescriptors: [SortDescriptor(\.startDate)]).result(for: store).map { DateInterval(start: $0.startDate, end: $0.endDate) }
     }
 
     private func samples(_ type: HKQuantityType, from start: Date, to end: Date?) async throws -> [HKQuantitySample] {

@@ -5,6 +5,7 @@ import ForgeCore
 /// Connects Apple Health and shows what came from it.
 struct AppleHealthView: View {
     @Environment(HealthSync.self) private var health
+    @Environment(AppSettings.self) private var settings
     @Query private var workouts: [HealthWorkout]
     @Query private var metrics: [HealthMetric]
     @Query(filter: #Predicate<BodyMeasurement> { $0.healthUUID != nil }) private var measurements: [BodyMeasurement]
@@ -38,6 +39,7 @@ struct AppleHealthView: View {
                 Label("Kalorie aktywne i spoczynkowe", systemImage: "flame")
                 Label("Kroki, marsz, bieg i rower", systemImage: "figure.walk")
                 Label("Masa ciała i talia", systemImage: "scalemass")
+                Label("Sen, do zaleceń po treningu", systemImage: "bed.double")
             } footer: { Text("FORGE tylko odczytuje te dane. Niczego nie zapisuje w Apple Zdrowiu i nigdzie ich nie wysyła.") }
             Section {
                 Button { Task { await health.connect() } } label: { Text(health.isSyncing ? "Wczytuję…" : "Połącz z Apple Zdrowiem") }
@@ -62,6 +64,9 @@ struct AppleHealthView: View {
                 }
                 .disabled(health.isSyncing)
             } footer: { Text("FORGE sprawdza nowe dane przy każdym otwarciu. Ten przycisk wczytuje od nowa cały ostatni rok.") }
+            if !settings.values.healthAskedForSleep {
+                Section { Button("Dodaj odczyt snu") { Task { await health.connect() } } } footer: { Text("FORGE użyje go tylko do zaleceń po treningu.") }
+            }
             if workouts.isEmpty, metrics.isEmpty, measurements.isEmpty, !health.isSyncing {
                 Section("Brak danych") {
                     Text("Apple Zdrowie nic nie przekazało. Nie ma tam jeszcze danych albo FORGE nie dostał zgody na odczyt. iOS nie mówi aplikacji, która z tych przyczyn zachodzi.")

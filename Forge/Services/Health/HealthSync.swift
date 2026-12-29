@@ -32,7 +32,10 @@ final class HealthSync {
         errorMessage = nil
         do {
             try await reader.requestAccess()
-            settings.update { $0.healthConnected = true }
+            settings.update {
+                $0.healthConnected = true
+                $0.healthAskedForSleep = true
+            }
         } catch {
             errorMessage = Self.text(for: error)
             return
@@ -127,6 +130,14 @@ final class HealthSync {
     func heartRate(from start: Date, to end: Date) async -> [Sample] {
         guard isConnected, isAvailable, end > start else { return [] }
         return (try? await reader.heartRate(from: start, to: end)) ?? []
+    }
+
+    /// Hours slept in the night before `day`, from 6 p.m. to 2 p.m. Nil without data. Read on demand and not stored.
+    func sleepHours(before day: Date) async -> Double? {
+        let midnight = Calendar.current.startOfDay(for: day)
+        guard isConnected, isAvailable, let periods = try? await reader.sleep(from: midnight.addingTimeInterval(-6 * 3600), to: midnight.addingTimeInterval(14 * 3600)),
+              !periods.isEmpty else { return nil }
+        return Coach.hours(periods)
     }
 
     // MARK: Storing

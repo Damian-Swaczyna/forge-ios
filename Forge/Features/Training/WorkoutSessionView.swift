@@ -142,6 +142,16 @@ struct ExerciseCard: View {
                 .accessibilityElement(children: .combine)
             }
 
+            if workout.endedAt == nil, let step = store.nextStep(for: item.exerciseSlug, before: workout), step.kind == item.kind {
+                HStack {
+                    Label("Cel: \(settings.describe(step))", systemImage: "target").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.forgeAccentText)
+                    Spacer()
+                    if step.kind != .timed, item.orderedSets.contains(where: { !$0.isCompleted && !$0.isWarmup && $0.weightKg != step.weightKg }) {
+                        Button("Ustaw ciężar") { store.apply(step, to: item) }.font(.subheadline).tint(Color.forgeAccentText).frame(minHeight: 36)
+                    }
+                }
+            }
+
             if showsNotes || !item.notes.isEmpty {
                 TextField("Notatka do ćwiczenia", text: $item.notes, axis: .vertical).font(.subheadline)
                     .padding(Space.m).background(Color.forgeRaised, in: .rect(cornerRadius: Space.smallRadius))

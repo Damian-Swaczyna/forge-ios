@@ -70,6 +70,8 @@ final class AppSettings {
         var restAlerts = true
         var mealNames = ["Śniadanie", "Drugie śniadanie", "Obiad", "Kolacja", "Przekąski"]
         var healthConnected = false
+        /// Reading sleep was added later, so people who connected earlier have to be asked once more.
+        var healthAskedForSleep = false
         var healthLastSync: Date?
         /// Where the last Apple Health workout import ended.
         var healthAnchor: Data?
@@ -142,6 +144,10 @@ final class AppSettings {
     }
     func display(_ value: Double, metric: StrengthMetric) -> Double {
         metric.unit == .weight ? values.weightUnit.fromKg(value) : value
+    }
+
+    func describe(_ step: NextStep) -> String {
+        describe(SetRecord(weightKg: step.weightKg, reps: step.reps, seconds: step.seconds), kind: step.kind)
     }
 
     /// "60 kg × 12", "+10 kg × 5", "−30 kg × 8", "12 powt.", "1:00"

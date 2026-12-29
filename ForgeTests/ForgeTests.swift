@@ -57,6 +57,23 @@ struct ForgeTests {
         #expect(try s.container.mainContext.fetchCount(FetchDescriptor<PersonalRecord>()) == 0)
     }
 
+    @Test func theNextTargetFollowsTheLastTwoWorkouts() throws {
+        let s = try services()
+        #expect(s.workouts.nextStep(for: "machine-chest-press") == nil)
+        try log("machine-chest-press", [(60, 10), (60, 9)], s, daysAgo: 7)
+        #expect(s.workouts.nextStep(for: "machine-chest-press")?.reps == 10)
+        let last = try log("machine-chest-press", [(60, 12), (60, 12)], s, daysAgo: 1)
+        let step = try #require(s.workouts.nextStep(for: "machine-chest-press"))
+        #expect(step.action == .addWeight && step.weightKg == 62.5)
+        #expect(s.workouts.nextStep(for: "machine-chest-press", after: last.record) == step)
+
+        let new = s.workouts.start(name: "Test")
+        s.workouts.add([try exercise("machine-chest-press", s)], to: new)
+        let item = try #require(new.orderedItems.first)
+        s.workouts.apply(step, to: item)
+        #expect(item.orderedSets.allSatisfy { $0.weightKg == 62.5 })
+    }
+
     @Test func newExercisePrefillsLastWeights() throws {
         let s = try services()
         try log("leg-press", [(100, 10), (110, 8)], s, daysAgo: 3)
