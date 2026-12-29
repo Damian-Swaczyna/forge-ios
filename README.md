@@ -19,3 +19,8 @@ SwiftUI, SwiftData, Swift Charts. iOS 18 lub nowszy. Bez zewnętrznych bibliotek
 
 Rysunek anatomiczny powstał z modeli BodyParts3D, © The Database Center for Life Science licensed under
 CC Attribution 4.0 International. Skrypty, które go tworzą, są w `tools/anatomy`.
+
+## Instalacja na iPhonie bez Maca
+
+Commit z `[ipa]` w opisie buduje niepodpisany plik `FORGE.ipa` na gałęzi `ci-ipa`. Podpisuje go i wgrywa Sideloadly na Windowsie,
+z darmowym kontem Apple. Taki podpis działa 7 dni, a odnowienie na tym samym koncie zachowuje dane.
