@@ -7,6 +7,8 @@ Packages/ForgeCore      czysty Swift, bez UI i bazy danych, testowany także na 
   Analytics             objętość, 1RM, rekordy, obciążenie mięśni, trendy, zapotrzebowanie
   Anatomy               położenie warstw rysunku, mapa dotyku, odczyt modelu 3D
   Coach                 zalecenia i cel na następny trening
+  Agent                 wspólny format wniosków, cztery moduły, koordynator, odpowiedzi, filtr prywatności
+  Health                łączenie nagrań Apple z treningami, wnioski o trwającym nagraniu
   Watch                 wiadomości między telefonem a zegarkiem
 Forge
   App                   start aplikacji, zakładki
@@ -44,7 +46,14 @@ uproszczone maszyny i ustawienia nie zastępują trenera. Własne ćwiczenia nie
 **Zalecenia to jawne reguły, a nie model AI.** `Coach` porównuje białko, sen, przerwy i ostatnie serie z celami. Każde zalecenie pokazuje
 swoje dane, a gdy ich brakuje, milczy. Skład ciała liczy się tylko z wpisanego pomiaru tkanki tłuszczowej, nigdy z samej masy.
 
-**Zegarek nagrywa, telefon prowadzi trening.** `ForgeWatch` nagrywa sesję `HKWorkoutSession` i zapisuje ją w Apple Zdrowiu, skąd telefon ją
+**Reguły liczą, model językowy w przyszłości tłumaczy.** Moduły w `ForgeCore/Agent` dostają gotowy `AgentSnapshot` i zwracają `Insight` z danymi,
+pewnością i brakami. `AgentStore` tylko czyta bazę. Każda liczba niesie źródło (`DataSource`), a `PrivacyFilter` jest jedyną drogą do przyszłego modelu
+i nie przepuszcza niczego, co zależy od Apple Zdrowia.
+
+**Domyślnie nagrywa Apple Trening.** Zegarek prowadzi jedną sesję, więc FORGE jej nie zaczyna bez potwierdzenia. Trwający trening Apple jest tylko
+wnioskiem z gęstych pomiarów tętna. Ręczny wybór połączenia ma pierwszeństwo przed regułami `HealthMatcher`.
+
+**Zegarek nagrywa, telefon prowadzi trening** (gdy wybrano nagrywanie w FORGE). `ForgeWatch` nagrywa sesję `HKWorkoutSession` i zapisuje ją w Apple Zdrowiu, skąd telefon ją
 importuje i łączy z seriami. Telefon wysyła na zegarek następną serię, a zegarek odsyła identyfikator zrobionej serii, więc powtórzona
 wiadomość niczego nie zmienia.
 
@@ -64,7 +73,7 @@ Seria liczy się dla mięśnia jako: waga roli × udział. Domyślnie główny 1
 - Rekordy są przeliczane od nowa po każdym zapisie, edycji i usunięciu.
 
 **Historia się nie zmienia.** Trening kopiuje nazwę i rodzaj ćwiczenia, a wpis w diecie kopiuje wartości odżywcze.
-Przypisane mięśnie są czytane na bieżąco, więc poprawka mapowania działa też wstecz.
+Trening kopiuje też mięśnie (`musclesRaw`), więc poprawka mapowania zmienia dawne treningi tylko na wyraźną prośbę.
 
 **Apple Zdrowie jest osobnym źródłem.** `HealthKitReader` tylko czyta, `HealthSync` zapisuje kopię, a `HealthMatcher` w `ForgeCore`
 łączy i odsiewa powtórki. Zaimportowany trening to osobny model `HealthWorkout` bez serii, więc nie trafia do rekordów ani mapy mięśni.
@@ -86,13 +95,13 @@ a potem robi jeden zapis w bazie. Nowe pole w `Backup` musi być opcjonalne, że
 
 **Brak wartości odżywczej nie jest zerem.** `unknownRaw` wymienia składniki, których etykieta nie podaje, a sumy mówią, że są niepełne.
 
-**Schemat bazy ma wersję** (`ForgeSchemaV3`, a kopie starych modeli są w `FrozenNutrition`) i spełnia wymagania CloudKit, żeby synchronizację dało się dodać później.
+**Schemat bazy ma wersję** (`ForgeSchemaV4`, a kopie starych modeli są w `FrozenTraining`, `FrozenNutrition` i `FrozenNutrition3`) i spełnia wymagania CloudKit, żeby synchronizację dało się dodać później.
 
 ## Uprawnienia i zależności
 
 | Co | Kiedy | Etap |
 |---|---|---|
-| Powiadomienia | po włączeniu przypomnienia lub w ustawieniach powiadomień | 1 |
+| Powiadomienia | po włączeniu przypomnienia, przy pierwszej przerwie lub w ustawieniach powiadomień | 1 |
 | HealthKit | odczyt tętna, kalorii, kroków, masy, treningów | 2 |
 | Aparat i Open Food Facts | skaner kodów i wyszukiwanie produktów | 3 |
 | Zdjęcia sylwetki | tylko lokalnie | 4 |

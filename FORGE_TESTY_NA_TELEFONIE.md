@@ -1,13 +1,13 @@
-# FORGE 0.4.2: lista testów na telefonie i zegarku
+# FORGE 0.5.0: lista testów na telefonie i zegarku
 
-Tych rzeczy nie da się sprawdzić w symulatorze. Odhaczaj je na prawdziwym iPhonie, a część 10 na Apple Watch.
+Tych rzeczy nie da się sprawdzić w symulatorze. Odhaczaj je na prawdziwym iPhonie, a części 10 i 11 z Apple Watch.
 Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 
 ## 1. Instalacja
-- [ ] **Przed aktualizacją:** jeśli FORGE jest już na iPhonie, otwórz „Profil”, „Eksport i kopia danych” i zapisz kopię. Kopia ze starej wersji nie zawiera zdjęć sylwetki i nie jest zaszyfrowana.
-- [ ] Wgraj `FORGE-0.4.2.ipa` przez Sideloadly, z tym samym kontem Apple co wcześniej. Nie usuwaj starej aplikacji, bo to usuwa dane.
+- [ ] **Przed aktualizacją:** jeśli FORGE jest już na iPhonie, otwórz „Profil”, „Eksport i kopia danych” i zapisz zaszyfrowaną kopię poza iPhonem.
+- [ ] Wgraj `FORGE-0.5.0.ipa` przez Sideloadly, z tym samym kontem Apple co wcześniej. Nie usuwaj starej aplikacji, bo to usuwa dane.
 - [ ] Zaufaj deweloperowi: Ustawienia, Ogólne, VPN i zarządzanie urządzeniem. Potrzebny jest też Tryb dewelopera.
-- [ ] „Profil”, „O aplikacji” pokazuje wersję 0.4.2, kompilacja 6.
+- [ ] „Profil”, „O aplikacji” pokazuje wersję 0.5.0, kompilacja 7.
 
 ## 2. Pierwsze uruchomienie
 - [ ] Po aktualizacji są wszystkie wcześniejsze treningi, pomiary, zdjęcia i posiłki.
@@ -53,7 +53,7 @@ Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 - [ ] Zrób zdjęcie aparatem i dodaj jedno z galerii. Żadne nie pojawia się jako nowe w aplikacji Zdjęcia.
 - [ ] Porównaj dwa zdjęcia suwakiem.
 
-## 10. Apple Watch (plik `FORGE-0.4.2-watch.ipa`)
+## 10. Apple Watch (plik `FORGE-0.5.0-watch.ipa`)
 - [ ] Aplikacja pojawia się na zegarku. Darmowe konto Apple może na to nie pozwolić.
 - [ ] Zacznij trening na iPhonie: zegarek w kilka sekund pokazuje następną serię.
 - [ ] Odhacz serię na zegarku: na iPhonie jest odhaczona raz, z tą samą liczbą powtórzeń.
@@ -61,3 +61,21 @@ Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 - [ ] Po zakończeniu nagranie jest w aplikacji Zdrowie i łączy się z treningiem FORGE, zamiast być na liście dwa razy.
 - [ ] Zostaw iPhone'a w innym pokoju, odhacz serię i wróć: seria dociera.
 - [ ] Uruchom zegarek ponownie w czasie nagrywania: nagranie trwa dalej albo widać, że zostało przerwane.
+
+## 11. Apple Trening i FORGE razem
+- [ ] Jeśli Apple Zdrowie się nie łączy, zapisz cały komunikat razem z kodem w nawiasie.
+- [ ] Zacznij trening siłowy w aplikacji Trening na zegarku, a potem trening w FORGE. W ciągu kilku minut karta pokazuje „Wykryto aktywny trening” i tętno z godziną. Zapisz, po ilu minutach.
+- [ ] Bez treningu na zegarku karta mówi „Nie wykryto aktywnego treningu Apple”.
+- [ ] Zakończ oba treningi. W historii jest jeden wpis, z seriami z FORGE oraz tętnem i kaloriami jak w aplikacji Fitness.
+- [ ] Zatrzymaj nagranie Apple w połowie i zacznij drugie. FORGE pokazuje sumę obu części.
+- [ ] Zmień połączenie ręcznie i zsynchronizuj ponownie: Twój wybór zostaje.
+- [ ] W czasie treningu Apple otwórz FORGE na zegarku i odhacz serię przez „Serie”. Nagranie Apple trwa dalej.
+
+## 12. Nowości 0.5.0
+- [ ] Przy pierwszej przerwie iPhone pyta o zgodę na powiadomienia. Przy zablokowanym iPhonie koniec przerwy czuć na zegarku.
+- [ ] W czasie treningu ekran nie gaśnie, a po zamknięciu treningu gaśnie normalnie.
+- [ ] Przyciski ciężaru, rozgrzewki i RPE pod serią da się trafić kciukiem.
+- [ ] Dopisz trening sprzed tygodnia, zmień jego datę i czas trwania.
+- [ ] „Zapytaj asystenta” odpowiada na wszystkie siedem pytań, a liczby zgadzają się z historią.
+- [ ] Odrzuć wskazówkę na ekranie startowym. Nie wraca następnego dnia.
+- [ ] Skopiuj wczorajszy posiłek i cofnij kopiowanie.

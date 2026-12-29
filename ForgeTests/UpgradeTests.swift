@@ -145,6 +145,24 @@ final class UpgradeTests {
         #expect(!rescue.hasCopy)
     }
 
+    /// The copy of an earlier update lacks everything since then, so the next update needs its own.
+    @Test func everyUpdateMakesItsOwnCopy() throws {
+        let home = try folder(), store = home.appending(path: "forge.store"), copy = home.appending(path: "rescue/przed-aktualizacja/forge.store")
+        let defaults = try #require(UserDefaults(suiteName: "forge.rescue.\(UUID().uuidString)"))
+        let rescue = DatabaseRescue(store: store, folder: home.appending(path: "rescue", directoryHint: .isDirectory), defaults: defaults)
+        try Data("stare".utf8).write(to: store)
+        try rescue.copyBeforeMigration()
+        // A second try of the same update keeps the first copy.
+        try Data("w polowie".utf8).write(to: store)
+        try rescue.copyBeforeMigration()
+        #expect(try Data(contentsOf: copy) == Data("stare".utf8))
+        rescue.opened()
+        try Data("nowsze".utf8).write(to: store)
+        defaults.set(Database.version - 1, forKey: "forge.schemaVersion")
+        try rescue.copyBeforeMigration()
+        #expect(try Data(contentsOf: copy) == Data("nowsze".utf8))
+    }
+
     // MARK: Training
 
     @Test func machinesAreComparedSeparately() throws {

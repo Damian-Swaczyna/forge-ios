@@ -1,5 +1,7 @@
 # FORGE 0.4.2 device test checklist
 
+The current list, for 0.5.0, is in Polish: `FORGE_TESTY_NA_TELEFONIE.md`.
+
 These things can't be proven in the simulator. Tick them on a real iPhone, and on an Apple Watch where noted. Names in quotes are the Polish labels in the app.
 If something fails, write down the step and take a screenshot.
 

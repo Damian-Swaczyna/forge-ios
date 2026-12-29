@@ -10,6 +10,8 @@ struct DatabaseRescue {
     let folder: URL
     let defaults: UserDefaults
     private static let versionKey = "forge.schemaVersion"
+    /// The version that the copy holds.
+    private static let copyKey = "forge.rescueVersion"
 
     init(store: URL = .applicationSupportDirectory.appending(path: "default.store"), folder: URL = .applicationSupportDirectory.appending(path: "forge-rescue", directoryHint: .isDirectory),
          defaults: UserDefaults = .standard) {
@@ -30,15 +32,18 @@ struct DatabaseRescue {
 
     /// Before the first start of a version with a new database schema. A copy on the same disk shares its blocks, so it hardly needs space.
     func copyBeforeMigration() throws {
-        guard defaults.integer(forKey: Self.versionKey) < Database.version, files.fileExists(atPath: store.path(percentEncoded: false)) else { return }
-        // A copy from the last try is older and just as good. The database may have been changed halfway since.
-        guard !hasCopy else { return }
+        let version = defaults.integer(forKey: Self.versionKey)
+        guard version < Database.version, files.fileExists(atPath: store.path(percentEncoded: false)) else { return }
+        // A copy from the last try of the same update is just as good. The database may have been changed halfway since.
+        guard !hasCopy || defaults.integer(forKey: Self.copyKey) != version else { return }
         let new = folder.appending(path: "nowa-\(UUID().uuidString)", directoryHint: .isDirectory)
         try files.createDirectory(at: new, withIntermediateDirectories: true)
         do {
             for part in Self.parts(of: store) { try files.copyItem(at: part, to: new.appending(path: part.lastPathComponent)) }
-            // Only a complete copy gets the final name.
+            // Only a complete copy gets the final name. One from an earlier update is too old to go back to.
+            if files.fileExists(atPath: beforeUpdate.path(percentEncoded: false)) { try files.removeItem(at: beforeUpdate) }
             try files.moveItem(at: new, to: beforeUpdate)
+            defaults.set(version, forKey: Self.copyKey)
         } catch {
             try? files.removeItem(at: new)
             throw error

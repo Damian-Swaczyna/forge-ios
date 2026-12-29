@@ -27,6 +27,10 @@ Liczba treningów na partię w tygodniu. Animacje wszystkich wbudowanych ćwicze
 Przegląd całego kodu, naprawione błędy, zaszyfrowana kopia ze zdjęciami i trzecia wersja bazy. Zawiera wszystko z 0.5.0.
 Szczegóły: `FORGE_0.4.2_AUDIT.md`, `FORGE_0.4.2_CHANGELOG.md`, `FORGE_DEVICE_TEST_CHECKLIST.md`.
 
+## 0.5.0 (kompilacja 7): Apple Trening i fundamenty agenta
+Łączenie treningu z aplikacji Trening z seriami z FORGE, asystent oparty na regułach, czwarta wersja bazy, poprawki B1–B17 z audytu.
+Szczegóły i stan testów: `FORGE_IMPLEMENTATION_REPORT.md`.
+
 ## Czego nie da się sprawdzić bez iPhone'a
 - wyświetlenie powiadomienia o suplemencie i o końcu przerwy
 - wibracje
