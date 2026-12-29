@@ -224,6 +224,10 @@ final class HealthSync {
     }
 
     private static func text(for error: any Error) -> String {
+        // A free Apple account may sign FORGE without HealthKit. iOS reports that like a refusal, but asking again can't help.
+        if (error as NSError).domain == HKErrorDomain, error.localizedDescription.localizedCaseInsensitiveContains("entitlement") {
+            return "Podpis tej instalacji nie obejmuje Apple Zdrowia, więc iPhone nie pozwala go połączyć. Reszta FORGE działa normalnie."
+        }
         switch (error as? HKError)?.code {
         case .errorHealthDataUnavailable: "Apple Zdrowie nie jest dostępne na tym urządzeniu."
         case .errorHealthDataRestricted: "Dostęp do Apple Zdrowia jest zablokowany w ustawieniach tego iPhone'a."

@@ -66,7 +66,7 @@ The last column of each table says how the fix was checked. `FORGE_0.4.2_CHANGEL
 |---|---|---|---|
 | R1 | High | A database migration could fail on a phone with real data. | A database file written by the real 0.5.0 code is part of the tests and has to open in the new version |
 | R2 | High | A forgotten backup password cannot be recovered. | The app says so before the backup is made |
-| R3 | Medium | Installing with a free Apple account may refuse the HealthKit entitlement. | Needs a device test |
+| R3 | Medium | Installing with a free Apple account may refuse the HealthKit entitlement. | First device test, 2026-12-29 (Sideloadly, free account): the app installs and runs, connecting Apple Health fails with an authorization error. The cause is most likely a signature without HealthKit; not yet confirmed |
 | R4 | Medium | Reminders are planned for at most 28 days, because iOS keeps only 64. They stop if FORGE is not opened for that long. | Known limit, described in the changelog |
 | R5 | Medium | iOS never says that reading Apple Health was refused; it only returns nothing. | The app names both possible reasons |
 | R6 | Medium | FORGE has no copy in the cloud. Deleting the app deletes the data. | The backup screen shows when the last backup was made |
