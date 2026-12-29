@@ -327,8 +327,9 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Przód"].tap()
         sleep(1)
         // The middle of the chest, a little to the side of the breastbone.
-        model.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.32)).tap()
+        model.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.26)).tap()
         XCTAssertTrue(app.buttons["muscleInfo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["muscleInfo"].label.contains("Klatka piersiowa"), app.buttons["muscleInfo"].label)
         shot("78-model-front")
         app.buttons["Tył"].tap()
         sleep(1)
@@ -426,8 +427,19 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Gotowe"].firstMatch.tap()
 
         app.buttons["restoreBackup"].tap()
-        let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'FORGE 20'")).firstMatch
-        XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
+        // iOS opens the picker where it was last: recent files, the list of places, or a folder.
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "elementType == %d AND (label BEGINSWITH 'FORGE 20' OR identifier BEGINSWITH 'FORGE 20')", XCUIElement.ElementType.cell.rawValue)).firstMatch
+        if !file.waitForExistence(timeout: 5) {
+            app.buttons["Przeglądaj"].firstMatch.tap()
+            let place = app.cells.matching(NSPredicate(format: "label CONTAINS 'iPhonie' OR identifier CONTAINS 'iPhonie' OR label CONTAINS 'On My iPhone' OR identifier CONTAINS 'LocalStorage'")).firstMatch
+            let placeText = app.staticTexts.matching(NSPredicate(format: "label IN {'Na moim iPhonie', 'Na moim iPhone', 'On My iPhone'}")).firstMatch
+            if !file.waitForExistence(timeout: 3) {
+                sleep(1)
+                shot("26b-picker")
+                if place.exists { place.tap() } else if placeText.exists { placeText.tap() }
+            }
+        }
+        XCTAssertTrue(file.waitForExistence(timeout: 10), app.debugDescription)
         file.tap()
         let password = app.secureTextFields["restorePassword"], open = app.buttons["openBackup"]
         XCTAssertTrue(password.waitForExistence(timeout: 10), app.debugDescription)
