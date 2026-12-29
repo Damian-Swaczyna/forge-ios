@@ -1,6 +1,7 @@
 # FORGE 0.4.2 audit
 
 Date: 2026-12-29. Audited code: branch `claude/exercise-animations`, commit `9ce8d19` (version 0.5.0, the newest FORGE).
+Status: every defect below is fixed on the branch `forge-0.4.2-stabilization`.
 Method: every Swift file of the iPhone app, the watch app and `ForgeCore` was read, together with the project settings, entitlements, CI and tests.
 
 **Confirmed** means that the defect follows directly from the code, with the exact path described. **Risk** means that nothing is known to be broken, but it could break under stated conditions.
@@ -56,6 +57,8 @@ The last column of each table says how the fix was checked. `FORGE_0.4.2_CHANGEL
 | L2 | If the iPhone did not answer, the "Gotowe" button on the watch stayed off. | `PhoneLink.swift` | It comes back after 8 seconds; a set reported twice is ticked once | **needs a real watch** |
 | L3 | Backup dates were cut to full seconds, which could swap entries logged within one second. | `BackupService.swift` | Full precision | `everythingComesBack` |
 | L4 | Chin-ups had no rear delts, unlike every other pull. | `ExerciseCatalog.swift` | Added with a small share | `everyMappingIsReviewed` |
+| L5 | Every backup was offered under the name "kopia", so a new one could replace the last one. Found while testing the save panel. | `DataView.swift` | The name contains the date | UI test `testBackup` |
+| L6 | The rest timer buttons reacted only on their small text; the plus and menu buttons were 36 points high and the filter chips 38. | `WorkoutSessionView.swift`, `ProgressScreen.swift`, `BodyCompositionCard.swift`, `Components.swift` | 44 points everywhere | code review |
 
 ## 2. Risks
 
@@ -68,7 +71,8 @@ The last column of each table says how the fix was checked. `FORGE_0.4.2_CHANGEL
 | R5 | Medium | iOS never says that reading Apple Health was refused; it only returns nothing. | The app names both possible reasons |
 | R6 | Medium | FORGE has no copy in the cloud. Deleting the app deletes the data. | The backup screen shows when the last backup was made |
 | R7 | Low | The CSV export is readable by design. | The screen says that it is not encrypted |
-| R8 | Low | Open Food Facts is filled in by volunteers and is incomplete. | Impossible and missing values have to be reviewed |
+| R8 | Low | Progress photos are made smaller (at most 1800 pixels) and lose their metadata, also the place, when they are added. | Intended for privacy and space. The backup keeps the stored picture bit for bit |
+| R9 | Low | Open Food Facts is filled in by volunteers and is incomplete. | Impossible and missing values have to be reviewed |
 
 ## 3. Backup security
 

@@ -41,7 +41,7 @@ If something fails, write down the step and take a screenshot.
 - [ ] Add a supplement with a reminder two minutes ahead and lock the phone. One notification arrives.
 - [ ] Change the time: only the new one arrives.
 - [ ] Tick the dose: today's reminder doesn't arrive.
-- [ ] Refuse notifications in Settings: the editor of the supplement says that they are off.
+- [ ] Switch off notifications for FORGE in Settings and turn a reminder on: FORGE says that they are off and where to change it.
 
 ## 8. Backup and restore
 - [ ] Create a backup with a password and save it in Files, on "Mój iPhone" and once in iCloud Drive.

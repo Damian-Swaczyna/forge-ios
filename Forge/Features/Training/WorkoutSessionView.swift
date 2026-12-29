@@ -299,9 +299,10 @@ struct RestBar: View {
                             Text(NumberText.duration(Int(left.rounded(.up)))).font(.forgeNumber).monospacedDigit()
                         }
                         Spacer()
-                        Button("−15 s") { store.extendRest(by: -15) }
-                        Button("+15 s") { store.extendRest(by: 15) }
-                        Button("Pomiń") { withAnimation { store.stopRest() } }.fontWeight(.semibold)
+                        // Whole 44-point fields, easy to hit between sets.
+                        Button { store.extendRest(by: -15) } label: { Text("−15 s").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+                        Button { store.extendRest(by: 15) } label: { Text("+15 s").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+                        Button { withAnimation { store.stopRest() } } label: { Text("Pomiń").fontWeight(.semibold).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                     }
                     .font(.subheadline)
                     .frame(minHeight: 44)

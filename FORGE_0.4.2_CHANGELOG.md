@@ -13,11 +13,13 @@ IDs refer to `FORGE_0.4.2_AUDIT.md`.
 - A finished workout can't be emptied by accident (M6). A forgotten workout ends at its last set (M7). The rest timer survives a restart (M8).
 - Removing an exercise with ticked sets asks first (M17).
 - Incline presses treat front delts as a helping muscle, and chin-ups include rear delts (M10, L4). This also changes the map of past workouts.
+- The rest timer, plus and menu buttons and the filter chips are easier to hit: 44 points (L6).
 - Own exercises keep how strongly each muscle works (M11).
 
 ## Security
 - Backups are encrypted with a password: AES-256-GCM, key from PBKDF2-HMAC-SHA256 with 600,000 iterations, a random salt for each backup and a new nonce for each part (C2).
 - The password is never stored. A lost password can't be recovered.
+- Backup files are named by date (L5).
 - Exported files are removed from the temporary folder after use (M2).
 
 ## Backup
@@ -39,7 +41,7 @@ IDs refer to `FORGE_0.4.2_AUDIT.md`.
 ## New tests
 - 12 backup tests, including a wrong password, damaged files, missing pictures, an empty database, 40 MB of photos and an old format.
 - A database and a backup written by the real 0.5.0 code have to open completely.
-- 10 tests for the fixed defects, 1 for Apple Health, 10 for calculations, days and muscles, with all 55 exercise mappings, and 1 screen test for the backup.
+- 10 tests for the fixed defects, 1 for Apple Health, 11 for calculations, days, food values and muscles, with all 55 exercise mappings, and 1 screen test that saves a backup in Files, refuses a wrong password and restores it.
 
 ## Known limitations
 - Nothing has been tried on a real iPhone or Apple Watch yet. See `FORGE_DEVICE_TEST_CHECKLIST.md`.
