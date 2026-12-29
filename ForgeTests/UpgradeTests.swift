@@ -136,7 +136,8 @@ final class UpgradeTests {
         try rescue.restoreCopy()
         #expect(try Data(contentsOf: store) == Data(contentsOf: fixtures.appending(path: "v050.store")))
         let aside = try FileManager.default.contentsOfDirectory(at: rescue.folder, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("odlozona") }
-        #expect(aside.count == 1 && (try Data(contentsOf: aside[0].appending(path: "forge.store"))) == Data("zepsute".utf8))
+        #expect(aside.count == 1)
+        #expect(try Data(contentsOf: #require(aside.first).appending(path: "forge.store")) == Data("zepsute".utf8))
         #expect(try services(url: store).workouts.sessions.count == 2)
 
         // Only after a month is the copy dropped.
