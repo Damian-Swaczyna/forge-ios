@@ -41,6 +41,8 @@ public struct SessionTotals: Hashable, Sendable {
     public var volumeKg: Double = 0
     public var sets = 0
     public var reps = 0
+    /// Sets whose load can't be known, because it depends on a body weight that wasn't recorded. They are not in `volumeKg`.
+    public var setsWithoutLoad = 0
 }
 
 public struct ProgressPoint: Hashable, Sendable, Identifiable {
@@ -92,6 +94,7 @@ public enum StrengthAnalytics {
             total.volumeKg += one.volumeKg
             total.sets += one.sets
             total.reps += one.reps
+            total.setsWithoutLoad += one.setsWithoutLoad
         }
     }
 
@@ -99,6 +102,7 @@ public enum StrengthAnalytics {
         exercise.workingSets.reduce(into: SessionTotals()) { total, set in
             total.volumeKg += volume(set, in: exercise, bodyweightKg: bodyweightKg)
             total.sets += 1
+            if exercise.kind.usesReps, load(set, in: exercise, bodyweightKg: bodyweightKg) == nil { total.setsWithoutLoad += 1 }
             total.reps += exercise.kind.usesReps ? set.reps : 0
         }
     }
@@ -113,24 +117,26 @@ public enum StrengthAnalytics {
                 load(set, in: exercise, bodyweightKg: bodyweightKg).flatMap { estimatedOneRepMax(loadKg: $0, reps: set.reps) }
             }.max()
         case .heaviestSet: sets.map(\.weightKg).max()
-        case .sessionVolume: sets.isEmpty ? nil : totals(exercise, bodyweightKg: bodyweightKg).volumeKg
+        case .sessionVolume:
+            // A sum without some of its sets would look like a drop.
+            totals(exercise, bodyweightKg: bodyweightKg).setsWithoutLoad > 0 ? nil : totals(exercise, bodyweightKg: bodyweightKg).volumeKg
         case .mostReps: sets.map { Double($0.reps) }.max()
         case .longestHold: sets.map { Double($0.seconds) }.max()
         }
         return value.flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// The same exercise can appear twice in a workout; its sets count as one.
-    static func merged(_ id: String, in session: SessionRecord) -> ExerciseRecord? {
-        let same = session.exercises.filter { $0.exerciseID == id }
+    /// The same exercise can appear twice in a workout; its sets count as one. Another machine is another exercise here.
+    static func merged(_ id: String, variant: String? = nil, in session: SessionRecord) -> ExerciseRecord? {
+        let same = session.exercises.filter { $0.exerciseID == id && (variant == nil || $0.variant == variant) }
         guard var first = same.first else { return nil }
-        first.sets = same.filter { $0.kind == first.kind }.flatMap(\.sets)
+        first.sets = same.filter { $0.kind == first.kind && $0.variant == first.variant }.flatMap(\.sets)
         return first
     }
 
-    public static func progression(_ metric: StrengthMetric, exerciseID: String, sessions: [SessionRecord]) -> [ProgressPoint] {
+    public static func progression(_ metric: StrengthMetric, exerciseID: String, variant: String? = nil, sessions: [SessionRecord]) -> [ProgressPoint] {
         sessions.sorted { $0.date < $1.date }.compactMap { session in
-            guard let exercise = merged(exerciseID, in: session),
+            guard let exercise = merged(exerciseID, variant: variant, in: session),
                   let value = best(metric, exercise, bodyweightKg: session.bodyweightKg) else { return nil }
             return ProgressPoint(id: session.id, date: session.date, value: value)
         }
@@ -138,25 +144,29 @@ public enum StrengthAnalytics {
 
     /// Every time a previous best was beaten, oldest first. The first time an exercise is done sets
     /// the baseline and is not celebrated as a record. Session volume is not a record metric.
+    /// Where the body is part of the load, a heavier body alone is no record: the result must also win at the body weight of the old one.
     public static func records(sessions: [SessionRecord]) -> [RecordEntry] {
-        struct Key: Hashable { let exercise: String; let kind: ExerciseKind; let metric: StrengthMetric }
-        var bests: [Key: Double] = [:]
+        struct Key: Hashable { let exercise: String; let variant: String; let kind: ExerciseKind; let metric: StrengthMetric }
+        struct Part: Hashable { let id: String; let variant: String }
+        var bests: [Key: (value: Double, bodyweightKg: Double?)] = [:]
         var out: [RecordEntry] = []
         for session in sessions.sorted(by: { $0.date < $1.date }) {
-            var seen = Set<String>()
-            for id in session.exercises.map(\.exerciseID) where seen.insert(id).inserted {
-                guard let exercise = merged(id, in: session) else { continue }
+            var seen = Set<Part>()
+            for part in session.exercises.map({ Part(id: $0.exerciseID, variant: $0.variant) }) where seen.insert(part).inserted {
+                guard let exercise = merged(part.id, variant: part.variant, in: session) else { continue }
                 for metric in exercise.kind.metrics(bodyweightFraction: exercise.bodyweightFraction) where metric != .sessionVolume {
                     // Reps with a loaded bar only mean something at the same weight.
                     if metric == .mostReps, exercise.kind != .bodyweight { continue }
                     guard let value = best(metric, exercise, bodyweightKg: session.bodyweightKg) else { continue }
-                    let key = Key(exercise: id, kind: exercise.kind, metric: metric)
+                    let key = Key(exercise: part.id, variant: part.variant, kind: exercise.kind, metric: metric)
                     if let old = bests[key] {
-                        guard value > old + 0.001 else { continue }
-                        out.append(RecordEntry(exerciseID: id, exerciseName: exercise.name, metric: metric, value: value,
-                                               previousValue: old, date: session.date, sessionID: session.id))
+                        guard value > old.value + 0.001 else { continue }
+                        if metric == .estimatedOneRepMax, exercise.kind != .weighted,
+                           (best(metric, exercise, bodyweightKg: old.bodyweightKg) ?? 0) <= old.value + 0.001 { continue }
+                        out.append(RecordEntry(exerciseID: part.id, exerciseName: exercise.name, metric: metric, value: value,
+                                               previousValue: old.value, date: session.date, sessionID: session.id))
                     }
-                    bests[key] = value
+                    bests[key] = (value, session.bodyweightKg)
                 }
             }
         }

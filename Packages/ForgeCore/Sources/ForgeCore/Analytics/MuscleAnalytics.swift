@@ -28,6 +28,9 @@ public struct MuscleLoad: Hashable, Sendable, Identifiable {
 }
 
 public enum MuscleAnalytics {
+    /// Said wherever sets per muscle are shown.
+    public static let limitation = "Praca mięśni jest szacowana z ćwiczeń i serii, a nie zmierzona."
+
     public static func loads(_ sessions: [SessionRecord], weighting: MuscleWeighting = .init()) -> [MuscleGroup: MuscleLoad] {
         var out: [MuscleGroup: MuscleLoad] = [:]
         for session in sessions {

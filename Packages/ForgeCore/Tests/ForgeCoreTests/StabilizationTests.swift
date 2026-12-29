@@ -43,7 +43,7 @@ private func calendar(_ zone: String) -> Calendar {
     }
 
     @Test func incompleteProteinGivesNoAdvice() {
-        var c = Coach.Context(now: .now, history: [], eaten: Macros(kcal: 2600, protein: 60), target: Macros(kcal: 2700, protein: 160))
+        var c = Coach.Context(now: Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: .now)!, history: [], eaten: Macros(kcal: 2600, protein: 60), target: Macros(kcal: 2700, protein: 160))
         #expect(Coach.advice(c).map(\.id) == ["protein"])
         c.isProteinIncomplete = true
         #expect(Coach.advice(c).isEmpty)

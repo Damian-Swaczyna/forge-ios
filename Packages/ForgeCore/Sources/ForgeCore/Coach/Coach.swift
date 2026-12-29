@@ -1,16 +1,5 @@
 import Foundation
 
-/// One recommendation after a workout, together with the data it comes from.
-public struct Advice: Identifiable, Hashable, Sendable {
-    public enum Topic: String, Sendable { case protein, calories, sleep, progression, muscles, rest }
-    public var id: String
-    public var topic: Topic
-    /// What to do, in a few words.
-    public var title: String
-    /// Why: the numbers behind it.
-    public var reason: String
-}
-
 /// What to use in the next workout for one exercise.
 public struct NextStep: Hashable, Sendable {
     public enum Action: String, Sendable { case addWeight, addReps, lessHelp, addTime, keep, lighter }
@@ -66,37 +55,57 @@ public enum Coach {
 
     // MARK: Food, sleep, rest and balance
 
-    public static func advice(_ context: Context, calendar: Calendar = .current) -> [Advice] {
-        [sleep(context), protein(context), calories(context), rest(context, calendar), muscles(context, calendar)].compactMap { $0 }
+    /// What to do now, after a workout. The rules are the same as before `Insight` existed, only the format is shared.
+    public static func advice(_ context: Context, calendar: Calendar = .current) -> [Insight] {
+        [sleep(context), protein(context, calendar), calories(context, calendar), rest(context, calendar), muscles(context, calendar)].compactMap { $0 }
     }
 
-    private static func sleep(_ c: Context) -> Advice? {
+    private static func sleep(_ c: Context) -> Insight? {
         guard let hours = c.sleepHours, hours > 0, hours < 7 else { return nil }
-        let minutes = Int((hours * 60).rounded())
-        let slept = minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
-        return Advice(id: "sleep", topic: .sleep, title: hours < 6 ? "Wyśpij się dzisiaj" : "Połóż się dziś trochę wcześniej",
-                      reason: "Ostatniej nocy: \(slept). Dorosłym zaleca się co najmniej 7 godzin, a sen pomaga w regeneracji po treningu.")
+        return Insight(id: "sleep", module: .recovery, kind: .sleep, title: hours < 6 ? "Wyśpij się dzisiaj" : "Połóż się dziś trochę wcześniej",
+                       reason: "Ostatniej nocy: \(hoursText(hours)). Dorosłym zaleca się co najmniej 7 godzin, a sen pomaga w regeneracji po treningu.",
+                       evidence: [Evidence("Sen", hours, "h", period: "ostatnia noc", samples: 1, nature: .estimated, inputs: [.appleHealth])],
+                       confidence: .medium, limitations: ["Zegarek szacuje sen z ruchu i tętna."], suggestion: "Zaplanuj co najmniej 7 godzin snu.")
     }
 
-    private static func protein(_ c: Context) -> Advice? {
+    /// "5 h 30 min"
+    public static func hoursText(_ hours: Double) -> String {
+        let minutes = Int((hours * 60).rounded())
+        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+    }
+
+    /// Share of the day's food one can expect by now, with eating between 7 and 22.
+    static func expectedShare(at date: Date, calendar: Calendar) -> Double {
+        let time = Double(calendar.component(.hour, from: date)) + Double(calendar.component(.minute, from: date)) / 60
+        return min(1, max(0, (time - 7) / 15))
+    }
+
+    private static func protein(_ c: Context, _ calendar: Calendar) -> Insight? {
         guard let eaten = c.eaten, eaten.kcal > 0, !c.isProteinIncomplete, c.target.protein > 0 else { return nil }
         let left = c.target.protein - eaten.protein
-        guard left >= max(10, c.target.protein * 0.1) else { return nil }
-        return Advice(id: "protein", topic: .protein, title: "Zjedz jeszcze około \(Int((left / 5).rounded() * 5)) g białka",
-                      reason: "Zapisane dziś: \(Int(eaten.protein.rounded())) g z \(Int(c.target.protein)) g.")
+        // In the morning most of the protein is still ahead, and that is no shortage.
+        guard left >= max(10, c.target.protein * 0.1), eaten.protein < c.target.protein * (expectedShare(at: c.now, calendar: calendar) - 0.1) || expectedShare(at: c.now, calendar: calendar) > 0.85 else { return nil }
+        return Insight(id: "protein", module: .diet, kind: .protein, title: "Zjedz jeszcze około \(Int((left / 5).rounded() * 5)) g białka",
+                       reason: "Zapisane dziś: \(Int(eaten.protein.rounded())) g z \(Int(c.target.protein)) g.",
+                       evidence: [Evidence("Białko", eaten.protein, "g", period: "dzisiaj", samples: 1, nature: .calculated, inputs: [.forge, .manual]),
+                                  Evidence("Cel białka", c.target.protein, "g", period: "dziennie", samples: 1, nature: .measured, inputs: [.manual])],
+                       confidence: .medium, limitations: ["Liczą się tylko zapisane posiłki."], suggestion: "Dodaj do następnego posiłku źródło białka.")
     }
 
-    private static func calories(_ c: Context) -> Advice? {
+    private static func calories(_ c: Context, _ calendar: Calendar) -> Insight? {
         guard let eaten = c.eaten, eaten.kcal > 0, c.target.kcal > 0 else { return nil }
         let left = c.target.kcal - eaten.kcal
-        // Under-eating is only worth a word when most of the day's food is still missing.
-        guard left > c.target.kcal * 0.4 else { return nil }
-        return Advice(id: "calories", topic: .calories, title: "Zaplanuj porządny posiłek po treningu",
-                      reason: "Zapisane dziś: \(Int(eaten.kcal.rounded())) kcal z \(Int(c.target.kcal)) kcal.")
+        // Under-eating is only worth a word when most of the day's food is still missing, and the day is not young.
+        guard left > c.target.kcal * 0.4, eaten.kcal < c.target.kcal * (expectedShare(at: c.now, calendar: calendar) - 0.25) else { return nil }
+        return Insight(id: "calories", module: .diet, kind: .calories, title: "Zaplanuj porządny posiłek po treningu",
+                       reason: "Zapisane dziś: \(Int(eaten.kcal.rounded())) kcal z \(Int(c.target.kcal)) kcal.",
+                       evidence: [Evidence("Kalorie", eaten.kcal, "kcal", period: "dzisiaj", samples: 1, nature: .calculated, inputs: [.forge, .manual]),
+                                  Evidence("Cel kalorii", c.target.kcal, "kcal", period: "dziennie", samples: 1, nature: .measured, inputs: [.manual])],
+                       confidence: .medium, limitations: ["Liczą się tylko zapisane posiłki."], suggestion: "Zjedz pełny posiłek w ciągu kilku godzin.")
     }
 
     /// Days in a row with training, ending today.
-    private static func rest(_ c: Context, _ calendar: Calendar) -> Advice? {
+    private static func rest(_ c: Context, _ calendar: Calendar) -> Insight? {
         let days = Set(c.history.map { calendar.startOfDay(for: $0.date) })
         var streak = 0
         var day = calendar.startOfDay(for: c.now)
@@ -105,28 +114,39 @@ public enum Coach {
             day = before
         }
         guard streak >= 4 else { return nil }
-        return Advice(id: "rest", topic: .rest, title: "Zrób jutro dzień przerwy", reason: "To \(streak). dzień treningu z rzędu.")
+        return Insight(id: "rest", module: .recovery, kind: .restDay, title: "Zrób jutro dzień przerwy", reason: "To \(streak). dzień treningu z rzędu.",
+                       evidence: [Evidence("Dni treningu z rzędu", Double(streak), "", period: "do dzisiaj", samples: streak, nature: .calculated, inputs: [.forge])],
+                       confidence: .medium, priority: .safety, suggestion: "Zostaw jutro bez treningu siłowego.")
     }
 
     /// Muscles left behind in the last 7 days. Needs two weeks of history, otherwise everything would look neglected.
-    private static func muscles(_ c: Context, _ calendar: Calendar) -> Advice? {
+    private static func muscles(_ c: Context, _ calendar: Calendar) -> Insight? {
         guard let oldest = c.history.map(\.date).min(), let week = calendar.date(byAdding: .day, value: -7, to: c.now),
               let twoWeeks = calendar.date(byAdding: .day, value: -14, to: c.now), oldest <= twoWeeks else { return nil }
-        let loads = MuscleAnalytics.loads(c.history.filter { $0.date > week && $0.date <= c.now }, weighting: c.weighting)
+        let recent = c.history.filter { $0.date > week && $0.date <= c.now }
+        let loads = MuscleAnalytics.loads(recent, weighting: c.weighting)
         let behind = MuscleAnalytics.undertrained(loads, weeklyTarget: c.weeklySetTarget)
             .sorted { (loads[$0]?.effectiveSets ?? 0) < (loads[$1]?.effectiveSets ?? 0) }.prefix(3)
         guard !behind.isEmpty else { return nil }
         let list = behind.map { "\($0.name.lowercased()) \(NumberText.short(loads[$0]?.effectiveSets ?? 0))" }.joined(separator: ", ")
-        return Advice(id: "muscles", topic: .muscles, title: "Następnym razem dołóż: \(behind.map { $0.name.lowercased() }.joined(separator: ", "))",
-                      reason: "Serie z ostatnich 7 dni: \(list). Twój cel to \(NumberText.short(c.weeklySetTarget)) na partię.")
+        let names = behind.map { $0.name.lowercased() }.joined(separator: ", ")
+        return Insight(id: "muscles", module: .training, kind: .muscles, title: "Następnym razem dołóż: \(names)",
+                       reason: "Serie z ostatnich 7 dni: \(list). Twój cel to \(NumberText.short(c.weeklySetTarget)) na partię.",
+                       evidence: behind.map { Evidence($0.name, loads[$0]?.effectiveSets ?? 0, "serii", period: "ostatnie 7 dni", samples: recent.count, nature: .estimated, inputs: [.forge]) },
+                       confidence: .medium, limitations: [MuscleAnalytics.limitation], suggestion: "Dodaj po 2–3 serie na: \(names).")
     }
 
     // MARK: Next workout
 
+    /// Days without an exercise after which its last result is no longer a starting point for more.
+    public static let longBreak = 21, veryLongBreak = 28
+
     /// Double progression: first more repetitions with the same weight, then more weight.
-    public static func nextStep(for exercise: ExerciseRecord, previous: ExerciseRecord?, unit: WeightUnit = .kg) -> NextStep? {
+    /// After a long break the weight is never raised: first the old one is repeated, or a lighter one after more than four weeks.
+    public static func nextStep(for exercise: ExerciseRecord, previous: ExerciseRecord?, unit: WeightUnit = .kg, daysSince: Int? = nil) -> NextStep? {
         let sets = exercise.workingSets
         guard !sets.isEmpty else { return nil }
+        if let days = daysSince, days >= longBreak { return stepAfterBreak(exercise, sets, days: days, unit) }
         let limit = "Ostatnio było na granicy sił (RPE 9,5 lub więcej)."
         let hard = sets.compactMap(\.rpe).max().map { $0 >= 9.5 } ?? false
 
@@ -156,6 +176,25 @@ public enum Coach {
         // Crunches and similar have no useful added weight, so they simply grow in repetitions.
         case .bodyweight: return exercise.bodyweightFraction > 0 ? step(exercise, .addWeight, weight: top + (unit == .kg ? 2.5 : unit.toKg(5)), reps: 8, done) : step(exercise, .addReps, weight: top, reps: high + 1, done)
         case .timed: return nil
+        }
+    }
+
+    private static func stepAfterBreak(_ e: ExerciseRecord, _ sets: [SetRecord], days: Int, _ unit: WeightUnit) -> NextStep {
+        let isLong = days > veryLongBreak
+        let reason = "Ostatni raz \(Plural.text(days, "dzień", "dni", "dni")) temu. " + (isLong ? "Zacznij lżej i sprawdź, jak idzie, zanim znów zwiększysz trudność." : "Najpierw powtórz ostatni wynik, a dopiero potem go popraw.")
+        if e.kind == .timed {
+            let best = sets.map(\.seconds).max() ?? 0
+            return step(e, isLong ? .lighter : .keep, seconds: isLong ? max(5, Int(Double(best) * 0.8 / 5) * 5) : best, reason)
+        }
+        let top = e.kind == .assisted ? sets.map(\.weightKg).min() ?? 0 : sets.map(\.weightKg).max() ?? 0
+        let reps = sets.filter { $0.weightKg == top }.map(\.reps).max() ?? 0
+        guard isLong else { return step(e, .keep, weight: top, reps: reps, reason) }
+        switch e.kind {
+        case .weighted where top > 0: return step(e, .lighter, weight: min(top, rounded(top * 0.9, e, unit)), reps: reps, reason)
+        // Lighter means more help from the machine.
+        case .assisted: return step(e, .lighter, weight: top + (unit == .kg ? 5 : unit.toKg(10)), reps: reps, reason)
+        case .bodyweight where top > 0: return step(e, .lighter, weight: (top * 0.9 / 1.25).rounded(.down) * 1.25, reps: reps, reason)
+        default: return step(e, .lighter, weight: top, reps: max(1, Int(Double(reps) * 0.8)), reason)
         }
     }
 

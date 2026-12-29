@@ -5,6 +5,9 @@ public struct VolumeAnalysis: Sendable {
     public struct Week: Hashable, Sendable {
         public var start: Date
         public var sets: [MuscleGroup: Double]
+        /// Working sets by what the exercise does. Each set is here once.
+        public var patterns: [MovementPattern: Double] = [:]
+        public var workouts = 0
     }
     public struct Balance: Hashable, Sendable {
         public var name: String
@@ -29,7 +32,12 @@ public struct VolumeAnalysis: Sendable {
         weeks = stride(from: count, through: 1, by: -1).compactMap { back in
             guard let start = calendar.date(byAdding: .weekOfYear, value: -back, to: current), start >= firstWeek,
                   let end = calendar.date(byAdding: .weekOfYear, value: 1, to: start) else { return nil }
-            return Week(start: start, sets: MuscleAnalytics.loads(sessions.filter { $0.date >= start && $0.date < end }, weighting: weighting).mapValues(\.effectiveSets))
+            let own = sessions.filter { $0.date >= start && $0.date < end }
+            var patterns: [MovementPattern: Double] = [:]
+            for exercise in own.flatMap(\.exercises) {
+                if let pattern = MovementPattern(exercise.muscles) { patterns[pattern, default: 0] += Double(exercise.workingSets.count) }
+            }
+            return Week(start: start, sets: MuscleAnalytics.loads(own, weighting: weighting).mapValues(\.effectiveSets), patterns: patterns, workouts: own.count)
         }
     }
 
@@ -39,14 +47,17 @@ public struct VolumeAnalysis: Sendable {
     }
     public func trend(_ muscle: MuscleGroup) -> [Sample] { weeks.map { Sample(date: $0.start, value: $0.sets[muscle] ?? 0) } }
 
+    /// Working sets per week of exercises with one of the patterns.
+    public func average(where matches: (MovementPattern) -> Bool) -> Double {
+        weeks.isEmpty ? 0 : weeks.flatMap(\.patterns).filter { matches($0.key) }.map(\.value).reduce(0, +) / Double(weeks.count)
+    }
+
+    /// Whole sets, not muscles: a bench press is one pushing set, although it trains three muscles.
     public var balances: [Balance] {
-        func sum(_ muscles: [MuscleGroup]) -> Double { muscles.map(average).reduce(0, +) }
-        return [
-            Balance(name: "Góra ciała", first: "Pchanie", second: "Ciągnięcie",
-                    firstSets: sum([.chest, .frontDelts, .triceps]), secondSets: sum([.lats, .rhomboids, .rearDelts, .biceps])),
-            Balance(name: "Uda", first: "Przód", second: "Tył", firstSets: sum([.quads]), secondSets: sum([.hamstrings])),
-            Balance(name: "Całe ciało", first: "Góra", second: "Nogi",
-                    firstSets: sum([.chest, .frontDelts, .sideDelts, .rearDelts, .biceps, .triceps, .lats, .rhomboids, .traps]), secondSets: sum([.quads, .glutes, .hamstrings, .calves, .adductors])),
+        [
+            Balance(name: "Góra ciała", first: "Pchanie", second: "Ciągnięcie", firstSets: average { $0 == .push }, secondSets: average { $0 == .pull }),
+            Balance(name: "Nogi", first: "Przód", second: "Tył", firstSets: average { $0 == .quads }, secondSets: average { $0 == .hips }),
+            Balance(name: "Całe ciało", first: "Góra", second: "Nogi", firstSets: average(where: \.isUpper), secondSets: average(where: \.isLower)),
         ]
     }
 }

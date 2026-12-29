@@ -98,9 +98,13 @@ public struct Macros: Codable, Hashable, Sendable {
     /// Energy implied by the macros (4/4/9). Used to warn about typing mistakes, not to overwrite labels.
     public var energyFromMacros: Double { protein * 4 + carbs * 4 + fat * 9 }
 
+    /// Labels differ in what they do with fibre: in the EU it is listed next to the carbohydrates and gives 2 kcal/g, elsewhere it is part of them.
+    /// Both are right, so only calories outside of that range (plus a margin) look like a typing mistake.
     public var looksInconsistent: Bool {
         guard kcal > 0, energyFromMacros > 0 else { return false }
-        return abs(energyFromMacros - kcal) > max(40, kcal * 0.3)
+        let low = energyFromMacros - 4 * min(fiber, carbs), high = energyFromMacros + 2 * fiber
+        let margin = max(40, kcal * 0.3)
+        return kcal < low - margin || kcal > high + margin
     }
 }
 
