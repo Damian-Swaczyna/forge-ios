@@ -129,19 +129,38 @@ _rv, _ = read("FMA13377")
 _rz = np.arange(_rv[:, 2].min(), _rv[:, 2].max(), 12)
 _rx = np.array([np.quantile(np.abs(_rv[np.abs(_rv[:, 2] - z) < 10, 0]), .99) for z in _rz])
 _rx = np.convolve(np.pad(_rx, 3, mode="edge"), np.ones(7) / 7, "valid")
+def clip(v, f, d):
+    """Keeps the part of the mesh where d >= 0. Triangles on the border are split, so the cut is smooth."""
+    pos = d >= 0; n = pos[f].sum(1)
+    out = [f[n == 3]]; verts = [v]; base = len(v)
+    for k in (1, 2):
+        t = f[n == k]
+        if not len(t): continue
+        lone = pos[t] if k == 1 else ~pos[t]            # the corner that is alone on its side comes first
+        i = lone.argmax(1); r = np.arange(len(t))
+        t = np.stack([t[r, i], t[r, (i + 1) % 3], t[r, (i + 2) % 3]], 1)
+        def cross(p, q):
+            w = d[p] / (d[p] - d[q]); return v[p] + (v[q] - v[p]) * w[:, None]
+        verts += [cross(t[:, 0], t[:, 1]), cross(t[:, 0], t[:, 2])]
+        x, y = base + r, base + len(t) + r; base += 2 * len(t)
+        out += [np.stack([t[:, 0], x, y], 1)] if k == 1 else [np.stack([x, t[:, 1], t[:, 2]], 1), np.stack([x, t[:, 2], y], 1)]
+    v2, f2 = np.concatenate(verts), np.concatenate(out)
+    v2, inv = np.unique(np.round(v2, 3), axis=0, return_inverse=True); f2 = inv.reshape(-1)[f2]
+    return v2, f2[(f2[:, 0] != f2[:, 1]) & (f2[:, 1] != f2[:, 2]) & (f2[:, 0] != f2[:, 2])]
+
 def opened(fid, v, f):
-    c = v[f].mean(1); x, y, z = np.abs(c[:, 0]), c[:, 1], c[:, 2]
+    x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]
     if fid in ("FMA13336", "FMA13892"):
-        return f[~((x < np.interp(z, _rz, _rx) - 2) & (y < -90))]
+        return clip(v, f, np.maximum(x - np.interp(z, _rz, _rx) + 2, y + 90))
     if fid == "FMA13358":
-        return f[~((z < 1125) & (x < (1125 - z) * .55 - 2) & (x < 78))]
+        return clip(v, f, np.maximum(x - np.minimum((1125 - z) * .55 - 2, 74), z - 1125))
     if fid == "FMA33581":
-        return f[~(x > 6 + np.clip(z - 1105, 0, None) * .15)]
-    return f
+        return clip(v, f, 6 + np.clip(z - 1105, 0, None) * .15 - x)
+    return v, f
 
 MID = 0.0
 def both(fid, mat, idx, fib=True):
-    v, f = read(fid); f = opened(fid, v, f); fb = fibre(fid, v) if fib else None
+    v, f = opened(fid, *read(fid)); fb = fibre(fid, v) if fib else None
     mesh(fid + "_R", v, f, mat, idx, fb)
     w = v.copy(); w[:, 0] = 2 * MID - w[:, 0]
     mesh(fid + "_L", w, f[:, ::-1], mat, idx, fb)
@@ -152,6 +171,11 @@ for i, g in enumerate(ORDER, 1):
 for fid in NEUTRAL: both(fid, M["neutral"], 0)
 for fid in TENDON:
     if fid in have: both(fid, M["tendon"], 0)
+# Deep wall behind the openings, so that no gap shows through the body.
+for fid in ("FMA9756",):
+    v, f = read(fid)
+    if v[:, 0].max() < 20: both(fid, M["neutral"], 0)
+    else: mesh(fid, v, f, M["neutral"], 0, fibre(fid, v))
 for fid in CENTRE_TENDON:
     v, f = read(fid); mesh(fid, v, f, M["tendon"], 0, fibre(fid, v))
 
@@ -165,11 +189,12 @@ for fid in sorted(have):
         v, f = read(fid); mesh(fid, v, f, M["bone"], 0)
 
 # Skin is only kept for the head, hands and feet, where individual muscles would add noise.
-v, f = read("FMA7163"); c = v[f].mean(1)
-head = c[:, 2] > 1440 - np.clip(-c[:, 1] - 20, 0, 150) * 0.36
-hand = (np.abs(c[:, 0]) > 185) & (c[:, 2] < 815)
-foot = c[:, 2] < 75
-mesh("skin", v, f[head | hand | foot], M["skin"], 0)
+v, f = read("FMA7163")
+head = v[:, 2] - (1428 - np.clip(-v[:, 1] - 20, 0, 150) * 0.30)
+hand = np.minimum(np.abs(v[:, 0]) - 185, 812 - v[:, 2])
+foot = 72 - v[:, 2]
+hv, hf = clip(v, f, np.maximum(np.maximum(head, hand), foot))
+mesh("skin", hv, hf, M["skin"], 0)
 
 # --- lighting, camera
 def area(loc, size, power, target=(0, -0.09, 0.95)):

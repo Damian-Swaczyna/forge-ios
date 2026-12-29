@@ -23,7 +23,10 @@ enum UITestSupport {
         let services = try AppServices(container: Database.container(url: folder.appending(path: "forge.store")), settings: settings)
         if arguments.contains("-forgeTestSample") {
             try addSample(services.container.mainContext)
-            settings.update { $0.didOnboard = true }
+            settings.update {
+                $0.didOnboard = true
+                $0.theme = arguments.contains("-forgeTestLight") ? .light : .dark
+            }
             services.workouts.rebuildHistory()
         }
         return services

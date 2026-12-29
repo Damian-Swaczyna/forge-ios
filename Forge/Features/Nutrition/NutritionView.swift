@@ -15,7 +15,7 @@ struct NutritionView: View {
                     Text(Calendar.current.isDateInToday(day) ? "Dzisiaj" : day.formatted(.dateTime.weekday(.wide).day().month())).font(.headline)
                     Spacer()
                     Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-                        .disabled(Calendar.current.isDateInToday(day)).accessibilityLabel("Następny dzień")
+                        .disabled(Calendar.current.isDateInToday(day)).opacity(Calendar.current.isDateInToday(day) ? 0.3 : 1).accessibilityLabel("Następny dzień")
                 }
                 .tint(Color.forgeAccentText)
                 DayNutrition(day: day).id(day)
@@ -26,6 +26,7 @@ struct NutritionView: View {
         }
         .forgeScreen()
         .navigationTitle("Dieta")
+        .toolbar { Button("Dodaj jedzenie", systemImage: "plus") { isAdding = true }.tint(Color.forgeAccentText) }
         .sheet(isPresented: $isAdding) { AddFoodView(day: day) }
     }
 

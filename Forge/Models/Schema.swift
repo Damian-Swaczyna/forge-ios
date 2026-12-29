@@ -19,6 +19,8 @@ enum ForgeMigrationPlan: SchemaMigrationPlan {
 
 enum Database {
     static func container(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
+        // Missing on a fresh install. Creating it first avoids a recovery attempt and its error log.
+        try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         let schema = Schema(versionedSchema: ForgeSchemaV1.self)
         let configuration: ModelConfiguration = if let url {
             ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)

@@ -55,7 +55,7 @@ struct TrendChart: View {
             .chartYScale(domain: domain)
             .chartXSelection(value: $selectedDate)
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
                     AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(Color.forgeSecondary)
                 }
             }
@@ -119,7 +119,7 @@ struct BarSeriesChart: View {
             }
             .chartXSelection(value: $selectedDate)
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
                     AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(Color.forgeSecondary)
                 }
             }

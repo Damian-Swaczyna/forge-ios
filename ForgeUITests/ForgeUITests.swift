@@ -6,7 +6,7 @@ final class ForgeUITests: XCTestCase {
 
     private func launch(_ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-forgeTest"] + arguments
+        app.launchArguments = ["-forgeTest", "-AppleLocale", "pl_PL", "-AppleLanguages", "(pl)"] + arguments
         app.launch()
         return app
     }
@@ -59,6 +59,27 @@ final class ForgeUITests: XCTestCase {
         app = launch()
         app.tabBars.buttons["Trening"].tap()
         XCTAssertTrue(app.staticTexts["1 trening"].waitForExistence(timeout: 10), "The workout must survive a relaunch")
+    }
+
+    /// Light theme with accessibility-sized text: nothing may be cut off or unreachable.
+    func testLightThemeWithLargeText() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestLight", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        sleep(1)
+        shot("30-large-home")
+        app.tabBars.buttons["Trening"].tap()
+        shot("31-large-training")
+        app.buttons["Rozpocznij trening"].tap()
+        app.buttons["Dodaj ćwiczenie"].tap()
+        let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Brzuszki'")).firstMatch
+        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        press.tap()
+        app.buttons["addPicked"].tap()
+        XCTAssertTrue(app.textFields["reps"].firstMatch.waitForExistence(timeout: 5))
+        shot("32-large-workout")
+        // Ticking an empty set repeats last time's result.
+        app.buttons["complete"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Zakończ"].isEnabled)
     }
 
     func testScreensWithSampleData() {

@@ -48,6 +48,8 @@ struct HomeView: View {
         }
         .forgeScreen()
         .toolbar(.hidden, for: .navigationBar)
+        // Keeps the status bar readable, because this screen has no navigation bar.
+        .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(.bar) }
         .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
         .sheet(isPresented: $isCustomizing) { CustomizeHomeView() }
         .sheet(isPresented: $router.isAddingFood) { AddFoodView(day: .now) }
@@ -77,7 +79,11 @@ private struct WeekCard: View {
                         Label("\(Plural.text(streak, "tydzień", "tygodnie", "tygodni")) z rzędu", systemImage: "flame.fill")
                             .font(.footnote.weight(.medium)).foregroundStyle(Color.forgeAccentText)
                     }
-                    Label("Mapa mięśni", systemImage: "chevron.right").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                    HStack(spacing: 4) {
+                        Text("Mapa mięśni")
+                        Image(systemName: "chevron.right")
+                    }
+                    .font(.footnote).foregroundStyle(Color.forgeSecondary)
                 }
                 HStack(spacing: Space.xs) {
                     ForEach(BodySide.allCases) {

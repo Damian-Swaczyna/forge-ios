@@ -32,6 +32,7 @@ struct WeeklyMusclesView: View {
                     Spacer()
                     Button { weekOffset += 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
                         .disabled(weekOffset == 0)
+                        .opacity(weekOffset == 0 ? 0.3 : 1)
                         .accessibilityLabel("Następny tydzień")
                 }
                 .tint(Color.forgeAccentText)

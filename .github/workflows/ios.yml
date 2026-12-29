@@ -35,7 +35,7 @@ jobs:
           xcodebuild test-without-building -project Forge.xcodeproj -scheme Forge \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
             -resultBundlePath result.xcresult > test.log 2>&1; code=$?
-          grep -E "✔|✘|error:|Test Case|Test run|passed|failed" test.log | head -120
+          grep -v CoreData test.log | grep -E "✔ Test|✘|error:|Test Case.*(passed|failed)|Test run|Executed" | sort -u | head -120
           exit $code
       - name: Publish screenshots
         if: always()
