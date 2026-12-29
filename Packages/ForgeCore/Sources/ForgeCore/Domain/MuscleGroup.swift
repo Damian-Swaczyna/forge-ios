@@ -91,4 +91,13 @@ public struct MuscleInvolvement: Codable, Hashable, Sendable {
         self.role = role
         self.contribution = min(max(contribution, 0), 1)
     }
+
+    /// The chosen roles as a list. A muscle whose role didn't change keeps how strongly it works.
+    public static func list(_ roles: [MuscleGroup: MuscleRole], keeping known: [MuscleInvolvement]) -> [MuscleInvolvement] {
+        MuscleGroup.allCases.compactMap { muscle in
+            roles[muscle].map { role in
+                MuscleInvolvement(muscle, role, contribution: known.first { $0.muscle == muscle && $0.role == role }?.contribution ?? 1)
+            }
+        }
+    }
 }

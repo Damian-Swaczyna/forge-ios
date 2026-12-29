@@ -48,7 +48,7 @@ swoje dane, a gdy ich brakuje, milczy. Skład ciała liczy się tylko z wpisaneg
 importuje i łączy z seriami. Telefon wysyła na zegarek następną serię, a zegarek odsyła identyfikator zrobionej serii, więc powtórzona
 wiadomość niczego nie zmienia.
 
-**Zdjęcia sylwetki** są zmniejszane, tracą metadane (także miejsce) i leżą tylko w bazie aplikacji. Nie ma ich w kopii danych.
+**Zdjęcia sylwetki** są zmniejszane, tracą metadane (także miejsce) i leżą tylko w bazie aplikacji. Trafiają do zaszyfrowanej kopii danych bez dalszej utraty jakości.
 
 **Udział mięśni jest daną, a nie kodem UI.** `ExerciseMuscleMapping` łączy ćwiczenie z mięśniem, rolą i udziałem.
 Seria liczy się dla mięśnia jako: waga roli × udział. Domyślnie główny 100%, pomocniczy 50%, do zmiany w ustawieniach.
@@ -78,7 +78,15 @@ Wysyłany jest tylko kod lub szukany tekst. Limity (około 15 odczytów i 10 wys
 **Rozpoznawanie ćwiczeń działa na telefonie.** `ExerciseFinder` porównuje słowa z polskimi, angielskimi i potocznymi nazwami.
 Gdy kilka ćwiczeń pasuje tak samo dobrze i nie mają wspólnego głównego mięśnia, nie podpowiada nic.
 
-**Schemat bazy ma wersję** (`ForgeSchemaV2`) i spełnia wymagania CloudKit, żeby synchronizację dało się dodać później.
+**Kopia danych jest szyfrowana** (`Services/Backup`). Klucz powstaje z hasła przez PBKDF2-HMAC-SHA256 (600 000 powtórzeń, losowa sól),
+a każda część pliku jest zamknięta AES-256-GCM z własnym losowym noncem. Przywracanie najpierw odszyfrowuje i sprawdza cały plik,
+a potem robi jeden zapis w bazie. Nowe pole w `Backup` musi być opcjonalne, żeby dało się czytać starsze kopie.
+
+**Dzień posiłku to liczba** (`DayKey`, na przykład 20261229), a nie chwila, więc podróż do innej strefy czasowej niczego nie przesuwa.
+
+**Brak wartości odżywczej nie jest zerem.** `unknownRaw` wymienia składniki, których etykieta nie podaje, a sumy mówią, że są niepełne.
+
+**Schemat bazy ma wersję** (`ForgeSchemaV3`, a kopie starych modeli są w `FrozenNutrition`) i spełnia wymagania CloudKit, żeby synchronizację dało się dodać później.
 
 ## Uprawnienia i zależności
 

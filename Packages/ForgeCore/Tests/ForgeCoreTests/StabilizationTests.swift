@@ -126,6 +126,14 @@ private func calendar(_ zone: String) -> Calendar {
         #expect(MuscleHighlighter().byVolume([:], weeklyTarget: 0).isEmpty)
     }
 
+    @Test func suggestionsKeepTheirWeights() {
+        let known: [MuscleInvolvement] = [.init(.chest, .primary), .init(.triceps, .secondary, contribution: 0.6), .init(.frontDelts, .secondary, contribution: 0.8)]
+        // Unchanged, changed role, removed and added.
+        let saved = MuscleInvolvement.list([.chest: .primary, .triceps: .secondary, .frontDelts: .primary, .abs: .secondary], keeping: known)
+        #expect(Dictionary(uniqueKeysWithValues: saved.map { ($0.muscle, $0.contribution) }) == [.chest: 1, .triceps: 0.6, .frontDelts: 1, .abs: 1])
+        #expect(MuscleInvolvement.list([.chest: .primary], keeping: known) == [known[0]])
+    }
+
     @Test func ownExercisesUseTheirOwnShares() {
         let own = ExerciseRecord(exerciseID: "own", name: "Moja maszyna", kind: .weighted, muscles: [.init(.quads, .primary), .init(.glutes, .secondary, contribution: 0.6)],
                                  sets: [SetRecord(weightKg: 50, reps: 10), SetRecord(weightKg: 50, reps: 10)])

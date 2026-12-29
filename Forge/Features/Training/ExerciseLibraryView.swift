@@ -279,9 +279,7 @@ struct ExerciseEditor: View {
         target.bodyweightFraction = kind == .assisted || (kind == .bodyweight && liftsBody) ? bodyFraction : 0
         target.instructions = instructions.split(separator: "\n").map(String.init)
         target.imageData = imageData
-        target.setInvolvements(MuscleGroup.allCases.compactMap { m in roles[m].map { role in
-            MuscleInvolvement(m, role, contribution: shares.first { $0.muscle == m && $0.role == role }?.contribution ?? 1)
-        } }, in: context)
+        target.setInvolvements(MuscleInvolvement.list(roles, keeping: shares), in: context)
         do {
             try context.save()
             onSave(target)

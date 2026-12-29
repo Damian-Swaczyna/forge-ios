@@ -1,21 +1,25 @@
 import Foundation
 import SwiftData
+import Synchronization
 import Testing
 import UserNotifications
 import ForgeCore
 @testable import Forge
 
-private actor FakeQueue: ReminderQueue {
-    private var ids: [String] = ["forge.rest"]
+private final class FakeQueue: ReminderQueue {
+    private let ids = Mutex<[String]>(["forge.rest"])
     func pending() async -> [String] {
         await Task.yield()
-        return ids
+        return ids.withLock { $0 }
     }
-    func remove(_ gone: [String]) { ids.removeAll { gone.contains($0) } }
+    func remove(_ gone: [String]) async { ids.withLock { $0.removeAll { gone.contains($0) } } }
     func add(_ request: UNNotificationRequest) async throws {
+        let id = request.identifier
         await Task.yield()
-        ids.removeAll { $0 == request.identifier }
-        ids.append(request.identifier)
+        ids.withLock { list in
+            list.removeAll { $0 == id }
+            list.append(id)
+        }
     }
 }
 
