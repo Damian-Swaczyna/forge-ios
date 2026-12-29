@@ -74,7 +74,7 @@ struct WeeklyMusclesView: View {
         .navigationTitle("Mapa mięśni")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { NavigationLink { MuscleSettingsView() } label: { Label("Ustawienia mapy", systemImage: "slider.horizontal.3") } }
-        .sheet(item: $selected) { MuscleDetailSheet(muscle: $0, scope: sessions, scopeTitle: "W tym tygodniu") }
+        .sheet(item: $selected) { MuscleDetailSheet(muscle: $0, scope: sessions, scopeTitle: weekOffset == 0 ? "W tym tygodniu" : "W wybranym tygodniu") }
     }
 }
 
