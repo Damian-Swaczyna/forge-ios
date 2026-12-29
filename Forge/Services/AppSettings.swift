@@ -128,12 +128,26 @@ final class AppSettings {
     var distanceUnit: String { values.lengthUnit == .cm ? "km" : "mi" }
 
     func display(_ value: Double, for kind: MeasurementKind) -> Double {
-        kind == .weight ? values.weightUnit.fromKg(value) : values.lengthUnit.fromCm(value)
+        switch kind {
+        case .weight: values.weightUnit.fromKg(value)
+        case .bodyFat: value
+        default: values.lengthUnit.fromCm(value)
+        }
     }
     func stored(_ value: Double, for kind: MeasurementKind) -> Double {
-        kind == .weight ? values.weightUnit.toKg(value) : values.lengthUnit.toCm(value)
+        switch kind {
+        case .weight: values.weightUnit.toKg(value)
+        case .bodyFat: value
+        default: values.lengthUnit.toCm(value)
+        }
     }
-    func unit(for kind: MeasurementKind) -> String { kind == .weight ? values.weightUnit.rawValue : values.lengthUnit.rawValue }
+    func unit(for kind: MeasurementKind) -> String {
+        switch kind {
+        case .weight: values.weightUnit.rawValue
+        case .bodyFat: "%"
+        default: values.lengthUnit.rawValue
+        }
+    }
 
     func text(_ value: Double, metric: StrengthMetric) -> String {
         switch metric.unit {

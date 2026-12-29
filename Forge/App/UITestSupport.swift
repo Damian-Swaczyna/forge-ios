@@ -80,6 +80,7 @@ enum UITestSupport {
             guard let date = calendar.date(byAdding: .day, value: -day, to: .now) else { continue }
             let wave = Double((day * 7) % 5) * 0.15 - 0.3
             context.insert(BodyMeasurement(kind: .weight, value: ((84 - Double(70 - day) * 0.03 + wave) * 10).rounded() / 10, date: date))
+            if day % 14 == 0 { context.insert(BodyMeasurement(kind: .bodyFat, value: 21 - Double(70 - day) * 0.03, date: date)) }
             if day % 14 == 0 { context.insert(BodyMeasurement(kind: .waist, value: 88 - Double(70 - day) * 0.04, date: date)) }
         }
         for (back, hue) in [(56, 0.55), (28, 0.3), (0, 0.1)] {

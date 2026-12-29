@@ -1,0 +1,334 @@
+import SceneKit
+import SwiftUI
+import ForgeCore
+
+/// The figure in 3D: drag to turn, pinch to zoom, tap a muscle for details.
+struct MuscleModelView: View {
+    let title: String
+    let intensities: [MuscleGroup: Double]
+    let loads: [MuscleGroup: MuscleLoad]
+    let sessions: [SessionRecord]
+    let scopeTitle: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var scene: MuscleScene?
+    @State private var failed = false
+    @State private var selected: MuscleGroup?
+    @State private var details: MuscleGroup?
+
+    var body: some View {
+        NavigationStack {
+            ZStack(alignment: .bottom) {
+                RadialGradient(colors: [.stageTop, .stageBottom], center: .init(x: 0.5, y: 0.4), startRadius: 10, endRadius: 520).ignoresSafeArea()
+                if let scene {
+                    MuscleSceneView(scene: scene) { muscle in withAnimation(.snappy) { selected = muscle } }
+                        .ignoresSafeArea(edges: .bottom)
+                        .accessibilityElement()
+                        .accessibilityLabel("Model 3D mięśni")
+                        .accessibilityIdentifier("muscleModel")
+                    VStack(spacing: Space.m) {
+                        if let selected { info(selected).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                        HStack(spacing: Space.s) {
+                            ForEach(MuscleScene.Angle.allCases) { angle in Chip(title: angle.rawValue, isOn: false) { scene.turn(to: angle) } }
+                        }
+                    }
+                    .padding(Space.l)
+                } else if failed {
+                    EmptyCard(icon: "cube.transparent", title: "Nie udało się wczytać modelu", message: "Mapa z przodu i z tyłu nadal działa.").padding(Space.l).frame(maxHeight: .infinity)
+                } else {
+                    ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { dismiss() } } }
+            .toolbarBackground(.hidden, for: .navigationBar)
+        }
+        .environment(\.colorScheme, .dark)
+        .tint(Color.forgeAccentText)
+        .task {
+            guard scene == nil else { return }
+            guard let model = await MuscleScene.load() else {
+                failed = true
+                return
+            }
+            let made = MuscleScene(model: model)
+            made.show(intensities, selected: nil)
+            scene = made
+        }
+        .onChange(of: selected) { scene?.show(intensities, selected: selected) }
+        .sheet(item: $details) { MuscleDetailSheet(muscle: $0, scope: sessions, scopeTitle: scopeTitle) }
+    }
+
+    private func info(_ muscle: MuscleGroup) -> some View {
+        Button { details = muscle } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(muscle.name).font(.headline)
+                    Text(muscle.anatomicalName).font(.footnote).foregroundStyle(Color.forgeSecondary).multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Text("\(NumberText.short(loads[muscle]?.effectiveSets ?? 0)) serii").font(.subheadline.weight(.semibold)).monospacedDigit()
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Color.forgeSecondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .forgeCard()
+        .accessibilityIdentifier("muscleInfo")
+        .accessibilityHint("Pokazuje szczegóły mięśnia")
+    }
+}
+
+/// Builds the SceneKit scene once and only changes colours afterwards.
+@MainActor
+final class MuscleScene {
+    enum Angle: String, CaseIterable, Identifiable {
+        case front = "Przód", side = "Bok", back = "Tył"
+        var id: String { rawValue }
+        var radians: Float {
+            switch self {
+            case .front: 0
+            case .side: .pi / 2
+            case .back: .pi
+            }
+        }
+    }
+
+    let scene = SCNScene()
+    let camera = SCNNode()
+    private let turntable = SCNNode()
+    private let tilt = SCNNode()
+    private var materials: [MuscleGroup: SCNMaterial] = [:]
+    private var yaw: Float = 0.35
+    private var pitch: Float = 0
+    private static let restingScale = 0.95
+    private static let muscleColor = UIColor(white: 0.60, alpha: 1)
+
+    /// Reads the model away from the main thread.
+    static func load() async -> AnatomyModel? {
+        await Task.detached(priority: .userInitiated) {
+            guard let url = Bundle.main.url(forResource: "Anatomy3D", withExtension: "bin"), let data = try? Data(contentsOf: url) else { return nil }
+            return try? AnatomyModel(data: data)
+        }.value
+    }
+
+    init(model: AnatomyModel) {
+        let fibres = Self.fibreTexture()
+        var others: [AnatomyModel.Tissue: SCNMaterial] = [:]
+        let body = SCNNode()
+        for part in model.parts {
+            let material: SCNMaterial
+            if let muscle = part.muscle {
+                material = materials[muscle] ?? Self.material(Self.muscleColor, roughness: 0.46, fibres: fibres)
+                materials[muscle] = material
+            } else {
+                material = others[part.tissue] ?? Self.neutral(part.tissue, fibres: fibres)
+                others[part.tissue] = material
+            }
+            let node = SCNNode(geometry: Self.geometry(part, material: material))
+            node.name = part.muscle?.rawValue
+            body.addChildNode(node)
+        }
+        // The file is z up with the face towards -y. SceneKit is y up and looks along -z.
+        body.eulerAngles.x = -.pi / 2
+        body.position = SCNVector3(0, -0.815, -0.09)
+        turntable.addChildNode(body)
+        tilt.addChildNode(turntable)
+        scene.rootNode.addChildNode(tilt)
+
+        camera.camera = SCNCamera()
+        camera.camera?.usesOrthographicProjection = true
+        camera.camera?.orthographicScale = Self.restingScale
+        camera.camera?.zNear = 0.1
+        camera.camera?.zFar = 10
+        camera.position = SCNVector3(0, -0.06, 3)
+        scene.rootNode.addChildNode(camera)
+        light(.directional, 950, from: SCNVector3(-2.2, 2.4, 2.6))
+        light(.directional, 260, from: SCNVector3(2.4, 0.6, 2))
+        light(.directional, 750, from: SCNVector3(-1.8, 1, -2.4))
+        light(.directional, 750, from: SCNVector3(1.8, 1, -2.4))
+        light(.ambient, 260, from: SCNVector3Zero)
+        applyRotation()
+    }
+
+    private func light(_ type: SCNLight.LightType, _ intensity: CGFloat, from position: SCNVector3) {
+        let node = SCNNode()
+        node.light = SCNLight()
+        node.light?.type = type
+        node.light?.intensity = intensity
+        node.position = position
+        if type == .directional { node.look(at: SCNVector3Zero) }
+        scene.rootNode.addChildNode(node)
+    }
+
+    func show(_ intensities: [MuscleGroup: Double], selected: MuscleGroup?) {
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.3
+        for (muscle, material) in materials {
+            let value = min(1, max(0, intensities[muscle] ?? 0))
+            material.diffuse.contents = Self.mix(Self.muscleColor, UIColor(Color.stageAccent), value)
+            let glow = muscle == selected ? UIColor(white: 0.32, alpha: 1) : Self.mix(.black, UIColor(Color.stageAccent), value * 0.14)
+            material.emission.contents = glow
+        }
+        SCNTransaction.commit()
+    }
+
+    func turn(to angle: Angle) {
+        // The shorter way round.
+        let turn = Float.pi * 2
+        yaw = angle.radians + ((yaw - angle.radians) / turn).rounded() * turn
+        pitch = 0
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.6
+        applyRotation()
+        camera.camera?.orthographicScale = Self.restingScale
+        camera.position.y = -0.06
+        SCNTransaction.commit()
+    }
+    func drag(x: Float, y: Float) {
+        yaw += x
+        pitch = min(0.6, max(-0.6, pitch + y))
+        applyRotation()
+    }
+    func zoom(by factor: Double, towards height: Float) {
+        guard let lens = camera.camera else { return }
+        let old = lens.orthographicScale
+        lens.orthographicScale = min(Self.restingScale, max(0.22, old / factor))
+        // Keeps the pinched height in place.
+        let limit = Float(Self.restingScale - lens.orthographicScale)
+        camera.position.y = min(limit, max(-limit, camera.position.y + 0.06 + height * Float(old - lens.orthographicScale))) - 0.06
+    }
+    private func applyRotation() {
+        turntable.eulerAngles.y = yaw
+        tilt.eulerAngles.x = pitch
+    }
+
+    // MARK: Building
+
+    private static func geometry(_ part: AnatomyModel.Part, material: SCNMaterial) -> SCNGeometry {
+        func source(_ values: [Float], _ semantic: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource {
+            SCNGeometrySource(data: values.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: semantic, vectorCount: values.count / n, usesFloatComponents: true,
+                              componentsPerVector: n, bytesPerComponent: 4, dataOffset: 0, dataStride: 4 * n)
+        }
+        // Vertex colours darken the places that light can't reach.
+        let shade = part.light.flatMap { light -> [Float] in
+            let v = 0.22 + 0.78 * light
+            return [v, v, v, 1]
+        }
+        // One texture repeat is 40 mm across and 260 mm along the fibres.
+        var uv = part.fibres
+        for i in stride(from: 0, to: uv.count, by: 2) {
+            uv[i] /= 40
+            uv[i + 1] /= 260
+        }
+        let element = SCNGeometryElement(data: part.indices.withUnsafeBufferPointer { Data(buffer: $0) }, primitiveType: .triangles,
+                                         primitiveCount: part.indices.count / 3, bytesPerIndex: 2)
+        let geometry = SCNGeometry(sources: [source(part.positions, .vertex, 3), source(part.normals, .normal, 3), source(shade, .color, 4), source(uv, .texcoord, 2)],
+                                   elements: [element])
+        geometry.materials = [material]
+        return geometry
+    }
+
+    private static func neutral(_ tissue: AnatomyModel.Tissue, fibres: UIImage) -> SCNMaterial {
+        switch tissue {
+        case .muscle, .neutral: material(UIColor(white: 0.52, alpha: 1), roughness: 0.55, fibres: fibres)
+        case .tendon: material(UIColor(white: 0.68, alpha: 1), roughness: 0.5, fibres: fibres)
+        case .bone: material(UIColor(white: 0.50, alpha: 1), roughness: 0.7, fibres: nil)
+        case .skin: material(UIColor(red: 0.38, green: 0.385, blue: 0.40, alpha: 1), roughness: 0.6, fibres: nil)
+        }
+    }
+
+    private static func material(_ color: UIColor, roughness: CGFloat, fibres: UIImage?) -> SCNMaterial {
+        let material = SCNMaterial()
+        material.lightingModel = .blinn
+        material.diffuse.contents = color
+        material.specular.contents = UIColor(white: 0.55 - roughness * 0.6, alpha: 1)
+        material.shininess = 0.25
+        if let fibres {
+            material.multiply.contents = fibres
+            material.multiply.wrapS = .repeat
+            material.multiply.wrapT = .repeat
+            material.multiply.mipFilter = .linear
+            material.multiply.maxAnisotropy = 8
+        }
+        return material
+    }
+
+    /// Fine streaks along the muscle, drawn once. The seed is fixed, so the figure always looks the same.
+    private static func fibreTexture() -> UIImage {
+        let size = CGSize(width: 256, height: 512)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        var seed: UInt64 = 7
+        func random() -> CGFloat {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return CGFloat(seed >> 40) / CGFloat(1 << 24)
+        }
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(white: 0.93, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            for _ in 0..<520 {
+                let width = 0.6 + random() * 2.2, height = 120 + random() * 320
+                let x = random() * size.width, y = random() * size.height
+                (random() < 0.62 ? UIColor(white: 0.45, alpha: 0.10 + random() * 0.18) : UIColor(white: 1, alpha: 0.12 + random() * 0.2)).setFill()
+                // Drawn again on the other side of each edge, so the repeat has no seam.
+                for dx in [0, -size.width] { for dy in [0, -size.height] { UIBezierPath(ovalIn: CGRect(x: x + dx, y: y + dy, width: width, height: height)).fill() } }
+            }
+        }
+    }
+
+    private static func mix(_ a: UIColor, _ b: UIColor, _ t: Double) -> UIColor {
+        var (r1, g1, b1, a1, r2, g2, b2, a2) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+        a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        let t = CGFloat(t)
+        return UIColor(red: r1 + (r2 - r1) * t, green: g1 + (g2 - g1) * t, blue: b1 + (b2 - b1) * t, alpha: 1)
+    }
+}
+
+private struct MuscleSceneView: UIViewRepresentable {
+    let scene: MuscleScene
+    let onTap: (MuscleGroup?) -> Void
+
+    func makeUIView(context: Context) -> SCNView {
+        let view = SCNView()
+        view.scene = scene.scene
+        view.pointOfView = scene.camera
+        view.backgroundColor = .clear
+        view.antialiasingMode = .multisampling4X
+        view.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan)))
+        view.addGestureRecognizer(UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pinch)))
+        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
+        return view
+    }
+    func updateUIView(_ view: SCNView, context: Context) { context.coordinator.onTap = onTap }
+    func makeCoordinator() -> Coordinator { Coordinator(scene: scene, onTap: onTap) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        let scene: MuscleScene
+        var onTap: (MuscleGroup?) -> Void
+        init(scene: MuscleScene, onTap: @escaping (MuscleGroup?) -> Void) {
+            self.scene = scene
+            self.onTap = onTap
+        }
+
+        @objc func pan(_ gesture: UIPanGestureRecognizer) {
+            let move = gesture.translation(in: gesture.view)
+            gesture.setTranslation(.zero, in: gesture.view)
+            scene.drag(x: Float(move.x) * 0.01, y: Float(move.y) * 0.005)
+        }
+        @objc func pinch(_ gesture: UIPinchGestureRecognizer) {
+            guard let view = gesture.view, view.bounds.height > 0 else { return }
+            let height = 1 - 2 * gesture.location(in: view).y / view.bounds.height
+            scene.zoom(by: Double(gesture.scale), towards: Float(height))
+            gesture.scale = 1
+        }
+        @objc func tap(_ gesture: UITapGestureRecognizer) {
+            guard let view = gesture.view as? SCNView else { return }
+            let hit = view.hitTest(gesture.location(in: view), options: [.searchMode: SCNHitTestSearchMode.closest.rawValue]).first
+            onTap(hit?.node.name.flatMap(MuscleGroup.init(rawValue:)))
+        }
+    }
+}

@@ -43,7 +43,8 @@ private struct BodyProgress: View {
     var body: some View {
         let start = range.start(from: .now) ?? .distantPast
         PhotosCard()
-        ForEach([MeasurementKind.weight, .waist] + MeasurementKind.allCases.filter { k in k != .weight && k != .waist && all.contains { $0.kind == k } }) { kind in
+        BodyCompositionCard(range: range)
+        ForEach([MeasurementKind.weight, .waist] + MeasurementKind.allCases.filter { k in k != .weight && k != .bodyFat && k != .waist && all.contains { $0.kind == k } }) { kind in
             let items = all.filter { $0.kind == kind }
             let samples = items.filter { $0.date >= start }.map { Sample(date: $0.date, value: settings.display($0.value, for: kind)) }
             VStack(alignment: .leading, spacing: Space.m) {
@@ -254,6 +255,7 @@ private struct TrainingProgress: View {
                 }) { "\(Int($0).formatted()) \(settings.values.weightUnit.rawValue)" }
             }
             .forgeCard()
+            NavigationLink { TrainingStatisticsView(range: range) } label: { Label("Statystyki treningu", systemImage: "chart.line.uptrend.xyaxis") }.buttonStyle(.forgeSecondary)
             NavigationLink { VolumeAnalysisView() } label: { Label("Analiza objętości i proporcji", systemImage: "chart.bar") }.buttonStyle(.forgeSecondary)
             NavigationLink { WeeklyMusclesView() } label: { Label("Zobacz mapę mięśni", systemImage: "figure.stand") }.buttonStyle(.forgeSecondary)
         }

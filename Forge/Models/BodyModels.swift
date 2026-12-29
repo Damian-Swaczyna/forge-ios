@@ -50,11 +50,12 @@ final class UserProfile {
 }
 
 enum MeasurementKind: String, Codable, CaseIterable, Identifiable, Sendable {
-    case weight, waist, chest, hips, arm, thigh, calf, neck
+    case weight, bodyFat, waist, chest, hips, arm, thigh, calf, neck
     var id: String { rawValue }
     var title: String {
         switch self {
         case .weight: "Masa ciała"
+        case .bodyFat: "Tkanka tłuszczowa"
         case .waist: "Talia"
         case .chest: "Klatka"
         case .hips: "Biodra"
@@ -64,10 +65,11 @@ enum MeasurementKind: String, Codable, CaseIterable, Identifiable, Sendable {
         case .neck: "Szyja"
         }
     }
-    /// Plausible values in kg or cm. Anything else is treated as a typing mistake.
+    /// Plausible values in kg, percent or cm. Anything else is treated as a typing mistake.
     var validRange: ClosedRange<Double> {
         switch self {
         case .weight: 25...350
+        case .bodyFat: 2...70
         case .waist, .chest, .hips: 40...250
         case .arm, .calf, .neck: 15...90
         case .thigh: 25...130
@@ -79,7 +81,7 @@ enum MeasurementKind: String, Codable, CaseIterable, Identifiable, Sendable {
 final class BodyMeasurement {
     var id: UUID = UUID()
     var kindRaw: String = MeasurementKind.weight.rawValue
-    /// kg for weight, cm for everything else.
+    /// kg for weight, percent for body fat, cm for everything else.
     var value: Double = 0
     var date: Date = Date.now
     var sourceRaw: String = WorkoutSource.forge.rawValue

@@ -22,7 +22,7 @@ struct HealthWorkoutChanges: Sendable {
 
 struct HealthBodyData: Sendable {
     var id: String
-    /// kg for weight, cm for waist.
+    /// kg for weight, percent for body fat, cm for waist.
     var value: Double
     var date: Date
 }

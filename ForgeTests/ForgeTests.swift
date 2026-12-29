@@ -76,6 +76,13 @@ struct ForgeTests {
         #expect(item.orderedSets.allSatisfy { $0.weightKg == 62.5 })
     }
 
+    @Test func theModelHasEveryMuscleOnBothSides() async throws {
+        let model = try #require(await MuscleScene.load())
+        for muscle in MuscleGroup.allCases { #expect(model.parts.count { $0.muscle == muscle } == 2, "\(muscle.rawValue)") }
+        let scene = MuscleScene(model: model)
+        scene.show([.chest: 1], selected: .lats)
+    }
+
     @Test func photosLoseTheirMetadataAndShrink() async throws {
         let big = UIGraphicsImageRenderer(size: CGSize(width: 1500, height: 2000), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 2; return f }()).jpegData(withCompressionQuality: 0.9) { _ in }
         let source = try #require(CGImageSourceCreateWithData(big as CFData, nil))

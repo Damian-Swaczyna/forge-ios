@@ -7,6 +7,7 @@ struct WeeklyMusclesView: View {
     @Environment(AppSettings.self) private var settings
     @State private var weekOffset = 0
     @State private var selected: MuscleGroup?
+    @State private var showsModel = false
 
     private var week: DateInterval {
         let calendar = Calendar.current
@@ -37,7 +38,7 @@ struct WeeklyMusclesView: View {
                 }
                 .tint(Color.forgeAccentText)
 
-                MuscleStage(intensities: settings.highlighter.byVolume(loads, weeklyTarget: target), selected: selected, height: 420) { selected = $0 }
+                MuscleStage(intensities: settings.highlighter.byVolume(loads, weeklyTarget: target), selected: selected, height: 420, onOpenModel: { showsModel = true }) { selected = $0 }
                 Text("Im jaśniejszy mięsień, tym bliżej celu \(NumberText.short(target)) serii w tygodniu. Dotknij mięśnia, aby zobaczyć szczegóły.")
                     .font(.footnote).foregroundStyle(Color.forgeSecondary).multilineTextAlignment(.center)
 
@@ -74,6 +75,10 @@ struct WeeklyMusclesView: View {
         .navigationTitle("Mapa mięśni")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { NavigationLink { MuscleSettingsView() } label: { Label("Ustawienia mapy", systemImage: "slider.horizontal.3") } }
+        .fullScreenCover(isPresented: $showsModel) {
+            MuscleModelView(title: "Mapa 3D", intensities: settings.highlighter.byVolume(loads, weeklyTarget: target), loads: loads, sessions: sessions,
+                            scopeTitle: weekOffset == 0 ? "W tym tygodniu" : "W wybranym tygodniu")
+        }
         .sheet(item: $selected) { MuscleDetailSheet(muscle: $0, scope: sessions, scopeTitle: weekOffset == 0 ? "W tym tygodniu" : "W wybranym tygodniu") }
     }
 }

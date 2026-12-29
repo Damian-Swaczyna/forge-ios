@@ -15,6 +15,7 @@ ap.add_argument("stl"); ap.add_argument("out")
 ap.add_argument("--height", type=int, default=2400)
 ap.add_argument("--samples", type=int, default=96)
 ap.add_argument("--views", default="front,back")
+ap.add_argument("--export", action="store_true", help="write the 3D model (anatomy3d.bin) instead of images")
 args = ap.parse_args()
 os.makedirs(args.out, exist_ok=True)
 
@@ -195,6 +196,69 @@ hand = np.minimum(np.abs(v[:, 0]) - 185, 812 - v[:, 2])
 foot = 72 - v[:, 2]
 hv, hf = clip(v, f, np.maximum(np.maximum(head, hand), foot))
 mesh("skin", hv, hf, M["skin"], 0)
+
+if args.export:
+    # The app's 3D model: decimated meshes with fibre coordinates and baked ambient occlusion.
+    # Triangles that no light reaches are inside the body and are left out. Muscles are stored once and mirrored by the app.
+    import json
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    BUDGET = {"muscle": 52000, "neutral": 9000, "tendon": 1500, "bone": 16000, "skin": 14000}
+    objs = [o for o in bpy.data.objects if o.type == "MESH"]
+    kind = {o.name: o.data.materials[0].name for o in objs}
+    mirrored = {o.name for o in objs if o.name.endswith("_L")}
+    total = {k: sum(len(o.data.polygons) for o in objs if kind[o.name] == k and o.name not in mirrored) for k in BUDGET}
+    data = {}
+    for o in objs:
+        if o.name in mirrored: continue
+        # Small meshes keep relatively more triangles than large ones.
+        n = len(o.data.polygons); d = o.modifiers.new("d", "DECIMATE"); d.ratio = min(1, max(BUDGET[kind[o.name]] / total[kind[o.name]], 120 / n))
+    graph = bpy.context.evaluated_depsgraph_get()
+    for o in objs:
+        if o.name in mirrored: continue
+        me = o.evaluated_get(graph).to_mesh(); me.calc_loop_triangles()
+        v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", v)
+        nn = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("normal", nn)
+        f = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("vertices", f)
+        uv = np.zeros((len(me.vertices), 3), np.float32)
+        if "fibre" in me.attributes: me.attributes["fibre"].data.foreach_get("vector", r := np.empty(uv.size, np.float32)); uv = r.reshape(-1, 3)
+        data[o.name] = (kind[o.name], o["group"], v.reshape(-1, 3).copy(), nn.reshape(-1, 3).copy(), f.reshape(-1, 3).copy(), uv[:, [0, 2]].copy())
+    print("decimated", sum(len(d[4]) for d in data.values()), flush=True)
+    av, af, base = [], [], 0
+    for name, (k, g, v, n, f, uv) in data.items():
+        copies = [(v, f)] + ([(v * [-1, 1, 1], f[:, ::-1])] if name.endswith("_R") else [])
+        for cv, cf in copies: av.append(cv); af.append(cf + base); base += len(cv)
+    tree = BVHTree.FromPolygons(np.concatenate(av).tolist(), np.concatenate(af).tolist())
+    rng = np.random.default_rng(1); dirs = rng.normal(size=(48, 3)); dirs /= np.linalg.norm(dirs, axis=1)[:, None]
+    def light(v, n):
+        out = np.zeros(len(v))
+        for i in range(len(v)):
+            p = Vector(v[i] + n[i] * .0012); c = dirs @ n[i]; hit = w = 0
+            for d, a in zip(dirs, c):
+                if a <= 0.05: continue
+                w += a
+                if tree.ray_cast(p, Vector(d), .35)[0] is None: hit += a
+            out[i] = hit / w if w else 0
+        return out
+    parts, blob = [], b""
+    merged = {}
+    for name, (k, g, v, n, f, uv) in data.items():
+        ao = light(v, n); f = f[ao[f].max(1) > .015]
+        key = (k, g, name.endswith("_R")); merged.setdefault(key, []).append((v, n, f, uv, ao))
+    for (k, g, sym), items in sorted(merged.items()):
+        b = 0; V, N_, F, U, A = [], [], [], [], []
+        for v, n, f, uv, ao in items: V.append(v); N_.append(n); F.append(f + b); U.append(uv); A.append(ao); b += len(v)
+        v, n, f, uv, ao = map(np.concatenate, (V, N_, F, U, A))
+        used = np.unique(f); re_ = np.zeros(len(v), int); re_[used] = np.arange(len(used)); f = re_[f]
+        assert len(used) < 65536, (k, g, len(used))
+        rec = np.zeros(len(used), dtype=[("p", "<i2", 3), ("n", "i1", 3), ("a", "u1"), ("t", "<i2", 2)])
+        rec["p"] = np.round(v[used] * 1000 * 16); rec["n"] = np.round(n[used] * 127); rec["a"] = np.round(ao[used] * 255); rec["t"] = np.clip(np.round(uv[used] * 32), -32768, 32767)
+        parts.append({"kind": k, "muscle": ORDER[g - 1] if g else None, "mirrored": bool(sym), "vertices": len(used), "indices": f.size})
+        blob += rec.tobytes() + f.astype("<u2").tobytes()
+        print(parts[-1])
+    head = json.dumps(parts, separators=(",", ":")).encode(); head += b" " * (-len(head) % 4)
+    open(os.path.join(args.out, "anatomy3d.bin"), "wb").write(b"FORGE3D1" + struct.pack("<I", len(head)) + head + blob)
+    raise SystemExit
 
 # --- lighting, camera
 def area(loc, size, power, target=(0, -0.09, 0.95)):

@@ -82,7 +82,7 @@ final class HealthSync {
             var days: [HealthMetricKind: [Sample]] = [:]
             for kind in HealthMetricKind.allCases { days[kind] = try await reader.daily(kind, from: recent) }
             var body: [MeasurementKind: [HealthBodyData]] = [:]
-            for kind in [MeasurementKind.weight, .waist] { body[kind] = try await reader.body(kind, from: recent) }
+            for kind in [MeasurementKind.weight, .bodyFat, .waist] { body[kind] = try await reader.body(kind, from: recent) }
             // Disconnected while reading.
             guard isConnected else { return }
 

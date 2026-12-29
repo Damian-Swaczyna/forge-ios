@@ -12,7 +12,7 @@ struct HealthKitReader: HealthReading {
     static let readTypes: Set<HKObjectType> = [
         HKObjectType.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.restingHeartRate), HKQuantityType(.activeEnergyBurned),
         HKQuantityType(.basalEnergyBurned), HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling),
-        HKQuantityType(.bodyMass), HKQuantityType(.waistCircumference),
+        HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage), HKQuantityType(.waistCircumference),
         HKCategoryType(.sleepAnalysis),
     ]
     private static let bpm = HKUnit.count().unitDivided(by: .minute())
@@ -85,11 +85,14 @@ struct HealthKitReader: HealthReading {
     func body(_ kind: MeasurementKind, from start: Date) async throws -> [HealthBodyData] {
         let source: (HKQuantityType, HKUnit)? = switch kind {
         case .weight: (HKQuantityType(.bodyMass), .gramUnit(with: .kilo))
+        case .bodyFat: (HKQuantityType(.bodyFatPercentage), .percent())
         case .waist: (HKQuantityType(.waistCircumference), .meterUnit(with: .centi))
         default: nil
         }
         guard let (type, unit) = source else { return [] }
-        return try await samples(type, from: start, to: nil).map { HealthBodyData(id: $0.uuid.uuidString, value: $0.quantity.doubleValue(for: unit), date: $0.endDate) }
+        // HealthKit gives percentages as fractions.
+        let factor = kind == .bodyFat ? 100.0 : 1
+        return try await samples(type, from: start, to: nil).map { HealthBodyData(id: $0.uuid.uuidString, value: $0.quantity.doubleValue(for: unit) * factor, date: $0.endDate) }
     }
 
     func heartRate(from start: Date, to end: Date) async throws -> [Sample] {

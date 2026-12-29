@@ -256,7 +256,18 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Anuluj"].tap()
         app.navigationBars.buttons.firstMatch.tap()
 
+        let composition = app.staticTexts["Skład ciała"]
+        for _ in 0..<3 where !composition.isHittable { app.swipeUp() }
+        sleep(1)
+        shot("75-composition")
+        for _ in 0..<3 where !app.segmentedControls.buttons["Trening"].isHittable { app.swipeDown() }
         app.segmentedControls.buttons["Trening"].tap()
+        let statistics = app.buttons["Statystyki treningu"]
+        for _ in 0..<4 where !statistics.isHittable { app.swipeUp() }
+        statistics.tap()
+        XCTAssertTrue(app.staticTexts["Zmiana siły"].waitForExistence(timeout: 5))
+        shot("76-statistics")
+        app.navigationBars.buttons.firstMatch.tap()
         let analysis = app.buttons["Analiza objętości i proporcji"]
         for _ in 0..<4 where !analysis.isHittable { app.swipeUp() }
         analysis.tap()
@@ -266,6 +277,29 @@ final class ForgeUITests: XCTestCase {
         app.swipeUp()
         sleep(1)
         shot("74-volume-balance")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let map = app.buttons["Zobacz mapę mięśni"]
+        for _ in 0..<4 where !map.isHittable { app.swipeUp() }
+        map.tap()
+        XCTAssertTrue(app.buttons["Poprzedni tydzień"].waitForExistence(timeout: 5))
+        app.buttons["Poprzedni tydzień"].tap()
+        app.buttons["openModel"].tap()
+        let model = app.descendants(matching: .any)["muscleModel"]
+        XCTAssertTrue(model.waitForExistence(timeout: 30))
+        sleep(2)
+        shot("77-model")
+        app.buttons["Przód"].tap()
+        sleep(1)
+        // The middle of the chest, a little to the side of the breastbone.
+        model.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.32)).tap()
+        XCTAssertTrue(app.buttons["muscleInfo"].waitForExistence(timeout: 5))
+        shot("78-model-front")
+        app.buttons["Tył"].tap()
+        sleep(1)
+        shot("79-model-back")
+        app.buttons["muscleInfo"].tap()
+        XCTAssertTrue(app.staticTexts["W wybranym tygodniu"].waitForExistence(timeout: 5))
     }
 
     /// The real HealthKit store of the simulator: permission, import, linking and charts.

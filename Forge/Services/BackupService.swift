@@ -203,7 +203,8 @@ struct BackupService {
         }
         let measured = Set(try context.fetch(FetchDescriptor<BodyMeasurement>()).map(\.id))
         for m in backup.measurements where !measured.contains(m.id) {
-            let item = BodyMeasurement(kind: MeasurementKind(rawValue: m.kind) ?? .weight, value: m.value, date: m.date)
+            guard let kind = MeasurementKind(rawValue: m.kind) else { continue }
+            let item = BodyMeasurement(kind: kind, value: m.value, date: m.date)
             item.id = m.id
             context.insert(item)
         }

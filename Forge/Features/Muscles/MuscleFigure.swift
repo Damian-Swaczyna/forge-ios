@@ -53,6 +53,8 @@ struct MuscleStage: View {
     var selected: MuscleGroup?
     var height: CGFloat = 400
     var showsLabels = true
+    /// Adds a button that opens the 3D model.
+    var onOpenModel: (() -> Void)?
     var onTap: ((MuscleGroup) -> Void)?
 
     var body: some View {
@@ -69,6 +71,19 @@ struct MuscleStage: View {
         .padding(.vertical, Space.l)
         .padding(.horizontal, Space.s)
         .background(StageBackground())
+        .overlay(alignment: .topTrailing) {
+            if let onOpenModel {
+                Button(action: onOpenModel) {
+                    Label("3D", systemImage: "rotate.3d").font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).frame(minHeight: 36).background(.white.opacity(0.12), in: .capsule)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(Space.s)
+                .accessibilityLabel("Obróć model w 3D")
+                .accessibilityIdentifier("openModel")
+            }
+        }
     }
 }
 

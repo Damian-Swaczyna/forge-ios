@@ -15,6 +15,7 @@ struct WorkoutDetailView: View {
     @State private var isEditing = false
     @State private var confirmsDelete = false
     @State private var isLit = false
+    @State private var showsModel = false
 
     var body: some View {
         // Same snapshot as the analytics use, so the numbers always agree with the charts.
@@ -32,7 +33,7 @@ struct WorkoutDetailView: View {
                 }
 
                 VStack(spacing: Space.m) {
-                    MuscleStage(intensities: isLit ? settings.highlighter.byRole(loads) : [:], selected: selected, height: 420) { selected = $0 }
+                    MuscleStage(intensities: isLit ? settings.highlighter.byRole(loads) : [:], selected: selected, height: 420, onOpenModel: { showsModel = true }) { selected = $0 }
                     MuscleLegend()
                 }
                 .onAppear { withAnimation(.easeInOut(duration: 0.8).delay(0.2)) { isLit = true } }
@@ -121,6 +122,9 @@ struct WorkoutDetailView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { isEditing = false } } }
             }
             .tint(Color.forgeAccentText)
+        }
+        .fullScreenCover(isPresented: $showsModel) {
+            MuscleModelView(title: workout.name, intensities: settings.highlighter.byRole(loads), loads: loads, sessions: [record], scopeTitle: "W tym treningu")
         }
         .sheet(item: $selected) { MuscleDetailSheet(muscle: $0, scope: [record], scopeTitle: "W tym treningu") }
     }
