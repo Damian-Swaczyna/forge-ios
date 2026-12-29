@@ -14,7 +14,7 @@ SwiftUI, SwiftData, Swift Charts. iOS 18 lub nowszy. Bez zewnętrznych bibliotek
 
 - [Architektura i decyzje](docs/ARCHITEKTURA.md)
 - [Etapy i ograniczenia](docs/ETAPY.md)
-- [Audyt 0.4.2](FORGE_0.4.2_AUDIT.md), [lista zmian 0.4.2](FORGE_0.4.2_CHANGELOG.md), [testy na telefonie i zegarku](FORGE_DEVICE_TEST_CHECKLIST.md) (po angielsku)
+- [Audyt 0.4.2](FORGE_0.4.2_AUDIT.md), [lista zmian 0.4.2](FORGE_0.4.2_CHANGELOG.md), testy na telefonie i zegarku: [po polsku](FORGE_TESTY_NA_TELEFONIE.md), [po angielsku](FORGE_DEVICE_TEST_CHECKLIST.md)
 
 ## Testy
 
