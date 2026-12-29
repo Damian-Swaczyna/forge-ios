@@ -35,11 +35,27 @@ jobs:
             CODE_SIGN_IDENTITY=- > build.log 2>&1 || { grep -E "error:|warning: unre" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
           grep -E "warning:" build.log | sort -u | head -40 || true
       - name: Test
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
+          # [only testName] in the commit message runs the unit tests and that one UI test.
+          name=$(printf '%s' "$MESSAGE" | sed -nE 's/.*\[only ([A-Za-z]+)\].*/\1/p' | head -1)
+          only=""; [ -z "$name" ] || only="-only-testing:ForgeTests -only-testing:ForgeUITests/ForgeUITests/$name"
+          code=0
           xcodebuild test-without-building -project Forge.xcodeproj -scheme Forge \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
-            -resultBundlePath result.xcresult > test.log 2>&1; code=$?
-          grep -av CoreData test.log | grep -aE "✔ Test|✘|error:|Test Case.*(passed|failed)|Test run|Executed" | sort -u | head -120
+            -resultBundlePath result.xcresult $only > test.log 2>&1 || code=$?
+          for report in $(ls -t ~/Library/Logs/DiagnosticReports/Forge-*.ips 2>/dev/null | head -2); do
+            echo "Crash: $report"
+            python3 - "$report" <<'PY'
+          import json, sys
+          body = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+          print(body.get("exception"), body.get("asi"), body.get("termination"))
+          for frame in body["threads"][body.get("faultingThread", 0)]["frames"][:30]:
+              print(" ", body["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"))
+          PY
+          done
+          grep -av CoreData test.log | grep -aE "✔ Test|✘|error:|Test Case.*(passed|failed)|Test run|Executed" | sort -u | head -120 || true
           exit $code
       - name: Publish screenshots
         if: always()

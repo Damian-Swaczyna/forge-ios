@@ -48,6 +48,7 @@ private struct StartView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6)
         }
     }
 }
@@ -88,6 +89,7 @@ private struct MetricsView: View {
                 if recorder.phase == .paused { Text("Pauza").font(.footnote).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6)
         }
     }
     private func value(_ number: Double?, _ unit: String, _ icon: String) -> some View {
@@ -131,6 +133,7 @@ private struct SetView: View {
                     .buttonStyle(.borderedProminent).tint(Color.lime).foregroundStyle(Color.onLime)
                     .disabled(phone.reported == set.id)
             }
+            .padding(.horizontal, 6)
             .onAppear { amount = Double(set.amount) }
             .onChange(of: set) { amount = Double(set.amount) }
             .task(id: phone.state.restEndsAt) {
