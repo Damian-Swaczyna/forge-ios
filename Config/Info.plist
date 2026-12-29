@@ -10,6 +10,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>FORGE pokazuje tętno, kalorie, kroki, dystans i masę ciała obok Twoich treningów. Dane zostają na tym iPhonie.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

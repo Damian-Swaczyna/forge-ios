@@ -7,6 +7,7 @@ import ForgeCore
 ///   -forgeTest           separate database and settings
 ///   -forgeTestReset      start from an empty database
 ///   -forgeTestSample     fill it with ten weeks of sample training
+///   -forgeTestHealth     write sample data to the simulator's Apple Health when it is connected
 @MainActor
 enum UITestSupport {
     static func services() throws -> AppServices? {
@@ -20,9 +21,18 @@ enum UITestSupport {
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let settings = AppSettings(defaults: UserDefaults(suiteName: suite) ?? .standard)
-        let services = try AppServices(container: Database.container(url: folder.appending(path: "forge.store")), settings: settings)
+        let container = try Database.container(url: folder.appending(path: "forge.store"))
         if arguments.contains("-forgeTestSample") {
-            try addSample(services.container.mainContext)
+            try SeedService.syncCatalog(container.mainContext)
+            try addSample(container.mainContext)
+        }
+        var reader = HealthKitReader()
+        if arguments.contains("-forgeTestHealth") {
+            let last = try container.mainContext.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])).first
+            reader = HealthTestData.reader(session: last.flatMap { w in w.endedAt.map { DateInterval(start: w.startedAt, end: $0) } })
+        }
+        let services = try AppServices(container: container, settings: settings, health: reader)
+        if arguments.contains("-forgeTestSample") {
             settings.update {
                 $0.didOnboard = true
                 $0.theme = arguments.contains("-forgeTestLight") ? .light : .dark

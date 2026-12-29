@@ -130,4 +130,65 @@ final class ForgeUITests: XCTestCase {
         sleep(1)
         shot("20-supplements")
     }
+
+    /// The real HealthKit store of the simulator: permission, import, linking and charts.
+    func testAppleHealth() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestHealth")
+        XCTAssertTrue(app.staticTexts["Połącz Apple Zdrowie"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Profil"].tap()
+        app.staticTexts["Apple Zdrowie"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["connectHealth"].waitForExistence(timeout: 5))
+        shot("40-health-intro")
+        app.buttons["connectHealth"].tap()
+
+        allowHealth(app)
+        XCTAssertTrue(app.staticTexts["Połączone z treningami FORGE"].waitForExistence(timeout: 60), "The import must finish")
+        sleep(1)
+        shot("42-health-connected")
+
+        app.tabBars.buttons["Start"].tap()
+        XCTAssertTrue(app.staticTexts["kcal aktywne"].waitForExistence(timeout: 10))
+        shot("43-health-home")
+
+        app.tabBars.buttons["Trening"].tap()
+        let run = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bieg'"))
+        XCTAssertTrue(run.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(run.count, 1, "The second recording of the run must be hidden")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trening siłowy'")).firstMatch.exists, "The strength recording belongs to a FORGE workout")
+        shot("44-health-history")
+        run.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["najwyższe"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("45-health-run")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'serii'")).firstMatch.tap()
+        XCTAssertTrue(app.scrollViews.firstMatch.waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["Tętno"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("46-health-session")
+
+        app.tabBars.buttons["Postępy"].tap()
+        app.segmentedControls.buttons["Aktywność"].tap()
+        XCTAssertTrue(app.staticTexts["Kroki"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("47-health-activity")
+        app.buttons["30D"].tap()
+        app.swipeUp()
+        sleep(1)
+        shot("48-health-activity-month")
+    }
+
+    /// The permission sheet belongs to iOS, and its language and identifiers depend on the version.
+    private func allowHealth(_ app: XCUIApplication) {
+        let all = app.descendants(matching: .any).matching(NSPredicate(format:
+            "identifier == 'UIA.Health.AuthSheet.AllCategoryButton' OR label IN {'Turn On All', 'Włącz wszystkie', 'Włącz wszystko'}")).firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 30), "The permission sheet must appear: \(app.debugDescription)")
+        shot("41-health-permission")
+        all.tap()
+        let allow = app.buttons.matching(NSPredicate(format: "identifier == 'UIA.Health.Allow.Button' OR label IN {'Allow', 'Pozwól', 'Pozwalaj'}")).firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 5), app.debugDescription)
+        allow.tap()
+    }
 }

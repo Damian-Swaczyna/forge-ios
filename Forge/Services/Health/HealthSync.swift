@@ -1,0 +1,220 @@
+import Foundation
+import HealthKit
+import Observation
+import SwiftData
+import ForgeCore
+
+/// Copies Apple Health data into the local database and links it with FORGE workouts.
+/// iOS doesn't tell an app that reading was refused: it just returns nothing. So an empty answer never deletes anything here.
+@MainActor @Observable
+final class HealthSync {
+    private(set) var isSyncing = false
+    private(set) var errorMessage: String?
+
+    private let reader: any HealthReading
+    private let workouts: WorkoutStore
+    private let settings: AppSettings
+    private var context: ModelContext { workouts.context }
+
+    init(reader: any HealthReading, workouts: WorkoutStore, settings: AppSettings) {
+        self.reader = reader
+        self.workouts = workouts
+        self.settings = settings
+    }
+
+    var isAvailable: Bool { reader.isAvailable }
+    var isConnected: Bool { settings.values.healthConnected }
+    var lastSync: Date? { settings.values.healthLastSync }
+
+    /// Shows the system permission sheet the first time.
+    func connect() async {
+        guard isAvailable, !isSyncing else { return }
+        errorMessage = nil
+        do {
+            try await reader.requestAccess()
+            settings.update { $0.healthConnected = true }
+        } catch {
+            errorMessage = Self.text(for: error)
+            return
+        }
+        await sync(full: true)
+    }
+
+    /// Forgets everything that came from Apple Health. The permission itself can only be changed in iOS.
+    func disconnect() {
+        guard !isSyncing else { return }
+        do {
+            try context.delete(model: HealthWorkout.self)
+            try context.delete(model: HealthMetric.self)
+            for row in try context.fetch(FetchDescriptor<BodyMeasurement>(predicate: #Predicate { $0.healthUUID != nil })) { context.delete(row) }
+            try context.save()
+        } catch {
+            errorMessage = Self.text(for: error)
+            return
+        }
+        settings.update {
+            $0.healthConnected = false
+            $0.healthLastSync = nil
+            $0.healthAnchor = nil
+        }
+        errorMessage = nil
+        workouts.rebuildHistory()
+    }
+
+    /// Reads what is new. A full run reads the last year again, which also picks up permissions granted later.
+    func sync(full: Bool = false) async {
+        guard isConnected, isAvailable, !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let year = calendar.date(byAdding: .year, value: -1, to: today) ?? today
+        let twoWeeks = calendar.date(byAdding: .day, value: -14, to: today) ?? today
+        let recent = full ? year : lastSync.map { max(year, min(twoWeeks, calendar.startOfDay(for: $0))) } ?? year
+        do {
+            // An anchor taken while access was refused would hide older workouts, so it only counts once something was imported.
+            let hasWorkouts = try context.fetchCount(FetchDescriptor<HealthWorkout>()) > 0
+            let anchor = full || !hasWorkouts ? nil : settings.values.healthAnchor
+            let changes = try await reader.workouts(from: year, anchor: anchor)
+            var days: [HealthMetricKind: [Sample]] = [:]
+            for kind in HealthMetricKind.allCases { days[kind] = try await reader.daily(kind, from: recent) }
+            var body: [MeasurementKind: [HealthBodyData]] = [:]
+            for kind in [MeasurementKind.weight, .waist] { body[kind] = try await reader.body(kind, from: recent) }
+            // Disconnected while reading.
+            guard isConnected else { return }
+
+            try store(changes, isComplete: anchor == nil, from: year)
+            for (kind, samples) in days { try store(samples, kind: kind, from: recent) }
+            var weightChanged = false
+            for (kind, values) in body {
+                let changed = try store(values, kind: kind, from: recent)
+                if kind == .weight { weightChanged = changed }
+            }
+            try context.save()
+            settings.update {
+                $0.healthAnchor = changes.anchor
+                $0.healthLastSync = .now
+            }
+            errorMessage = nil
+            if weightChanged { workouts.rebuildHistory() }
+            reconcile()
+        } catch {
+            context.rollback()
+            errorMessage = Self.text(for: error)
+        }
+    }
+
+    /// Links imported workouts to FORGE workouts and hides repeats. Always starts from scratch, so deleting a workout undoes its link.
+    func reconcile() {
+        do {
+            let imported = try context.fetch(FetchDescriptor<HealthWorkout>())
+            guard !imported.isEmpty else { return }
+            let sessions = try context.fetch(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }))
+            let result = HealthMatcher.match(
+                sessions: sessions.map { .init(id: $0.id, start: $0.startedAt, end: $0.endedAt ?? $0.startedAt) },
+                imported: imported.map { .init(id: $0.healthUUID, activity: $0.activity, start: $0.startedAt, end: $0.endedAt, isFromWatch: $0.isFromWatch) })
+            let owners = Dictionary(result.links.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
+            for row in imported {
+                if row.sessionID != owners[row.healthUUID] { row.sessionID = owners[row.healthUUID] }
+                let isDuplicate = result.duplicates.contains(row.healthUUID)
+                if row.isDuplicate != isDuplicate { row.isDuplicate = isDuplicate }
+            }
+            try context.save()
+        } catch { errorMessage = Self.text(for: error) }
+    }
+
+    /// Heart rate during a workout, read on demand and not stored.
+    func heartRate(from start: Date, to end: Date) async -> [Sample] {
+        guard isConnected, isAvailable, end > start else { return [] }
+        return (try? await reader.heartRate(from: start, to: end)) ?? []
+    }
+
+    // MARK: Storing
+
+    private func store(_ changes: HealthWorkoutChanges, isComplete: Bool, from start: Date) throws {
+        var rows = Dictionary(try context.fetch(FetchDescriptor<HealthWorkout>()).map { ($0.healthUUID, $0) }, uniquingKeysWith: { a, _ in a })
+        for item in changes.workouts {
+            let row = rows[item.id] ?? HealthWorkout(healthUUID: item.id)
+            if rows[item.id] == nil {
+                context.insert(row)
+                rows[item.id] = row
+            }
+            row.activityRaw = item.activity.rawValue
+            row.sourceName = item.sourceName
+            row.isFromWatch = item.isFromWatch
+            row.startedAt = item.start
+            row.endedAt = item.end
+            row.activeKcal = item.activeKcal
+            row.distanceMeters = item.distanceMeters
+            row.averageHeartRate = item.averageHeartRate
+            row.maxHeartRate = item.maxHeartRate
+        }
+        var gone = Set(changes.deleted)
+        if isComplete, !changes.workouts.isEmpty {
+            let present = Set(changes.workouts.map(\.id))
+            gone.formUnion(rows.values.filter { $0.startedAt >= start && !present.contains($0.healthUUID) }.map(\.healthUUID))
+        }
+        for id in gone { if let row = rows[id] { context.delete(row) } }
+    }
+
+    private func store(_ samples: [Sample], kind: HealthMetricKind, from start: Date) throws {
+        guard !samples.isEmpty else { return }
+        let raw = kind.rawValue
+        let calendar = Calendar.current
+        var old: [Date: HealthMetric] = [:]
+        for row in try context.fetch(FetchDescriptor<HealthMetric>(predicate: #Predicate { $0.typeRaw == raw && $0.startDate >= start })) {
+            let day = calendar.startOfDay(for: row.startDate)
+            if old[day] == nil { old[day] = row } else { context.delete(row) }
+        }
+        for sample in samples {
+            let day = calendar.startOfDay(for: sample.date)
+            if let row = old.removeValue(forKey: day) {
+                if row.value != sample.value { row.value = sample.value }
+            } else {
+                context.insert(HealthMetric(type: raw, value: sample.value, unit: kind.unit, start: day, end: calendar.date(byAdding: .day, value: 1, to: day) ?? day))
+            }
+        }
+        for row in old.values { context.delete(row) }
+    }
+
+    /// Keeps the latest value of each day. A value typed in by hand always wins over Apple Health.
+    private func store(_ values: [HealthBodyData], kind: MeasurementKind, from start: Date) throws -> Bool {
+        let valid = values.filter { kind.validRange.contains($0.value) }
+        guard !valid.isEmpty else { return false }
+        let raw = kind.rawValue
+        let calendar = Calendar.current
+        let rows = try context.fetch(FetchDescriptor<BodyMeasurement>(predicate: #Predicate { $0.kindRaw == raw && $0.date >= start }))
+        let manual = Set(rows.filter { $0.healthUUID == nil }.map { calendar.startOfDay(for: $0.date) })
+        var latest: [Date: HealthBodyData] = [:]
+        for value in valid.sorted(by: { $0.date < $1.date }) { latest[calendar.startOfDay(for: value.date)] = value }
+        latest = latest.filter { !manual.contains($0.key) }
+        var changed = false
+        for row in rows where row.healthUUID != nil {
+            let day = calendar.startOfDay(for: row.date)
+            if let value = latest[day], value.id == row.healthUUID {
+                latest[day] = nil
+            } else {
+                context.delete(row)
+                changed = true
+            }
+        }
+        for value in latest.values {
+            let row = BodyMeasurement(kind: kind, value: value.value, date: value.date)
+            context.insert(row)
+            row.healthUUID = value.id
+            row.sourceRaw = WorkoutSource.appleHealth.rawValue
+            changed = true
+        }
+        return changed
+    }
+
+    private static func text(for error: any Error) -> String {
+        switch (error as? HKError)?.code {
+        case .errorHealthDataUnavailable: "Apple Zdrowie nie jest dostępne na tym urządzeniu."
+        case .errorHealthDataRestricted: "Dostęp do Apple Zdrowia jest zablokowany w ustawieniach tego iPhone'a."
+        case .errorDatabaseInaccessible: "Apple Zdrowie jest zablokowane. Odblokuj iPhone'a i spróbuj ponownie."
+        case .errorAuthorizationNotDetermined, .errorAuthorizationDenied: "FORGE nie ma zgody na odczyt. Połącz Apple Zdrowie jeszcze raz."
+        default: "Nie udało się odczytać Apple Zdrowia. \(error.localizedDescription)"
+        }
+    }
+}

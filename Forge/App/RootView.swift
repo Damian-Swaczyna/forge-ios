@@ -16,6 +16,7 @@ struct RootView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(WorkoutStore.self) private var store
     @Environment(AppRouter.self) private var router
+    @Environment(HealthSync.self) private var health
     @Environment(\.scenePhase) private var phase
     @Environment(\.modelContext) private var context
     @Environment(\.notifications) private var notifications
@@ -41,8 +42,15 @@ struct RootView: View {
             Button("OK") {}
         } message: { Text(store.errorMessage ?? "") }
         .onChange(of: phase, initial: true) { _, new in
-            guard new == .active, let notifications else { return }
+            guard new == .active else { return }
+            Task { await health.sync() }
+            guard let notifications else { return }
             SupplementStore(context: context, notifications: notifications).syncReminders()
+        }
+        .onChange(of: store.sessions.map(\.id)) {
+            health.reconcile()
+            // A Watch workout for the session that was just saved may already be in Apple Health.
+            Task { await health.sync() }
         }
     }
 

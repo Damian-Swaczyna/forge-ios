@@ -111,7 +111,7 @@ struct BackupService {
                             })
                   })
         }
-        backup.measurements = try context.fetch(FetchDescriptor<BodyMeasurement>(sortBy: [SortDescriptor(\.date)])).map { .init(id: $0.id, kind: $0.kindRaw, value: $0.value, date: $0.date) }
+        backup.measurements = try context.fetch(FetchDescriptor<BodyMeasurement>(predicate: #Predicate { $0.healthUUID == nil }, sortBy: [SortDescriptor(\.date)])).map { .init(id: $0.id, kind: $0.kindRaw, value: $0.value, date: $0.date) }
         backup.supplements = try context.fetch(FetchDescriptor<Supplement>()).map { s in
             .init(id: s.id, name: s.name, dose: s.dose, unit: s.unit, remindersOn: s.remindersOn, reminderMinute: s.reminderMinute, isArchived: s.isArchived,
                   createdAt: s.createdAt, logs: (s.logs ?? []).map { .init(takenAt: $0.takenAt, dose: $0.dose) })

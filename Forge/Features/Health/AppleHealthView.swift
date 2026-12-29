@@ -1,0 +1,133 @@
+import SwiftUI
+import SwiftData
+import ForgeCore
+
+/// Connects Apple Health and shows what came from it.
+struct AppleHealthView: View {
+    @Environment(HealthSync.self) private var health
+    @Query private var workouts: [HealthWorkout]
+    @Query private var metrics: [HealthMetric]
+    @Query(filter: #Predicate<BodyMeasurement> { $0.healthUUID != nil }) private var measurements: [BodyMeasurement]
+    @State private var confirmsDisconnect = false
+
+    var body: some View {
+        Form {
+            if !health.isAvailable {
+                Section { Text("Apple Zdrowie nie jest dostępne na tym urządzeniu.") }
+            } else if health.isConnected {
+                connected
+            } else {
+                intro
+            }
+            if let message = health.errorMessage {
+                Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Color.forgeDanger) }
+            }
+        }
+        .forgeScreen()
+        .navigationTitle("Apple Zdrowie")
+        .confirmationDialog("Odłączyć Apple Zdrowie?", isPresented: $confirmsDisconnect, titleVisibility: .visible) {
+            Button("Odłącz", role: .destructive) { health.disconnect() }
+        } message: { Text("FORGE usunie swoją kopię tych danych. W Apple Zdrowiu nic się nie zmieni.") }
+    }
+
+    private var intro: some View {
+        Group {
+            Section {
+                Text("FORGE pokaże obok Twoich treningów dane z iPhone'a, Apple Watch i innych aplikacji.")
+                Label("Treningi i tętno", systemImage: "heart")
+                Label("Kalorie aktywne i spoczynkowe", systemImage: "flame")
+                Label("Kroki, marsz, bieg i rower", systemImage: "figure.walk")
+                Label("Masa ciała i talia", systemImage: "scalemass")
+            } footer: { Text("FORGE tylko odczytuje te dane. Niczego nie zapisuje w Apple Zdrowiu i nigdzie ich nie wysyła.") }
+            Section {
+                Button { Task { await health.connect() } } label: { Text(health.isSyncing ? "Wczytuję…" : "Połącz z Apple Zdrowiem") }
+                    .buttonStyle(.forgePrimary)
+                    .disabled(health.isSyncing)
+                    .accessibilityIdentifier("connectHealth")
+            }
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+        }
+    }
+
+    private var connected: some View {
+        Group {
+            Section {
+                LabeledContent("Ostatnia synchronizacja", value: health.lastSync?.formatted(.dateTime.day().month().hour().minute()) ?? "jeszcze nie było")
+                Button { Task { await health.sync(full: true) } } label: {
+                    HStack {
+                        Text("Synchronizuj teraz")
+                        Spacer()
+                        if health.isSyncing { ProgressView() }
+                    }
+                }
+                .disabled(health.isSyncing)
+            } footer: { Text("FORGE sprawdza nowe dane przy każdym otwarciu. Ten przycisk wczytuje od nowa cały ostatni rok.") }
+            if workouts.isEmpty, metrics.isEmpty, measurements.isEmpty, !health.isSyncing {
+                Section("Brak danych") {
+                    Text("Apple Zdrowie nic nie przekazało. Nie ma tam jeszcze danych albo FORGE nie dostał zgody na odczyt. iOS nie mówi aplikacji, która z tych przyczyn zachodzi.")
+                    Text("Zgody sprawdzisz w aplikacji Zdrowie: stuknij swoje zdjęcie, wybierz Aplikacje, a potem FORGE.")
+                }
+            } else {
+                Section("Wczytane dane") {
+                    LabeledContent("Treningi", value: "\(workouts.count { !$0.isDuplicate })")
+                    LabeledContent("Połączone z treningami FORGE", value: "\(workouts.count { $0.sessionID != nil })")
+                    LabeledContent("Pominięte powtórki", value: "\(workouts.count { $0.isDuplicate })")
+                    LabeledContent("Dni z aktywnością", value: "\(Set(metrics.map(\.startDate)).count)")
+                    LabeledContent("Pomiary ciała", value: "\(measurements.count)")
+                }
+            }
+            Section {
+                Button("Odłącz Apple Zdrowie", role: .destructive) { confirmsDisconnect = true }.disabled(health.isSyncing)
+            } footer: { Text("Samą zgodę na odczyt zmienisz w aplikacji Zdrowie, w sekcji Aplikacje.") }
+        }
+    }
+}
+
+/// Today's movement on the start screen.
+struct ActivityCard: View {
+    @Environment(HealthSync.self) private var health
+    @Environment(AppSettings.self) private var settings
+    @Query private var today: [HealthMetric]
+
+    init() {
+        let start = Calendar.current.startOfDay(for: .now)
+        _today = Query(filter: #Predicate { $0.startDate >= start })
+    }
+
+    private func value(_ kind: HealthMetricKind) -> Double? { today.first { $0.typeRaw == kind.rawValue }?.value }
+
+    var body: some View {
+        if !health.isAvailable {
+            EmptyView()
+        } else if !health.isConnected {
+            NavigationLink { AppleHealthView() } label: {
+                HStack(spacing: Space.l) {
+                    Image(systemName: "heart.fill").font(.title2).foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Połącz Apple Zdrowie").font(.headline)
+                        Text("Kroki, kalorie i tętno obok Twoich treningów.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").foregroundStyle(Color.forgeSecondary).accessibilityHidden(true)
+                }
+                .forgeCard()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle(title: "Aktywność", detail: "dzisiaj")
+                if today.isEmpty {
+                    Text("Apple Zdrowie nie ma jeszcze danych z dzisiaj.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                } else {
+                    HStack(alignment: .top) {
+                        StatTile(label: "kroki", value: value(.steps).map { Int($0).formatted() } ?? "–")
+                        StatTile(label: "kcal aktywne", value: value(.activeEnergy).map { Int($0).formatted() } ?? "–")
+                        StatTile(label: "marsz i bieg", value: value(.distance).map(settings.distance) ?? "–")
+                    }
+                }
+            }
+            .forgeCard()
+        }
+    }
+}

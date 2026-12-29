@@ -4,7 +4,7 @@ import ForgeCore
 
 struct ProgressScreen: View {
     private enum Page: String, CaseIterable, Identifiable {
-        case body = "Ciało", strength = "Siła", training = "Trening"
+        case body = "Ciało", strength = "Siła", training = "Trening", activity = "Aktywność"
         var id: String { rawValue }
     }
     @State private var page = Page.body
@@ -23,6 +23,7 @@ struct ProgressScreen: View {
                 case .body: BodyProgress(range: range)
                 case .strength: StrengthProgress(range: range)
                 case .training: TrainingProgress(range: range)
+                case .activity: ActivityProgress(range: range)
                 }
             }
             .padding(Space.l)
@@ -89,11 +90,16 @@ struct MeasurementListView: View {
         List {
             ForEach(items) { item in
                 HStack {
-                    Text(item.date.formatted(.dateTime.day().month().year()))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.date.formatted(.dateTime.day().month().year()))
+                        if item.healthUUID != nil { Text("Apple Zdrowie").font(.footnote).foregroundStyle(Color.forgeSecondary) }
+                    }
                     Spacer()
                     Text("\(NumberText.short(settings.display(item.value, for: kind))) \(settings.unit(for: kind))").monospacedDigit().foregroundStyle(Color.forgeSecondary)
                 }
                 .listRowBackground(Color.forgeCard)
+                // Values from Apple Health can only be removed there. They would come back with the next sync.
+                .deleteDisabled(item.healthUUID != nil)
             }
             .onDelete { offsets in
                 for i in offsets { context.delete(items[i]) }
@@ -149,11 +155,13 @@ struct AddMeasurementView: View {
 
     private func limit(_ v: Double) -> String { NumberText.short(settings.display(v, for: kind), decimals: 0) }
 
-    /// One value per day and kind: a second entry on the same day replaces the first.
+    /// One value per day and kind: a second entry on the same day replaces the first, also one from Apple Health.
     private func save() {
         let raw = kind.rawValue
         let same = (try? context.fetch(FetchDescriptor<BodyMeasurement>(predicate: #Predicate { $0.kindRaw == raw }))) ?? []
-        if let existing = same.first(where: { Calendar.current.isDate($0.date, inSameDayAs: date) && $0.healthUUID == nil }) {
+            .filter { Calendar.current.isDate($0.date, inSameDayAs: date) }
+        for imported in same where imported.healthUUID != nil { context.delete(imported) }
+        if let existing = same.first(where: { $0.healthUUID == nil }) {
             existing.value = stored
         } else {
             context.insert(BodyMeasurement(kind: kind, value: stored, date: date))

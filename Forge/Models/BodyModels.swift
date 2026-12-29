@@ -109,7 +109,7 @@ final class ProgressPhoto {
     }
 }
 
-/// One imported Apple Health value. Filled from stage 2 on.
+/// One day of one activity type from Apple Health, see `HealthMetricKind`.
 @Model
 final class HealthMetric {
     var id: UUID = UUID()

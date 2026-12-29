@@ -7,8 +7,27 @@ struct TrainingView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
     @Query(filter: #Predicate<Workout> { $0.endedAt != nil }, sort: \Workout.startedAt, order: .reverse) private var workouts: [Workout]
+    @Query(filter: #Predicate<HealthWorkout> { $0.sessionID == nil && !$0.isDuplicate }) private var imported: [HealthWorkout]
+
+    private enum Entry: Identifiable {
+        case forge(Workout), health(HealthWorkout)
+        var id: String {
+            switch self {
+            case .forge(let w): w.id.uuidString
+            case .health(let w): w.healthUUID
+            }
+        }
+        var date: Date {
+            switch self {
+            case .forge(let w): w.startedAt
+            case .health(let w): w.startedAt
+            }
+        }
+    }
+    private var history: [Entry] { (workouts.map(Entry.forge) + imported.map(Entry.health)).sorted { $0.date > $1.date } }
 
     var body: some View {
+        let history = history
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.l) {
                 Button {
@@ -22,13 +41,16 @@ struct TrainingView: View {
                     NavigationLink { WeeklyMusclesView() } label: { Label("Mapa mięśni", systemImage: "figure.stand") }.buttonStyle(.forgeSecondary)
                 }
 
-                SectionTitle(title: "Historia", detail: workouts.isEmpty ? nil : Plural.workouts(workouts.count)).padding(.top, Space.s)
-                if workouts.isEmpty {
+                SectionTitle(title: "Historia", detail: history.isEmpty ? nil : Plural.workouts(history.count)).padding(.top, Space.s)
+                if history.isEmpty {
                     EmptyCard(icon: "dumbbell", title: "Tu pojawią się Twoje treningi",
                               message: "Rozpocznij pierwszy trening, dodaj ćwiczenia i odhaczaj serie.")
                 }
-                ForEach(workouts) { workout in
-                    NavigationLink(value: workout) { WorkoutRow(workout: workout) }.buttonStyle(.plain)
+                ForEach(history) { entry in
+                    switch entry {
+                    case .forge(let workout): NavigationLink(value: workout) { WorkoutRow(workout: workout) }.buttonStyle(.plain)
+                    case .health(let workout): NavigationLink(value: workout) { HealthWorkoutRow(workout: workout) }.buttonStyle(.plain)
+                    }
                 }
             }
             .padding(Space.l)
@@ -36,6 +58,7 @@ struct TrainingView: View {
         .forgeScreen()
         .navigationTitle("Trening")
         .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
+        .navigationDestination(for: HealthWorkout.self) { HealthWorkoutDetailView(workout: $0) }
     }
 }
 

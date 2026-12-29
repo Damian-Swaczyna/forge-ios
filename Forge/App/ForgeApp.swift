@@ -14,6 +14,7 @@ struct ForgeApp: App {
                     .environment(services.settings)
                     .environment(services.workouts)
                     .environment(services.router)
+                    .environment(services.health)
                     .environment(\.notifications, services.notifications)
                     .modelContainer(services.container)
             case .failure(let error):
@@ -30,14 +31,16 @@ struct AppServices {
     let settings: AppSettings
     let notifications: NotificationService
     let workouts: WorkoutStore
+    let health: HealthSync
     let router = AppRouter()
 
-    init(container: ModelContainer, settings: AppSettings) throws {
+    init(container: ModelContainer, settings: AppSettings, health reader: any HealthReading = HealthKitReader()) throws {
         self.container = container
         self.settings = settings
         try SeedService.syncCatalog(container.mainContext)
         notifications = NotificationService()
         workouts = WorkoutStore(context: container.mainContext, settings: settings, notifications: notifications)
+        health = HealthSync(reader: reader, workouts: workouts, settings: settings)
     }
 
     static func launch() -> Result<AppServices, any Error> {

@@ -29,7 +29,7 @@ jobs:
           set -o pipefail
           xcodebuild build-for-testing -project Forge.xcodeproj -scheme Forge \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:|warning: unre" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
+            CODE_SIGN_IDENTITY=- > build.log 2>&1 || { grep -E "error:|warning: unre" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
           grep -E "warning:" build.log | sort -u | head -40 || true
       - name: Test
         run: |
@@ -70,6 +70,9 @@ jobs:
         run: |
           mkdir -p out/Payload
           cp -R build/Build/Products/Release-iphoneos/Forge.app out/Payload/
+          # An ad-hoc signature carries the HealthKit entitlement, so that Sideloadly can ask Apple for it.
+          codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
+          codesign -d --entitlements - out/Payload/Forge.app
           cd out && zip -qry FORGE.ipa Payload && rm -rf Payload && ls -l
           git init -q -b ci-ipa && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "FORGE.ipa of ${GITHUB_SHA}"

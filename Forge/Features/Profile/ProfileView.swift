@@ -29,6 +29,7 @@ struct ProfileView: View {
                 Toggle(isOn: settings.binding(\.autoRest)) { Label("Licz przerwę po serii", systemImage: "play.circle") }
             }
             Section("Zdrowie") {
+                NavigationLink { AppleHealthView() } label: { Label("Apple Zdrowie", systemImage: "heart") }
                 NavigationLink { SupplementsView() } label: { Label("Suplementy", systemImage: "pills") }
                 NavigationLink { MealNamesView() } label: { Label("Nazwy posiłków", systemImage: "fork.knife") }
             }
@@ -196,7 +197,7 @@ struct DataView: View {
                 if let backup { ShareLink(item: backup, preview: SharePreview(backup.name)) { Label("Zapisz kopię danych", systemImage: "square.and.arrow.up") } }
                 Button { isImporting = true } label: { Label("Przywróć z kopii", systemImage: "square.and.arrow.down") }
             } header: { Text("Kopia") } footer: {
-                Text("Kopia zawiera profil, treningi, pomiary, suplementy i dietę. Nie zawiera zdjęć ćwiczeń. Przywracanie dodaje tylko brakujące dane. Plik nie jest szyfrowany, więc trzymaj go w bezpiecznym miejscu.")
+                Text("Kopia zawiera profil, treningi, pomiary, suplementy i dietę. Nie zawiera zdjęć ćwiczeń ani danych z Apple Zdrowie, które wrócą po ponownym połączeniu. Przywracanie dodaje tylko brakujące dane. Plik nie jest szyfrowany, więc trzymaj go w bezpiecznym miejscu.")
             }
             Section {
                 if let csv { ShareLink(item: csv, preview: SharePreview(csv.name)) { Label("Eksportuj treningi do CSV", systemImage: "tablecells") } }
@@ -238,6 +239,9 @@ struct PrivacyView: View {
             }
             Section("Kopie") {
                 Text("Dane mogą trafić do kopii zapasowej iPhone'a, jeśli masz ją włączoną. Plik z ekranu „Eksport i kopia danych” trafia tylko tam, gdzie go zapiszesz.")
+            }
+            Section("Apple Zdrowie") {
+                Text("Jeśli połączysz Apple Zdrowie, FORGE tylko odczytuje dane i trzyma ich kopię na tym iPhonie. Niczego tam nie zapisuje i nigdzie ich nie wysyła.")
             }
             Section("Uprawnienia") {
                 Text("FORGE prosi o zgodę na powiadomienia dopiero wtedy, gdy włączysz przypomnienie. Dostęp do zdjęć obejmuje tylko te, które wybierzesz.")

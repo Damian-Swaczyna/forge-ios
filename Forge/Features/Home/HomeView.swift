@@ -34,6 +34,7 @@ struct HomeView: View {
                 ForEach(settings.values.cards) { card in
                     switch card {
                     case .muscles: WeekCard(goal: profile?.weeklyWorkoutGoal ?? 3)
+                    case .activity: ActivityCard()
                     case .weight: MeasurementCard(kind: .weight)
                     case .waist: MeasurementCard(kind: .waist)
                     case .nutrition: NutritionCard(targets: profile?.targets ?? Macros())

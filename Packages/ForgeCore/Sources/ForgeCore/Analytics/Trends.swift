@@ -74,4 +74,22 @@ public enum Trends {
         let taken = Set(dates.map { calendar.startOfDay(for: $0) }.filter { $0 >= from && $0 <= today })
         return min(1, Double(taken.count) / Double(total))
     }
+
+    /// Average of the recorded days in each calendar week, dated at the start of the week.
+    public static func weeklyAverages(_ days: [Sample], calendar: Calendar = .current) -> [Sample] {
+        Dictionary(grouping: days) { calendar.dateInterval(of: .weekOfYear, for: $0.date)?.start ?? $0.date }
+            .map { Sample(date: $0.key, value: $0.value.map(\.value).reduce(0, +) / Double($0.value.count)) }
+            .sorted { $0.date < $1.date }
+    }
+
+    /// Averages neighbouring points so that a long heart-rate recording stays readable and fast to draw.
+    public static func downsampled(_ samples: [Sample], to limit: Int) -> [Sample] {
+        let sorted = samples.sorted { $0.date < $1.date }
+        guard limit > 0, sorted.count > limit else { return sorted }
+        let size = (sorted.count + limit - 1) / limit
+        return stride(from: 0, to: sorted.count, by: size).map { start in
+            let part = sorted[start..<min(start + size, sorted.count)]
+            return Sample(date: part[part.startIndex + part.count / 2].date, value: part.map(\.value).reduce(0, +) / Double(part.count))
+        }
+    }
 }

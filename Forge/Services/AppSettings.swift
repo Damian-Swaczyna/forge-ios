@@ -23,11 +23,12 @@ enum AppTheme: String, Codable, CaseIterable, Identifiable {
 }
 
 enum DashboardCard: String, Codable, CaseIterable, Identifiable {
-    case muscles, weight, nutrition, supplements, lastWorkout, records, waist
+    case muscles, activity, weight, nutrition, supplements, lastWorkout, records, waist
     var id: String { rawValue }
     var title: String {
         switch self {
         case .muscles: "Tydzień treningowy"
+        case .activity: "Aktywność"
         case .weight: "Masa ciała"
         case .nutrition: "Kalorie i białko"
         case .supplements: "Suplementy"
@@ -39,6 +40,7 @@ enum DashboardCard: String, Codable, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .muscles: "figure.strengthtraining.traditional"
+        case .activity: "figure.walk"
         case .weight: "scalemass"
         case .nutrition: "fork.knife"
         case .supplements: "pills"
@@ -67,6 +69,10 @@ final class AppSettings {
         var autoRest = true
         var restAlerts = true
         var mealNames = ["Śniadanie", "Drugie śniadanie", "Obiad", "Kolacja", "Przekąski"]
+        var healthConnected = false
+        var healthLastSync: Date?
+        /// Where the last Apple Health workout import ended.
+        var healthAnchor: Data?
     }
 
     private(set) var values: Values
@@ -75,7 +81,19 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        values = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Values.self, from: $0) } ?? Values()
+        values = defaults.data(forKey: Self.key).flatMap(Self.decode) ?? Values()
+    }
+
+    /// Settings saved by an older version lack the newer keys. Those get their defaults, the rest is kept.
+    private static func decode(_ data: Data) -> Values? {
+        guard let stored = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let encoded = try? JSONEncoder().encode(Values()),
+              let defaults = try? JSONSerialization.jsonObject(with: encoded) as? [String: Any],
+              let merged = try? JSONSerialization.data(withJSONObject: defaults.merging(stored) { $1 }),
+              var values = try? JSONDecoder().decode(Values.self, from: merged) else { return nil }
+        // The activity card arrived together with Apple Health.
+        if stored["healthConnected"] == nil, !values.cards.contains(.activity) { values.cards.insert(.activity, at: min(1, values.cards.count)) }
+        return values
     }
 
     func update(_ change: (inout Values) -> Void) {
@@ -100,6 +118,12 @@ final class AppSettings {
         "\(values.weightUnit.fromKg(kg).formatted(.number.precision(.fractionLength(0)))) \(values.weightUnit.rawValue)"
     }
     func length(_ cm: Double) -> String { "\(NumberText.short(values.lengthUnit.fromCm(cm))) \(values.lengthUnit.rawValue)" }
+
+    func distance(_ meters: Double) -> String {
+        "\(NumberText.short(displayDistance(meters), decimals: 2)) \(distanceUnit)"
+    }
+    func displayDistance(_ meters: Double) -> Double { meters / (values.lengthUnit == .cm ? 1000 : 1609.344) }
+    var distanceUnit: String { values.lengthUnit == .cm ? "km" : "mi" }
 
     func display(_ value: Double, for kind: MeasurementKind) -> Double {
         kind == .weight ? values.weightUnit.fromKg(value) : values.lengthUnit.fromCm(value)

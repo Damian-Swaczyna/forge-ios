@@ -1,0 +1,172 @@
+import Foundation
+import SwiftData
+import Testing
+import ForgeCore
+@testable import Forge
+
+/// Stands in for Apple Health. Each test decides what it answers.
+private final class FakeHealth: HealthReading, @unchecked Sendable {
+    var isAvailable = true
+    var changes = HealthWorkoutChanges()
+    var days: [HealthMetricKind: [Sample]] = [:]
+    var bodies: [MeasurementKind: [HealthBodyData]] = [:]
+    var error: (any Error)?
+    private(set) var anchors: [Data?] = []
+
+    func requestAccess() async throws { if let error { throw error } }
+    func workouts(from start: Date, anchor: Data?) async throws -> HealthWorkoutChanges {
+        if let error { throw error }
+        anchors.append(anchor)
+        return changes
+    }
+    func daily(_ kind: HealthMetricKind, from start: Date) async throws -> [Sample] { (days[kind] ?? []).filter { $0.date >= start } }
+    func body(_ kind: MeasurementKind, from start: Date) async throws -> [HealthBodyData] { bodies[kind] ?? [] }
+    func heartRate(from start: Date, to end: Date) async throws -> [Sample] { [Sample(date: start, value: 120)] }
+}
+
+@MainActor
+@Suite(.serialized)
+struct HealthTests {
+    private let fake = FakeHealth()
+    private let today = Calendar.current.startOfDay(for: .now)
+
+    private func services(url: URL? = nil) throws -> AppServices {
+        try AppServices(container: Database.container(inMemory: url == nil, url: url),
+                        settings: AppSettings(defaults: #require(UserDefaults(suiteName: "forge.health.\(UUID().uuidString)"))), health: fake)
+    }
+    private func day(_ back: Int) -> Date { Calendar.current.date(byAdding: .day, value: -back, to: today)! }
+    private func workout(_ id: String, _ activity: HealthActivity, _ start: Date, minutes: Double, watch: Bool = true) -> HealthWorkoutData {
+        HealthWorkoutData(id: id, activity: activity, start: start, end: start.addingTimeInterval(minutes * 60), sourceName: watch ? "Zegarek" : "Strava",
+                          isFromWatch: watch, activeKcal: 300, averageHeartRate: 121, maxHeartRate: 158)
+    }
+    /// A finished one-hour FORGE workout.
+    private func session(_ s: AppServices, start: Date) throws -> Workout {
+        let context = s.container.mainContext
+        let exercise = try #require(try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.slug == "leg-press" })).first)
+        let workout = s.workouts.start(name: "Nogi", exercises: [exercise])
+        workout.startedAt = start
+        let set = try #require(workout.orderedItems.first?.orderedSets.first)
+        (set.weightKg, set.reps) = (100, 10)
+        #expect(s.workouts.toggle(set))
+        _ = s.workouts.finish()
+        workout.endedAt = start.addingTimeInterval(3600)
+        s.workouts.rebuildHistory()
+        return workout
+    }
+    private func all<T: PersistentModel>(_ type: T.Type, _ s: AppServices) throws -> [T] { try s.container.mainContext.fetch(FetchDescriptor<T>()) }
+
+    @Test func watchRecordingIsLinkedNotListedTwice() async throws {
+        let s = try services()
+        let start = day(2).addingTimeInterval(36_000)
+        let own = try session(s, start: start)
+        fake.changes = HealthWorkoutChanges(workouts: [
+            workout("watch", .strength, start.addingTimeInterval(120), minutes: 60),
+            workout("run", .running, day(1).addingTimeInterval(25_000), minutes: 30),
+            workout("run-copy", .running, day(1).addingTimeInterval(25_010), minutes: 30, watch: false),
+        ])
+        await s.health.connect()
+        await s.health.sync(full: true)
+
+        let rows = try all(HealthWorkout.self, s)
+        #expect(rows.count == 3 && s.health.errorMessage == nil)
+        #expect(rows.first { $0.healthUUID == "watch" }?.sessionID == own.id)
+        #expect(rows.filter { $0.sessionID == nil && !$0.isDuplicate }.map(\.healthUUID) == ["run"])
+        #expect(rows.first { $0.healthUUID == "run" }?.source == .appleWatch)
+        // Imported workouts have no sets, so they never enter the strength history.
+        #expect(s.workouts.sessions.count == 1)
+
+        s.workouts.delete(own)
+        s.health.reconcile()
+        #expect(try all(HealthWorkout.self, s).first { $0.healthUUID == "watch" }?.sessionID == nil)
+    }
+
+    @Test func anEmptyAnswerDeletesNothingButADeletionDoes() async throws {
+        let s = try services()
+        fake.changes = HealthWorkoutChanges(workouts: [workout("a", .running, day(3), minutes: 30), workout("b", .running, day(2), minutes: 30)], anchor: Data([1]))
+        fake.days = [.steps: [Sample(date: day(1), value: 8000)]]
+        await s.health.connect()
+
+        // Access switched off in iOS looks like this.
+        fake.changes = HealthWorkoutChanges()
+        fake.days = [:]
+        await s.health.sync(full: true)
+        #expect(try all(HealthWorkout.self, s).count == 2 && all(HealthMetric.self, s).count == 1)
+
+        fake.changes = HealthWorkoutChanges(deleted: ["a"], anchor: Data([2]))
+        await s.health.sync()
+        #expect(try all(HealthWorkout.self, s).map(\.healthUUID) == ["b"])
+        fake.changes = HealthWorkoutChanges(anchor: Data([3]))
+        await s.health.sync()
+        #expect(fake.anchors.last == Data([2]))
+    }
+
+    @Test func dailyTotalsAreUpdatedNotRepeated() async throws {
+        let s = try services()
+        fake.days = [.steps: [Sample(date: day(1), value: 8000), Sample(date: today, value: 1000)]]
+        await s.health.connect()
+        fake.days = [.steps: [Sample(date: day(1), value: 8000), Sample(date: today, value: 4500)]]
+        await s.health.sync()
+        #expect(try all(HealthMetric.self, s).sorted { $0.startDate < $1.startDate }.map(\.value) == [8000, 4500])
+    }
+
+    @Test func manualWeightWinsOverAppleHealth() async throws {
+        let s = try services()
+        let context = s.container.mainContext
+        context.insert(BodyMeasurement(kind: .weight, value: 80, date: day(1).addingTimeInterval(30_000)))
+        fake.bodies = [.weight: [
+            HealthBodyData(id: "same-day", value: 82, date: day(1).addingTimeInterval(20_000)),
+            HealthBodyData(id: "morning", value: 81, date: day(4).addingTimeInterval(20_000)),
+            HealthBodyData(id: "evening", value: 81.5, date: day(4).addingTimeInterval(70_000)),
+            HealthBodyData(id: "mistake", value: 8, date: day(5)),
+        ]]
+        await s.health.connect()
+        await s.health.sync(full: true)
+        #expect(try all(BodyMeasurement.self, s).map(\.value).sorted() == [80, 81.5])
+
+        // The backup holds only what the user typed in.
+        #expect(try BackupService(context: context).export().measurements.map(\.value) == [80])
+        s.health.disconnect()
+        #expect(try all(BodyMeasurement.self, s).map(\.value) == [80] && !s.health.isConnected)
+    }
+
+    @Test func aFailureIsShownAndKeepsTheData() async throws {
+        let s = try services()
+        fake.changes = HealthWorkoutChanges(workouts: [workout("a", .running, day(3), minutes: 30)])
+        await s.health.connect()
+        fake.error = URLError(.unknown)
+        await s.health.sync()
+        #expect(s.health.errorMessage != nil && !s.health.isSyncing)
+        #expect(try all(HealthWorkout.self, s).count == 1)
+    }
+
+    @Test func aDatabaseFromStageOneOpens() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "forge.store")
+        do {
+            let schema = Schema(versionedSchema: ForgeSchemaV1.self)
+            let old = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
+            old.mainContext.insert(BodyMeasurement(kind: .weight, value: 79))
+            try old.mainContext.save()
+        }
+        let s = try services(url: url)
+        #expect(try all(BodyMeasurement.self, s).map(\.value) == [79])
+        s.container.mainContext.insert(HealthWorkout(healthUUID: "x"))
+        try s.container.mainContext.save()
+    }
+
+    @Test func settingsFromStageOneAreKept() throws {
+        let name = "forge.health.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        AppSettings(defaults: defaults).update {
+            $0.weightUnit = .lb
+            $0.didOnboard = true
+            $0.cards = [.muscles, .weight]
+        }
+        var stored = try #require(JSONSerialization.jsonObject(with: #require(defaults.data(forKey: "forge.settings"))) as? [String: Any])
+        stored["healthConnected"] = nil
+        defaults.set(try JSONSerialization.data(withJSONObject: stored), forKey: "forge.settings")
+        let values = AppSettings(defaults: defaults).values
+        #expect(values.weightUnit == .lb && values.didOnboard && values.cards == [.muscles, .activity, .weight] && !values.healthConnected)
+    }
+}

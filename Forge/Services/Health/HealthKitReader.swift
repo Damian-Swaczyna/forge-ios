@@ -1,0 +1,102 @@
+import Foundation
+import HealthKit
+import ForgeCore
+
+/// The only file that talks to HealthKit. It reads and, outside of tests, never writes.
+struct HealthKitReader: HealthReading {
+    private let store = HKHealthStore()
+    /// Used by UI tests in the simulator only, see `HealthTestData`.
+    var share: Set<HKSampleType> = []
+    var afterAccess: (@Sendable (HKHealthStore) async throws -> Void)?
+
+    static let readTypes: Set<HKObjectType> = [
+        HKObjectType.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.restingHeartRate), HKQuantityType(.activeEnergyBurned),
+        HKQuantityType(.basalEnergyBurned), HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling),
+        HKQuantityType(.bodyMass), HKQuantityType(.waistCircumference),
+    ]
+    private static let bpm = HKUnit.count().unitDivided(by: .minute())
+
+    var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
+
+    func requestAccess() async throws {
+        try await store.requestAuthorization(toShare: share, read: Self.readTypes)
+        try await afterAccess?(store)
+    }
+
+    func workouts(from start: Date, anchor: Data?) async throws -> HealthWorkoutChanges {
+        let old = try anchor.flatMap { try NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: $0) }
+        let query = HKAnchoredObjectQueryDescriptor(predicates: [.workout(HKQuery.predicateForSamples(withStart: start, end: nil))], anchor: old)
+        let result = try await query.result(for: store)
+        return HealthWorkoutChanges(workouts: result.addedSamples.map(Self.data), deleted: result.deletedObjects.map(\.uuid.uuidString),
+                                    anchor: try NSKeyedArchiver.archivedData(withRootObject: result.newAnchor, requiringSecureCoding: true))
+    }
+
+    private static func data(_ workout: HKWorkout) -> HealthWorkoutData {
+        let heart = workout.statistics(for: HKQuantityType(.heartRate))
+        let distances = [HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling)]
+            .compactMap { workout.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meter()) }
+        return HealthWorkoutData(id: workout.uuid.uuidString, activity: activity(workout.workoutActivityType), start: workout.startDate, end: workout.endDate,
+                                 sourceName: workout.sourceRevision.source.name,
+                                 isFromWatch: workout.sourceRevision.productType?.hasPrefix("Watch") ?? false,
+                                 activeKcal: workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()),
+                                 distanceMeters: distances.max(),
+                                 averageHeartRate: heart?.averageQuantity()?.doubleValue(for: bpm),
+                                 maxHeartRate: heart?.maximumQuantity()?.doubleValue(for: bpm))
+    }
+
+    private static func activity(_ type: HKWorkoutActivityType) -> HealthActivity {
+        switch type {
+        case .traditionalStrengthTraining, .functionalStrengthTraining: .strength
+        case .coreTraining: .core
+        case .highIntensityIntervalTraining, .crossTraining, .mixedCardio: .hiit
+        case .running: .running
+        case .walking, .hiking: .walking
+        case .cycling, .handCycling: .cycling
+        case .swimming: .swimming
+        case .rowing: .rowing
+        case .elliptical: .elliptical
+        case .stairs, .stairClimbing, .stepTraining: .stairs
+        case .yoga, .pilates, .flexibility, .mindAndBody: .yoga
+        default: .other
+        }
+    }
+
+    func daily(_ kind: HealthMetricKind, from start: Date) async throws -> [Sample] {
+        let (type, unit): (HKQuantityType, HKUnit) = switch kind {
+        case .steps: (HKQuantityType(.stepCount), .count())
+        case .activeEnergy: (HKQuantityType(.activeEnergyBurned), .kilocalorie())
+        case .basalEnergy: (HKQuantityType(.basalEnergyBurned), .kilocalorie())
+        case .distance: (HKQuantityType(.distanceWalkingRunning), .meter())
+        case .cycling: (HKQuantityType(.distanceCycling), .meter())
+        case .restingHeartRate: (HKQuantityType(.restingHeartRate), Self.bpm)
+        }
+        let isAverage = kind == .restingHeartRate
+        // Statistics merge the iPhone and the Watch, so steps counted by both are not added twice.
+        let query = HKStatisticsCollectionQueryDescriptor(
+            predicate: .quantitySample(type: type, predicate: HKQuery.predicateForSamples(withStart: start, end: nil, options: .strictStartDate)),
+            options: isAverage ? .discreteAverage : .cumulativeSum,
+            anchorDate: Calendar.current.startOfDay(for: start), intervalComponents: DateComponents(day: 1))
+        return try await query.result(for: store).statistics().compactMap { day in
+            (isAverage ? day.averageQuantity() : day.sumQuantity()).map { Sample(date: day.startDate, value: $0.doubleValue(for: unit)) }
+        }
+    }
+
+    func body(_ kind: MeasurementKind, from start: Date) async throws -> [HealthBodyData] {
+        let source: (HKQuantityType, HKUnit)? = switch kind {
+        case .weight: (HKQuantityType(.bodyMass), .gramUnit(with: .kilo))
+        case .waist: (HKQuantityType(.waistCircumference), .meterUnit(with: .centi))
+        default: nil
+        }
+        guard let (type, unit) = source else { return [] }
+        return try await samples(type, from: start, to: nil).map { HealthBodyData(id: $0.uuid.uuidString, value: $0.quantity.doubleValue(for: unit), date: $0.endDate) }
+    }
+
+    func heartRate(from start: Date, to end: Date) async throws -> [Sample] {
+        try await samples(HKQuantityType(.heartRate), from: start, to: end).map { Sample(date: $0.startDate, value: $0.quantity.doubleValue(for: Self.bpm)) }
+    }
+
+    private func samples(_ type: HKQuantityType, from start: Date, to end: Date?) async throws -> [HKQuantitySample] {
+        try await HKSampleQueryDescriptor(predicates: [.quantitySample(type: type, predicate: HKQuery.predicateForSamples(withStart: start, end: end))],
+                                          sortDescriptors: [SortDescriptor(\.endDate)]).result(for: store)
+    }
+}

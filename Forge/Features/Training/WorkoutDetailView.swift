@@ -49,6 +49,8 @@ struct WorkoutDetailView: View {
                 }
                 .forgeCard()
 
+                SessionHealthCard(workout: workout)
+
                 if !records.isEmpty {
                     VStack(alignment: .leading, spacing: Space.m) {
                         SectionTitle(title: "Nowe rekordy")
