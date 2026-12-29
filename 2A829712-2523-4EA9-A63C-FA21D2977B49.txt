@@ -1,0 +1,4 @@
+Query chain:
+ →Find: Target Application 'app.forge.fitness'
+  ↪︎Find: Descendants matching type Button
+    ↪︎Find: Elements matching predicate '"logProduct" IN identifiers'
