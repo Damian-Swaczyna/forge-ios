@@ -48,7 +48,12 @@ final class WorkoutStore {
             let weights = try weightHistory()
             sessions = try context.fetch(done).map { workout in
                 var record = workout.record
-                record.bodyweightKg = record.bodyweightKg ?? Self.weight(on: workout.startedAt, in: weights)
+                if let stored = record.bodyweightKg {
+                    record.bodyweightSource = Self.source(ofStored: stored, in: weights)
+                } else if let row = Self.measurement(on: workout.startedAt, in: weights) {
+                    record.bodyweightKg = row.value
+                    record.bodyweightSource = row.healthUUID == nil ? .manual : .appleHealth
+                }
                 return record
             }
         } catch { errorMessage = "Nie udało się odczytać treningów. \(error.localizedDescription)" }
@@ -60,8 +65,12 @@ final class WorkoutStore {
     }
 
     /// Last weight on or before the day, otherwise the first one after it.
-    static func weight(on date: Date, in history: [BodyMeasurement]) -> Double? {
-        (history.last { $0.date <= date } ?? history.first)?.value
+    static func weight(on date: Date, in history: [BodyMeasurement]) -> Double? { measurement(on: date, in: history)?.value }
+    private static func measurement(on date: Date, in history: [BodyMeasurement]) -> BodyMeasurement? { history.last { $0.date <= date } ?? history.first }
+
+    /// A workout keeps its body weight, but not where it came from. Only a value the user typed is surely theirs; anything else counts as Apple Health.
+    static func source(ofStored value: Double, in history: [BodyMeasurement]) -> DataSource {
+        history.contains { $0.healthUUID == nil && $0.value == value } ? .manual : .appleHealth
     }
 
     // MARK: Running a workout
@@ -86,6 +95,7 @@ final class WorkoutStore {
         for (index, item) in old.orderedItems.enumerated() {
             guard let exercise = item.exercise else { continue }
             let copy = WorkoutExercise(exercise: exercise, order: index, restSeconds: item.restSeconds)
+            copy.variant = item.variant
             context.insert(copy)
             copy.workout = workout
             for (n, set) in item.orderedSets.filter(\.isCompleted).enumerated() {
@@ -100,10 +110,12 @@ final class WorkoutStore {
         var order = (workout.items ?? []).map(\.order).max() ?? -1
         for exercise in exercises {
             order += 1
-            let item = WorkoutExercise(exercise: exercise, order: order, restSeconds: settings.values.defaultRest)
+            let item = WorkoutExercise(exercise: exercise, order: order, restSeconds: settings.values.restByExercise[exercise.slug] ?? settings.values.defaultRest)
             context.insert(item)
             item.workout = workout
-            let previous = previousPerformance(of: exercise.slug, kind: exercise.kind, before: workout)?.sets ?? []
+            let last = previousPerformance(of: exercise.slug, kind: exercise.kind, before: workout)
+            item.variant = last?.variant ?? ""
+            let previous = last?.sets ?? []
             let count = previous.isEmpty ? 3 : previous.count
             for n in 0..<count {
                 // Weight is prefilled from last time. Reps are left to the user, with last time shown as a hint.
@@ -121,6 +133,27 @@ final class WorkoutStore {
     func addSet(to item: WorkoutExercise) {
         let last = item.orderedSets.last
         insert(WorkoutSet(order: (last?.order ?? -1) + 1, weightKg: last?.weightKg ?? 0, seconds: 0), into: item)
+        save()
+    }
+
+    /// Changes the weight of a set and of the open ones after it that had the same weight.
+    func nudge(_ set: WorkoutSet, by kg: Double) {
+        guard let item = set.item else { return }
+        let old = set.weightKg, new = max(0, ((old + kg) * 1000).rounded() / 1000)
+        for other in item.orderedSets where !other.isCompleted && other.order >= set.order && other.isWarmup == set.isWarmup && other.weightKg == old { other.weightKg = new }
+        set.weightKg = new
+        save()
+    }
+
+    /// The rest is remembered for the next time this exercise is added.
+    func setRest(_ seconds: Int, for item: WorkoutExercise) {
+        item.restSeconds = seconds
+        settings.update { $0.restByExercise[item.exerciseSlug] = seconds }
+        save()
+    }
+
+    func setVariant(_ name: String, for item: WorkoutExercise) {
+        item.variant = name.trimmingCharacters(in: .whitespacesAndNewlines)
         save()
     }
 
@@ -203,6 +236,43 @@ final class WorkoutStore {
         return workout
     }
 
+    // MARK: Corrections
+
+    /// Sets of a finished workout that have a result but no tick. The user decides what happens to them.
+    static func unticked(_ workout: Workout) -> [WorkoutSet] {
+        workout.orderedItems.flatMap(\.orderedSets).filter { !$0.isCompleted && ($0.reps > 0 || $0.seconds > 0) }
+    }
+    func tickAll(_ workout: Workout) {
+        for set in Self.unticked(workout) { set.isCompleted = true }
+        save()
+    }
+
+    /// A workout that was done without the phone. It lasts an hour until the user says otherwise.
+    func addPast(at start: Date) -> Workout {
+        let start = min(start, .now.addingTimeInterval(-3600))
+        let workout = Workout(name: Self.defaultName(for: start), startedAt: start)
+        context.insert(workout)
+        workout.endedAt = start.addingTimeInterval(3600)
+        save()
+        return workout
+    }
+
+    /// Moves a finished workout with all its times. On another day the body weight of that day applies.
+    func move(_ workout: Workout, to start: Date) {
+        guard let end = workout.endedAt, start < .now else { return }
+        let shift = start.timeIntervalSince(workout.startedAt)
+        if !Calendar.current.isDate(start, inSameDayAs: workout.startedAt) { workout.bodyweightKg = nil }
+        workout.startedAt = start
+        workout.endedAt = min(max(end.addingTimeInterval(shift), start), .now)
+        for set in workout.orderedItems.flatMap(\.orderedSets) { set.completedAt = set.completedAt?.addingTimeInterval(shift) }
+        save()
+    }
+    func setDuration(_ minutes: Int, of workout: Workout) {
+        guard workout.endedAt != nil, minutes > 0 else { return }
+        workout.endedAt = min(workout.startedAt.addingTimeInterval(Double(minutes) * 60), .now)
+        save()
+    }
+
     /// Cleans up a finished workout after it was edited, then refreshes records.
     func commitEdits(_ workout: Workout) {
         // Unticking everything must not erase the workout. Deleting it is a separate, confirmed step.
@@ -257,21 +327,26 @@ final class WorkoutStore {
     func record(for workout: Workout) -> SessionRecord { sessions.first { $0.id == workout.id } ?? workout.record }
 
     /// The latest earlier workout with completed sets of this exercise, logged in the same way.
-    func previousPerformance(of slug: String, kind: ExerciseKind? = nil, before workout: Workout? = nil) -> (date: Date, sets: [SetRecord], kind: ExerciseKind)? {
+    /// Without a variant, the machine used last counts.
+    func previousPerformance(of slug: String, kind: ExerciseKind? = nil, variant: String? = nil, before workout: Workout? = nil) -> (date: Date, sets: [SetRecord], kind: ExerciseKind, variant: String)? {
         let limit = workout?.startedAt ?? .distantFuture
         for session in sessions where session.date < limit && session.id != workout?.id {
-            guard let match = session.performance(of: slug, kind: kind) else { continue }
-            return (session.date, match.workingSets, match.kind)
+            guard let match = session.performance(of: slug, kind: kind, variant: variant) else { continue }
+            return (session.date, match.workingSets, match.kind, match.variant)
         }
         return nil
     }
 
     /// What to use for an exercise in the workout that follows `session`, or in the next one of all.
-    func nextStep(for slug: String, kind: ExerciseKind? = nil, after session: SessionRecord? = nil, before workout: Workout? = nil) -> NextStep? {
+    func nextStep(for slug: String, kind: ExerciseKind? = nil, variant: String? = nil, after session: SessionRecord? = nil, before workout: Workout? = nil) -> NextStep? {
         let limit = session?.date ?? workout?.startedAt ?? .distantFuture
-        let past = sessions.filter { (session == nil ? $0.date < limit : $0.date <= limit) && $0.id != workout?.id }
-            .lazy.compactMap { $0.performance(of: slug, kind: kind) }.prefix(2)
-        return past.first.flatMap { last in Coach.nextStep(for: last, previous: past.dropFirst().first.flatMap { $0.kind == last.kind ? $0 : nil }, unit: settings.values.weightUnit) }
+        let past = sessions.lazy.filter { (session == nil ? $0.date < limit : $0.date <= limit) && $0.id != workout?.id }
+            .compactMap { session in session.performance(of: slug, kind: kind, variant: variant).map { (session.date, $0) } }.prefix(6)
+        guard let (date, last) = past.first else { return nil }
+        let previous = past.dropFirst().first { $0.1.kind == last.kind && $0.1.variant == last.variant }?.1
+        let calendar = Calendar.current
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: workout?.startedAt ?? .now)).day
+        return Coach.nextStep(for: last, previous: previous, unit: settings.values.weightUnit, daysSince: days)
     }
 
     /// Puts the suggested weight into the sets that are not done yet.

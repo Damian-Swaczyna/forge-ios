@@ -72,7 +72,10 @@ public struct InsightDecision: Codable, Hashable, Sendable, Identifiable {
     public var date: Date
     /// The main number at that time, to notice that the data has changed since.
     public var value: Double?
+    /// The title and the number then tell something from Apple Health, so the decision stays on the phone, also out of backups.
+    public private(set) var dependsOnAppleHealth: Bool
     public init(_ insight: Insight, _ action: Action, date: Date, id: UUID = UUID()) {
+        dependsOnAppleHealth = insight.dependsOnAppleHealth
         self.id = id
         insightID = insight.id
         title = insight.title

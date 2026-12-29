@@ -78,7 +78,7 @@ struct ForgeTests {
 
     @Test func theWatchSeesTheNextSetAndTicksItOnce() throws {
         let s = try services()
-        #expect(s.watch.currentState() == WatchState())
+        #expect(s.watch.currentState() == WatchState(usesAppleWorkout: true))
         try log("machine-chest-press", [(60, 11), (60, 10)], s, daysAgo: 3)
         let workout = s.workouts.start(name: "Test")
         s.workouts.add([try exercise("machine-chest-press", s), try exercise("plank", s)], to: workout)
@@ -90,6 +90,7 @@ struct ForgeTests {
         let sets = try #require(workout.orderedItems.first).orderedSets
         #expect(sets[0].isCompleted && sets[0].reps == 9 && !sets[1].isCompleted)
         let state = s.watch.currentState()
+        #expect(state.totalSets == 3 && state.startedAt == workout.startedAt)
         #expect(state.completedSets == 1 && state.next?.number == 2 && state.next?.amount == 9 && state.restEndsAt != nil)
         s.watch.complete(WatchSetDone(setID: sets[1].id, amount: 0))
         #expect(!sets[1].isCompleted)

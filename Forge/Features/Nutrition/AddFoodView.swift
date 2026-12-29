@@ -15,6 +15,9 @@ struct AddFoodView: View {
     @State private var search = ""
     @State private var route: FoodRoute?
     @State private var online = FoodSearch()
+    @State private var deleted: NutritionStore.DeletedProduct?
+    /// Logged since this sheet was opened.
+    @State private var added: [String] = []
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }
     private var results: [FoodProduct] {
@@ -26,6 +29,21 @@ struct AddFoodView: View {
     var body: some View {
         NavigationStack {
             List {
+                if !added.isEmpty {
+                    Section { Label("Dodano: \(added.joined(separator: ", "))", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(Color.forgeAccentText) }
+                }
+                if let deleted {
+                    Section {
+                        HStack {
+                            Text("Usunięto \(deleted.name)").font(.subheadline)
+                            Spacer()
+                            Button("Cofnij") {
+                                store.restore(deleted)
+                                self.deleted = nil
+                            }.fontWeight(.semibold)
+                        }
+                    }
+                }
                 if query.isEmpty {
                     Section {
                         Picker("Posiłek", selection: $mealName) { ForEach(settings.values.mealNames, id: \.self) { Text($0).tag($0) } }
@@ -45,7 +63,7 @@ struct AddFoodView: View {
                             ProductRow(name: product.name, brand: product.brand, per100: product.per100, unknown: product.unknown, unit: product.unit, isFavorite: product.isFavorite)
                         }
                         .swipeActions {
-                            Button("Usuń", role: .destructive) { store.delete(product) }
+                            Button("Usuń", role: .destructive) { deleted = store.delete(product) }
                             Button("Edytuj") { route = .edit(product) }
                         }
                         .swipeActions(edge: .leading) {
@@ -64,7 +82,7 @@ struct AddFoodView: View {
             .forgeScreen()
             .navigationTitle("Dodaj jedzenie")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(added.isEmpty ? "Zamknij" : "Gotowe") { dismiss() } } }
             .navigationDestination(item: $route) { destination($0) }
             .onAppear { if mealName.isEmpty { mealName = suggestedMeal } }
         }
@@ -103,9 +121,9 @@ struct AddFoodView: View {
     @ViewBuilder private func destination(_ route: FoodRoute) -> some View {
         switch route {
         case .amount(let product):
-            AmountView(product: product, onEdit: { self.route = .edit(product) }) { log(product, $0) }
+            AmountView(product: product, onEdit: { self.route = .edit(product) }) { log(product, $0, $1) }
         case .remote(let remote):
-            AmountView(remote: remote, onEdit: { self.route = .review(remote) }) { log(store.save(remote), $0) }
+            AmountView(remote: remote, onEdit: { self.route = .review(remote) }) { log(store.save(remote), $0, $1) }
         case .new(let barcode): ProductEditor(seed: .new(barcode: barcode)) { self.route = .amount($0) }
         case .review(let remote): ProductEditor(seed: .remote(remote)) { self.route = .amount($0) }
         case .edit(let product): ProductEditor(seed: .edit(product)) { _ in self.route = nil }
@@ -123,9 +141,12 @@ struct AddFoodView: View {
         online.run(query, in: catalog)
     }
 
-    private func log(_ product: FoodProduct, _ amount: Double) {
+    private func log(_ product: FoodProduct, _ amount: Double, _ goesOn: Bool) {
         store.log(product, amount: amount, in: meal())
-        dismiss()
+        guard goesOn else { return dismiss() }
+        added.append(product.name)
+        search = ""
+        route = nil
     }
 
     private func meal() -> Meal {
@@ -133,15 +154,7 @@ struct AddFoodView: View {
     }
 
     private var suggestedMeal: String {
-        let names = settings.values.mealNames
-        let index = switch Calendar.current.component(.hour, from: .now) {
-        case ..<10: 0
-        case 10..<12: 1
-        case 12..<17: 2
-        case 17..<21: 3
-        default: 4
-        }
-        return names.indices.contains(index) ? names[index] : names.first ?? "Posiłek"
+        MealSuggestion.name(from: settings.values.mealNames, hour: Calendar.current.component(.hour, from: .now)) ?? "Posiłek"
     }
 }
 
@@ -233,7 +246,7 @@ struct MacroSection: View {
             if limitsToWeight, macros.protein + macros.carbs + macros.fat > 101 {
                 Text("Suma białka, węglowodanów i tłuszczu nie może przekraczać 100 g.").foregroundStyle(Color.forgeDanger)
             } else if unknown.isDisjoint(with: Nutrient.main), macros.looksInconsistent {
-                Text("Z makro wychodzi około \(Int(macros.energyFromMacros)) kcal. Sprawdź, czy wartości są dobrze przepisane.").foregroundStyle(Color.seriesFat)
+                Text("Z makro wychodzi około \(Int(macros.energyFromMacros)) kcal. Sprawdź, czy wartości są dobrze przepisane. Różnicę mogą też dawać błonnik, alkohol i słodziki.").foregroundStyle(Color.seriesFat)
             } else {
                 Text("Puste pole znaczy „nie wiem”. Jeśli czegoś nie ma, wpisz 0.")
             }

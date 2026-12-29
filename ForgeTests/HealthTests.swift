@@ -5,12 +5,13 @@ import ForgeCore
 @testable import Forge
 
 /// Stands in for Apple Health. Each test decides what it answers.
-private final class FakeHealth: HealthReading, @unchecked Sendable {
+final class FakeHealth: HealthReading, @unchecked Sendable {
     var isAvailable = true
     var changes = HealthWorkoutChanges()
     var days: [HealthMetricKind: [Sample]] = [:]
     var bodies: [MeasurementKind: [HealthBodyData]] = [:]
     var sleep: [DateInterval] = []
+    var liveData = AppleLiveData()
     var error: (any Error)?
     private(set) var anchors: [Data?] = []
 
@@ -22,8 +23,18 @@ private final class FakeHealth: HealthReading, @unchecked Sendable {
     }
     func daily(_ kind: HealthMetricKind, from start: Date) async throws -> [Sample] { (days[kind] ?? []).filter { $0.date >= start } }
     func body(_ kind: MeasurementKind, from start: Date) async throws -> [HealthBodyData] { bodies[kind] ?? [] }
-    func heartRate(from start: Date, to end: Date) async throws -> [Sample] { [Sample(date: start, value: 120)] }
-    func sleep(from start: Date, to end: Date) async throws -> [DateInterval] { sleep }
+    func live(since start: Date) async throws -> AppleLiveData {
+        if let error { throw error }
+        return liveData
+    }
+    func heartRate(from start: Date, to end: Date) async throws -> [Sample] {
+        if let error { throw error }
+        return [Sample(date: start, value: 120)]
+    }
+    func sleep(from start: Date, to end: Date) async throws -> [DateInterval] {
+        if let error { throw error }
+        return sleep
+    }
 }
 
 @MainActor
@@ -149,11 +160,76 @@ struct HealthTests {
     @Test func sleepIsReadForTheNightBefore() async throws {
         let s = try services()
         fake.sleep = [DateInterval(start: today.addingTimeInterval(-3600), duration: 6 * 3600), DateInterval(start: today, duration: 3600)]
-        #expect(await s.health.sleepHours(before: .now) == nil, "Not connected")
+        #expect(try await s.health.sleepHours(before: .now) == nil, "Not connected")
         await s.health.connect()
-        #expect(await s.health.sleepHours(before: .now) == 6)
+        #expect(try await s.health.sleepHours(before: .now) == 6)
         fake.sleep = []
-        #expect(await s.health.sleepHours(before: .now) == nil)
+        #expect(try await s.health.sleepHours(before: .now) == nil)
+    }
+
+    /// Apple's recording was stopped and started again during one FORGE workout.
+    @Test func partsOfOneRecordingAreAddedAndCopiesAreNot() async throws {
+        let s = try services()
+        let start = day(2).addingTimeInterval(36_000)
+        let own = try session(s, start: start)
+        fake.changes = HealthWorkoutChanges(workouts: [
+            workout("part-1", .strength, start, minutes: 25),
+            workout("part-2", .strength, start.addingTimeInterval(28 * 60), minutes: 30),
+            workout("copy", .strength, start.addingTimeInterval(60), minutes: 58, watch: false),
+        ])
+        await s.health.connect()
+        // Read again and again, for example after every start of the app.
+        for _ in 0..<3 { await s.health.sync(full: true) }
+        let rows = try all(HealthWorkout.self, s)
+        #expect(rows.count == 3)
+        let linked = rows.filter { $0.sessionID == own.id }, hidden = rows.filter(\.isDuplicate)
+        #expect(!linked.isEmpty && linked.count + hidden.count == 3, "Nothing may be listed next to the FORGE workout")
+        let time = linked.map(\.duration).reduce(0, +)
+        #expect(time <= 3600, "Overlapping recordings must not be added up")
+    }
+
+    @Test func theUsersChoiceSurvivesEverySync() async throws {
+        let s = try services()
+        let start = day(2).addingTimeInterval(36_000)
+        let own = try session(s, start: start)
+        fake.changes = HealthWorkoutChanges(workouts: [workout("watch", .strength, start, minutes: 60), workout("late", .strength, start.addingTimeInterval(4 * 3600), minutes: 30)])
+        await s.health.connect()
+        func row(_ id: String) throws -> HealthWorkout { try #require(try all(HealthWorkout.self, s).first { $0.healthUUID == id }) }
+        #expect(try row("watch").sessionID == own.id && row("late").sessionID == nil)
+
+        s.health.separate(try row("watch"))
+        s.health.link(try row("late"), to: own)
+        await s.health.sync(full: true)
+        #expect(try row("watch").sessionID == nil && !row("watch").isDuplicate && row("late").sessionID == own.id)
+
+        s.health.forgetChoice(for: try row("watch"))
+        s.health.forgetChoice(for: try row("late"))
+        #expect(try row("watch").sessionID == own.id && row("late").sessionID == nil)
+        #expect(s.settings.values.healthChoices.isEmpty)
+    }
+
+    @Test func liveValuesSayWhatIsKnown() async throws {
+        let s = try services()
+        #expect(s.health.liveStatus(now: .now) == .notConnected)
+        await s.health.connect()
+        let now = Date.now
+        await s.health.refreshLive(since: now.addingTimeInterval(-1200))
+        #expect(s.health.liveStatus(now: now) == .notDetected)
+        fake.liveData = AppleLiveData(heartRate: (0..<20).map { Sample(date: now.addingTimeInterval(Double($0) * -5), value: 120) }, activeKcal: 90)
+        await s.health.refreshLive(since: now.addingTimeInterval(-1200))
+        #expect(s.health.liveStatus(now: now) == .detected)
+        // Nothing of this is stored.
+        #expect(try all(HealthMetric.self, s).isEmpty && all(HealthWorkout.self, s).isEmpty)
+        fake.error = URLError(.unknown)
+        await s.health.refreshLive(since: now)
+        guard case .failed = s.health.liveStatus(now: now) else {
+            Issue.record("A failure must not look like missing data")
+            return
+        }
+        await #expect(throws: HealthProblem.self) { try await s.health.heartRate(from: now.addingTimeInterval(-60), to: now) }
+        await #expect(throws: HealthProblem.self) { try await s.health.sleepHours(before: now) }
+        s.health.disconnect()
+        #expect(s.health.live == nil)
     }
 
     @Test func aFailureIsShownAndKeepsTheData() async throws {

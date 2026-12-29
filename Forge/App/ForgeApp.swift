@@ -4,7 +4,7 @@ import ForgeCore
 
 @main
 struct ForgeApp: App {
-    private let launch = AppServices.launch()
+    @State private var launch = AppServices.launch()
 
     var body: some Scene {
         WindowGroup {
@@ -16,11 +16,12 @@ struct ForgeApp: App {
                     .environment(services.router)
                     .environment(services.health)
                     .environment(services.watch)
+                    .environment(services.agent)
                     .environment(\.notifications, services.notifications)
                     .environment(\.foodCatalog, services.foodCatalog)
                     .modelContainer(services.container)
             case .failure(let error):
-                DatabaseErrorView(message: error.localizedDescription)
+                DatabaseErrorView(message: error.localizedDescription) { launch = AppServices.launch() }
             }
         }
     }
@@ -35,6 +36,7 @@ struct AppServices {
     let workouts: WorkoutStore
     let health: HealthSync
     let watch: WatchLink
+    let agent: AgentStore
     let router = AppRouter()
     var foodCatalog: any FoodCatalog = OpenFoodFacts()
 
@@ -46,6 +48,7 @@ struct AppServices {
         workouts = WorkoutStore(context: container.mainContext, settings: settings, notifications: notifications)
         health = HealthSync(reader: reader, workouts: workouts, settings: settings)
         watch = WatchLink(workouts: workouts, settings: settings)
+        agent = AgentStore(workouts: workouts, settings: settings, health: health)
     }
 
     static func launch() -> Result<AppServices, any Error> {
@@ -54,18 +57,60 @@ struct AppServices {
             if let test = try UITestSupport.services() { return test }
             #endif
             ExportFolder.empty()
+            let rescue = DatabaseRescue()
+            try rescue.copyBeforeMigration()
             let services = try AppServices(container: Database.container(), settings: AppSettings())
+            rescue.opened()
+            services.notifications.start()
             services.watch.start()
             return services
         }
     }
 }
 
+/// Shown instead of the app when the database can't be opened. Every way out keeps the old files.
 struct DatabaseErrorView: View {
     let message: String
+    let onRetry: () -> Void
+    @State private var confirmsCopy = false
+    @State private var confirmsEmpty = false
+    @State private var error: String?
+    private let rescue = DatabaseRescue()
+
     var body: some View {
-        ContentUnavailableView("Nie można otworzyć danych", systemImage: "externaldrive.badge.exclamationmark",
-                               description: Text("Zamknij aplikację i otwórz ją ponownie. Twoje dane nie zostały usunięte.\n\n\(message)"))
+        ScrollView {
+            VStack(spacing: Space.l) {
+                ContentUnavailableView("Nie można otworzyć danych", systemImage: "externaldrive.badge.exclamationmark",
+                                       description: Text("Twoje dane nie zostały usunięte. Najpierw spróbuj ponownie. Pomaga też zwolnienie miejsca na iPhonie.\n\n\(message)"))
+                Button("Spróbuj ponownie", action: onRetry).buttonStyle(.forgePrimary)
+                let files = rescue.exportable()
+                if !files.isEmpty {
+                    ShareLink(items: files) { Label("Zapisz pliki bazy", systemImage: "square.and.arrow.up") }.buttonStyle(.forgeSecondary)
+                    Text("Te pliki nie są zaszyfrowane. Zachowaj je tylko u siebie.").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                }
+                if let date = rescue.copyDate {
+                    Button("Wróć do kopii z \(date.formatted(.dateTime.day().month().hour().minute()))") { confirmsCopy = true }.buttonStyle(.forgeSecondary)
+                }
+                Button("Zacznij z pustą bazą") { confirmsEmpty = true }.buttonStyle(.forgeSecondary)
+                if let error { Text(error).font(.footnote).foregroundStyle(Color.forgeDanger) }
+            }
+            .padding(Space.l)
+        }
+        .forgeScreen()
+        .preferredColorScheme(.dark)
+        .confirmationDialog("Wrócić do kopii sprzed aktualizacji?", isPresented: $confirmsCopy, titleVisibility: .visible) {
+            Button("Wróć do kopii") { run { try rescue.restoreCopy() } }
+        } message: { Text("Nie będzie w niej tego, co zapisano później. Obecne pliki zostaną na iPhonie.") }
+        .confirmationDialog("Zacząć z pustą bazą?", isPresented: $confirmsEmpty, titleVisibility: .visible) {
+            Button("Zacznij z pustą bazą") { run { try rescue.setAside() } }
+        } message: { Text("Potem w Profilu przywrócisz zaszyfrowaną kopię. Uszkodzone pliki zostaną na iPhonie.") }
+    }
+
+    private func run(_ action: () throws -> Void) {
+        do {
+            try action()
+            onRetry()
+        } catch { self.error = "Nie udało się. \(error.localizedDescription)" }
     }
 }
 

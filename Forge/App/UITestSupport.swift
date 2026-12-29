@@ -38,6 +38,7 @@ enum UITestSupport {
         if arguments.contains("-forgeTestSample") {
             settings.update {
                 $0.didOnboard = true
+                $0.lastBackup = .now
                 $0.theme = arguments.contains("-forgeTestLight") ? .light : .dark
             }
             services.workouts.rebuildHistory()

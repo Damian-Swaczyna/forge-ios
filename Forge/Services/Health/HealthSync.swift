@@ -4,12 +4,23 @@ import Observation
 import SwiftData
 import ForgeCore
 
+/// Reading failed. That is something else than "there is no data", and the screens say so.
+struct HealthProblem: LocalizedError, Equatable {
+    let text: String
+    var errorDescription: String? { text }
+}
+
 /// Copies Apple Health data into the local database and links it with FORGE workouts.
 /// iOS doesn't tell an app that reading was refused: it just returns nothing. So an empty answer never deletes anything here.
 @MainActor @Observable
 final class HealthSync {
     private(set) var isSyncing = false
     private(set) var errorMessage: String?
+    /// Fresh values during the running workout. Nil until the first answer.
+    private(set) var live: AppleLiveData?
+    private(set) var liveError: String?
+    /// Recordings that don't clearly belong to one FORGE workout. The user decides.
+    private(set) var ambiguous: Set<String> = []
 
     private let reader: any HealthReading
     private let workouts: WorkoutStore
@@ -59,9 +70,56 @@ final class HealthSync {
             $0.healthConnected = false
             $0.healthLastSync = nil
             $0.healthAnchor = nil
+            $0.decisions.removeAll(where: \.dependsOnAppleHealth)
         }
         errorMessage = nil
+        live = nil
+        ambiguous = []
         workouts.rebuildHistory()
+    }
+
+    // MARK: The running workout
+
+    /// Reads what the watch has passed on so far. Nothing is stored: the finished workout arrives with the next sync.
+    func refreshLive(since start: Date) async {
+        guard isConnected, isAvailable else { return }
+        do {
+            let new = try await reader.live(since: start)
+            guard isConnected, !Task.isCancelled else { return }
+            live = new
+            liveError = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            liveError = Self.text(for: error)
+        }
+    }
+    func forgetLive() {
+        live = nil
+        liveError = nil
+    }
+    func liveStatus(now: Date) -> AppleWorkoutStatus {
+        guard isConnected, isAvailable else { return .notConnected }
+        if let liveError { return .failed(liveError) }
+        return live?.status(now: now) ?? .syncing
+    }
+
+    /// Where a finished FORGE workout stands. A recording can reach the iPhone minutes after its end.
+    func linkStatus(isLinked: Bool) -> AppleWorkoutStatus {
+        guard isConnected, isAvailable else { return .notConnected }
+        return isLinked ? .linked : isSyncing ? .syncing : errorMessage.map { .failed($0) } ?? .notDetected
+    }
+
+    // MARK: Decisions by hand
+
+    func link(_ recording: HealthWorkout, to workout: Workout) { choose(.session(workout.id), for: recording) }
+    func separate(_ recording: HealthWorkout) { choose(.separate, for: recording) }
+    /// Back to the automatic rules.
+    func forgetChoice(for recording: HealthWorkout) { choose(nil, for: recording) }
+    func choice(for recording: HealthWorkout) -> HealthMatcher.Choice? { settings.values.healthChoices[recording.healthUUID] }
+    private func choose(_ choice: HealthMatcher.Choice?, for recording: HealthWorkout) {
+        let id = recording.healthUUID
+        settings.update { $0.healthChoices[id] = choice }
+        reconcile()
     }
 
     /// Reads what is new. A full run reads the last year again, which also picks up permissions granted later.
@@ -115,12 +173,17 @@ final class HealthSync {
     func reconcile() {
         do {
             let imported = try context.fetch(FetchDescriptor<HealthWorkout>())
-            guard !imported.isEmpty else { return }
+            guard !imported.isEmpty else {
+                ambiguous = []
+                return
+            }
             let sessions = try context.fetch(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }))
             let result = HealthMatcher.match(
                 sessions: sessions.map { .init(id: $0.id, start: $0.startedAt, end: $0.endedAt ?? $0.startedAt) },
-                imported: imported.map { .init(id: $0.healthUUID, activity: $0.activity, start: $0.startedAt, end: $0.endedAt, isFromWatch: $0.isFromWatch) })
-            let owners = Dictionary(result.links.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
+                imported: imported.map { .init(id: $0.healthUUID, activity: $0.activity, start: $0.startedAt, end: $0.endedAt, isFromWatch: $0.isFromWatch) },
+                choices: settings.values.healthChoices)
+            let owners = Dictionary(result.links.flatMap { link in link.value.map { ($0, link.key) } }, uniquingKeysWith: { a, _ in a })
+            if ambiguous != result.ambiguous { ambiguous = result.ambiguous }
             for row in imported {
                 if row.sessionID != owners[row.healthUUID] { row.sessionID = owners[row.healthUUID] }
                 let isDuplicate = result.duplicates.contains(row.healthUUID)
@@ -130,18 +193,26 @@ final class HealthSync {
         } catch { errorMessage = Self.text(for: error) }
     }
 
-    /// Heart rate during a workout, read on demand and not stored.
-    func heartRate(from start: Date, to end: Date) async -> [Sample] {
+    /// Heart rate during a workout, read on demand and not stored. Empty without data.
+    func heartRate(from start: Date, to end: Date) async throws -> [Sample] {
         guard isConnected, isAvailable, end > start else { return [] }
-        return (try? await reader.heartRate(from: start, to: end)) ?? []
+        do { return try await reader.heartRate(from: start, to: end) } catch { throw HealthProblem(text: Self.text(for: error)) }
     }
 
-    /// Hours slept in the night before `day`, from 6 p.m. to 2 p.m. Nil without data. Read on demand and not stored.
-    func sleepHours(before day: Date) async -> Double? {
-        let midnight = Calendar.current.startOfDay(for: day)
-        guard isConnected, isAvailable, let periods = try? await reader.sleep(from: midnight.addingTimeInterval(-6 * 3600), to: midnight.addingTimeInterval(14 * 3600)),
-              !periods.isEmpty else { return nil }
-        return Coach.hours(periods)
+    /// Hours slept in the night before `day`. Nil without data. Read on demand and not stored.
+    func sleepHours(before day: Date) async throws -> Double? {
+        guard isConnected, isAvailable else { return nil }
+        let night = Coach.night(before: day)
+        do {
+            let periods = try await reader.sleep(from: night.start, to: night.end)
+            return periods.isEmpty ? nil : Coach.hours(periods)
+        } catch { throw HealthProblem(text: Self.text(for: error)) }
+    }
+
+    /// Hours of each night of the last `days` days that has data, dated by the morning. Not stored.
+    func sleepNights(days: Int, now: Date = .now) async throws -> [Sample] {
+        guard isConnected, isAvailable, let first = Calendar.current.date(byAdding: .day, value: -days, to: now) else { return [] }
+        do { return Coach.nights(try await reader.sleep(from: Coach.night(before: first).start, to: now), days: days, now: now) } catch { throw HealthProblem(text: Self.text(for: error)) }
     }
 
     // MARK: Storing
@@ -228,6 +299,12 @@ final class HealthSync {
         if (error as NSError).domain == HKErrorDomain, error.localizedDescription.localizedCaseInsensitiveContains("entitlement") {
             return "Podpis tej instalacji nie obejmuje Apple Zdrowia, więc iPhone nie pozwala go połączyć. Reszta FORGE działa normalnie."
         }
+        let detail = error as NSError
+        // The code tells apart causes that iOS describes with the same sentence.
+        let code = " (\(detail.domain) \(detail.code))"
+        return base(for: error) + code
+    }
+    private static func base(for error: any Error) -> String {
         switch (error as? HKError)?.code {
         case .errorHealthDataUnavailable: "Apple Zdrowie nie jest dostępne na tym urządzeniu."
         case .errorHealthDataRestricted: "Dostęp do Apple Zdrowia jest zablokowany w ustawieniach tego iPhone'a."

@@ -9,6 +9,7 @@ struct WorkoutDetailView: View {
     @Environment(WorkoutStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
+    @Environment(HealthSync.self) private var health
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \PersonalRecord.date, order: .reverse) private var allRecords: [PersonalRecord]
     @State private var selected: MuscleGroup?
@@ -38,6 +39,10 @@ struct WorkoutDetailView: View {
                 }
                 .onAppear { withAnimation(.easeInOut(duration: 0.8).delay(0.2)) { isLit = true } }
 
+                if totals.setsWithoutLoad > 0 {
+                    Text("Objętość nie obejmuje \(Plural.sets(totals.setsWithoutLoad)) z masą ciała, bo FORGE nie zna Twojej wagi z tego dnia. Dodasz ją w Postępach.")
+                        .font(.footnote).foregroundStyle(Color.forgeSecondary)
+                }
                 Grid(horizontalSpacing: Space.l, verticalSpacing: Space.l) {
                     GridRow {
                         StatTile(label: "czas", value: NumberText.duration(Int(workout.duration)))
@@ -65,6 +70,7 @@ struct WorkoutDetailView: View {
                 ForEach(Array(record.exercises.enumerated()), id: \.offset) { index, exercise in
                     VStack(alignment: .leading, spacing: Space.s) {
                         Text(exercise.name).font(.headline)
+                        if !exercise.variant.isEmpty { Text(exercise.variant).font(.footnote).foregroundStyle(Color.forgeSecondary) }
                         ForEach(Array(exercise.sets.enumerated()), id: \.offset) { n, set in
                             HStack {
                                 Text(set.isWarmup ? "Rozgrzewka" : "Seria \(exercise.sets.prefix(n).count { !$0.isWarmup } + 1)").foregroundStyle(Color.forgeSecondary)
@@ -116,17 +122,62 @@ struct WorkoutDetailView: View {
                 store.delete(workout)
             }
         } message: { Text("Rekordy i wykresy zostaną przeliczone.") }
-        .sheet(isPresented: $isEditing, onDismiss: { store.commitEdits(workout) }) {
-            NavigationStack {
-                WorkoutEditor(workout: workout)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { isEditing = false } } }
-            }
-            .tint(Color.forgeAccentText)
-        }
+        .sheet(isPresented: $isEditing, onDismiss: health.reconcile) { WorkoutEditSheet(workout: workout) { isEditing = false } }
         .fullScreenCover(isPresented: $showsModel) {
             MuscleModelView(title: workout.name, intensities: settings.highlighter.byRole(loads), loads: loads, sessions: [record], scopeTitle: "W tym treningu")
         }
         .sheet(item: $selected) { MuscleDetailSheet(muscle: $0, scope: [record], scopeTitle: "W tym treningu") }
+    }
+}
+
+/// Corrects a finished workout. Sets with a result but without a tick would vanish on saving, so it asks first.
+struct WorkoutEditSheet: View {
+    let workout: Workout
+    /// A past workout that is being entered. It can still be given up.
+    var isNew = false
+    let onDone: () -> Void
+    @Environment(WorkoutStore.self) private var store
+    @State private var asks = false
+    @State private var confirmsDiscard = false
+
+    var body: some View {
+        let open = WorkoutStore.unticked(workout).count
+        NavigationStack {
+            WorkoutEditor(workout: workout)
+                .toolbar {
+                    if isNew {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Anuluj") { if workout.orderedItems.isEmpty { discard() } else { confirmsDiscard = true } }
+                                .confirmationDialog("Odrzucić ten trening?", isPresented: $confirmsDiscard, titleVisibility: .visible) { Button("Odrzuć", role: .destructive, action: discard) }
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Gotowe") {
+                            hideKeyboard()
+                            if isNew, !workout.hasCompletedSets, WorkoutStore.unticked(workout).isEmpty { return discard() }
+                            if WorkoutStore.unticked(workout).isEmpty { finish() } else { asks = true }
+                        }
+                    }
+                }
+                .confirmationDialog("\(Plural.sets(open)) bez odhaczenia", isPresented: $asks, titleVisibility: .visible) {
+                    Button("Odhacz i zapisz") {
+                        store.tickAll(workout)
+                        finish()
+                    }
+                    Button("Usuń nieodhaczone", role: .destructive, action: finish)
+                    Button("Wróć", role: .cancel) {}
+                } message: { Text("Do historii trafiają tylko odhaczone serie.") }
+        }
+        .tint(Color.forgeAccentText)
+        .interactiveDismissDisabled()
+    }
+    private func discard() {
+        onDone()
+        store.delete(workout)
+    }
+    private func finish() {
+        store.commitEdits(workout)
+        onDone()
     }
 }
 

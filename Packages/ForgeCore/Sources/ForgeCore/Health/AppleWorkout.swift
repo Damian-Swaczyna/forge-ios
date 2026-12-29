@@ -33,8 +33,10 @@ public struct AppleLiveData: Hashable, Sendable {
     public var activeKcal: Double?
     /// A lifting workout that was saved to Apple Health and overlaps the FORGE workout.
     public var finishedDuration: TimeInterval?
+    public var finishedAt: Date?
 
-    public init(heartRate: [Sample] = [], activeKcal: Double? = nil, finishedDuration: TimeInterval? = nil) {
+    public init(heartRate: [Sample] = [], activeKcal: Double? = nil, finishedDuration: TimeInterval? = nil, finishedAt: Date? = nil) {
+        self.finishedAt = finishedAt
         self.heartRate = heartRate.sorted { $0.date < $1.date }
         self.activeKcal = activeKcal
         self.finishedDuration = finishedDuration
@@ -50,12 +52,16 @@ public struct AppleLiveData: Hashable, Sendable {
     public func currentHeartRate(now: Date) -> Sample? {
         heartRate.last.flatMap { now.timeIntervalSince($0.date) <= Self.freshness && $0.date <= now.addingTimeInterval(60) ? $0 : nil }
     }
+    /// After a workout the watch keeps measuring for about three minutes. Those samples don't mean that a new one has begun.
+    static let cooldown: TimeInterval = 4 * 60
+
     public func isRecording(now: Date) -> Bool {
         guard let last = currentHeartRate(now: now) else { return false }
-        return heartRate.count { last.date.timeIntervalSince($0.date) <= Self.denseWindow } >= Self.denseCount
+        let begin = finishedAt?.addingTimeInterval(Self.cooldown) ?? .distantPast
+        return heartRate.count { $0.date > begin && last.date.timeIntervalSince($0.date) <= Self.denseWindow } >= Self.denseCount
     }
     public func status(now: Date) -> AppleWorkoutStatus {
-        // Samples keep coming for a moment after the end, so a saved workout decides, unless a new recording has clearly begun.
-        isRecording(now: now) && finishedDuration == nil ? .detected : finishedDuration != nil ? .finished : .notDetected
+        if finishedDuration == nil || finishedAt != nil, isRecording(now: now) { return .detected }
+        return finishedDuration != nil ? .finished : .notDetected
     }
 }

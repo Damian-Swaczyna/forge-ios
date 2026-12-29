@@ -6,6 +6,8 @@ struct NutritionView: View {
     @Environment(AppRouter.self) private var router
     @State private var dayKey = DayKey.key(for: .now)
     @State private var isAdding = false
+    @State private var copied: [UUID]?
+    @Environment(\.modelContext) private var context
 
     private var day: Date { DayKey.date(from: dayKey) ?? .now }
 
@@ -22,7 +24,11 @@ struct NutritionView: View {
                         .disabled(isToday).opacity(isToday ? 0.3 : 1).accessibilityLabel("Następny dzień")
                 }
                 .tint(Color.forgeAccentText)
-                DayNutrition(dayKey: dayKey).id(dayKey)
+                DayNutrition(dayKey: dayKey) { ids, key in
+                    copied = ids.isEmpty ? nil : ids
+                    dayKey = key
+                }.id(dayKey)
+                if let copied { undoBar(copied) }
                 Button { isAdding = true } label: { Label("Dodaj jedzenie", systemImage: "plus") }.buttonStyle(.forgePrimary)
                 WeekCaloriesCard().id(router.today)
                 NavigationLink { NutritionHistoryView() } label: { Label("Historia i wykresy", systemImage: "chart.bar.xaxis") }.buttonStyle(.forgeSecondary)
@@ -36,6 +42,19 @@ struct NutritionView: View {
         .onChange(of: router.today) { old, new in if dayKey == old { dayKey = new } }
     }
 
+    private func undoBar(_ ids: [UUID]) -> some View {
+        HStack {
+            Text("Skopiowano \(Plural.text(ids.count, "wpis", "wpisy", "wpisów")).").font(.subheadline)
+            Spacer()
+            Button("Cofnij") {
+                NutritionStore(context: context).undoCopy(ids)
+                copied = nil
+            }
+            .font(.subheadline.weight(.semibold)).tint(Color.forgeAccentText).frame(minHeight: 44)
+        }
+        .forgeCard(padding: Space.m)
+    }
+
     private func move(_ days: Int) { dayKey = DayKey.key(for: Calendar.current.date(byAdding: .day, value: days, to: day) ?? day) }
 }
 
@@ -44,8 +63,14 @@ private struct DayNutrition: View {
     @Query private var profiles: [UserProfile]
     @Environment(\.modelContext) private var context
     @State private var editing: FoodEntry?
+    @State private var copying: CopySource?
+    private let dayKey: Int
+    /// The new entries and the day they went to.
+    private let onCopied: ([UUID], Int) -> Void
 
-    init(dayKey: Int) {
+    init(dayKey: Int, onCopied: @escaping ([UUID], Int) -> Void) {
+        self.dayKey = dayKey
+        self.onCopied = onCopied
         _meals = Query(filter: #Predicate { $0.dayKey == dayKey }, sort: \.order)
     }
 
@@ -76,10 +101,20 @@ private struct DayNutrition: View {
         }
         .forgeCard()
 
-        if meals.isEmpty { EmptyCard(icon: "fork.knife", title: "Nic tu jeszcze nie ma", message: "Dodaj jedzenie, a FORGE policzy kalorie i makro.") }
+        if meals.isEmpty { EmptyCard(icon: "fork.knife", title: "Nic tu jeszcze nie ma", message: "Dodaj jedzenie, a FORGE policzy kalorie i makro.")
+            if let earlier = previousDay {
+                Button { onCopied(store.copy(earlier.meals, to: day), dayKey) } label: { Label("Skopiuj dzień \(earlier.day.formatted(.dateTime.day().month()))", systemImage: "doc.on.doc") }.buttonStyle(.forgeSecondary)
+            }
+        } else {
+            Button { copying = CopySource(title: "Cały dzień", meals: meals) } label: { Label("Kopiuj cały dzień", systemImage: "doc.on.doc") }.buttonStyle(.forgeSecondary)
+        }
         ForEach(meals) { meal in
             VStack(alignment: .leading, spacing: Space.m) {
-                SectionTitle(title: meal.name, detail: "\(Int(meal.total.kcal.rounded())) kcal")
+                HStack {
+                    SectionTitle(title: meal.name, detail: "\(Int(meal.total.kcal.rounded())) kcal")
+                    Button { copying = CopySource(title: meal.name, meals: [meal]) } label: { Image(systemName: "doc.on.doc").font(.footnote).frame(width: 44, height: 32).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundStyle(Color.forgeSecondary).accessibilityLabel("Kopiuj posiłek \(meal.name)")
+                }
                 ForEach(meal.orderedEntries) { entry in
                     Button { editing = entry } label: {
                         HStack {
@@ -99,6 +134,21 @@ private struct DayNutrition: View {
             .forgeCard()
         }
         .sheet(item: $editing) { EntryEditor(entry: $0) }
+        .sheet(item: $copying) { source in
+            CopySheet(source: source) { target in onCopied(store.copy(source.meals, to: target), DayKey.key(for: target)) }
+        }
+    }
+
+    private var day: Date { DayKey.date(from: dayKey) ?? .now }
+    private var store: NutritionStore { NutritionStore(context: context) }
+    /// The last day with food before this one, at most a week back.
+    private var previousDay: (day: Date, meals: [Meal])? {
+        for back in 1...7 {
+            guard let earlier = Calendar.current.date(byAdding: .day, value: -back, to: day) else { continue }
+            let found = store.meals(on: earlier).filter { !$0.orderedEntries.isEmpty }
+            if !found.isEmpty { return (earlier, found) }
+        }
+        return nil
     }
 
     private func fiberText(_ total: Double) -> String {
@@ -127,6 +177,39 @@ private struct DayNutrition: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct CopySource: Identifiable {
+    let id = UUID()
+    let title: String
+    let meals: [Meal]
+}
+
+private struct CopySheet: View {
+    let source: CopySource
+    let onCopy: (Date) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var target = Date.now
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section { DatePicker("Na dzień", selection: $target, in: ...Date.now, displayedComponents: .date) } footer: {
+                    Text("Wpisy dojdą do posiłków o tych samych nazwach. To, co już tam jest, zostanie.")
+                }
+                Button("Kopiuj") {
+                    onCopy(target)
+                    dismiss()
+                }
+                .buttonStyle(.forgePrimary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            }
+            .forgeScreen()
+            .navigationTitle("Kopiuj: \(source.title)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } } }
+        }
+        .tint(Color.forgeAccentText)
+        .presentationDetents([.medium])
     }
 }
 
@@ -160,17 +243,24 @@ private struct EntryEditor: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var amount = 0.0
+    // For entries without an amount: the values themselves.
+    @State private var name = ""
+    @State private var macros = Macros()
+    @State private var unknown = Set<Nutrient>()
     var body: some View {
         NavigationStack {
             Form {
                 if entry.amount > 0 {
                     NumberRow(label: "Ilość", unit: entry.unit, value: amount, maximum: 5000) { amount = $0 }
+                    LabeledContent("Kalorie", value: text(.kcal, shown.kcal))
+                    LabeledContent("Białko", value: text(.protein, shown.protein))
+                    LabeledContent("Węglowodany", value: text(.carbs, shown.carbs))
+                    LabeledContent("Tłuszcz", value: text(.fat, shown.fat))
+                    LabeledContent("Błonnik", value: text(.fiber, shown.fiber))
+                } else {
+                    TextField("Nazwa", text: $name)
+                    MacroSection(title: "Wartości całej porcji", macros: $macros, unknown: $unknown, limitsToWeight: false)
                 }
-                LabeledContent("Kalorie", value: text(.kcal, shown.kcal))
-                LabeledContent("Białko", value: text(.protein, shown.protein))
-                LabeledContent("Węglowodany", value: text(.carbs, shown.carbs))
-                LabeledContent("Tłuszcz", value: text(.fat, shown.fat))
-                LabeledContent("Błonnik", value: text(.fiber, shown.fiber))
                 Button("Usuń wpis", role: .destructive) {
                     dismiss()
                     NutritionStore(context: context).delete(entry)
@@ -184,16 +274,23 @@ private struct EntryEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Zapisz") {
-                        NutritionStore(context: context).change(entry, amount: amount)
+                        let store = NutritionStore(context: context)
+                        if entry.amount > 0 { store.change(entry, amount: amount) } else {
+                            let (values, gaps) = EnteredMacros.completed(macros, unknown: unknown)
+                            store.change(entry, name: name.trimmingCharacters(in: .whitespaces), macros: values, unknown: gaps)
+                        }
                         dismiss()
                     }
-                    .disabled(entry.amount <= 0 || amount <= 0)
+                    .disabled(entry.amount > 0 ? amount <= 0 : name.trimmingCharacters(in: .whitespaces).isEmpty || !EnteredMacros.isEnough(macros, unknown: unknown))
                 }
             }
-            .onAppear { amount = entry.amount }
+            .onAppear {
+                amount = entry.amount
+                (name, macros, unknown) = (entry.name, entry.macros, entry.unknown)
+            }
         }
         .tint(Color.forgeAccentText)
-        .presentationDetents([.medium])
+        .presentationDetents(entry.amount > 0 ? [.medium] : [.large])
     }
     private func text(_ nutrient: Nutrient, _ value: Double) -> String {
         entry.unknown.contains(nutrient) ? "brak danych" : nutrient == .kcal ? "\(Int(value.rounded())) kcal" : "\(NumberText.short(value)) g"

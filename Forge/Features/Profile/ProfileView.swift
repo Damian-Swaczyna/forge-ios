@@ -27,6 +27,11 @@ struct ProfileView: View {
                     ForEach([0, 30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { Text($0 == 0 ? "Bez przerwy" : NumberText.duration($0)).tag($0) }
                 } label: { Label("Domyślna przerwa", systemImage: "timer") }
                 Toggle(isOn: settings.binding(\.autoRest)) { Label("Licz przerwę po serii", systemImage: "play.circle") }
+                Toggle(isOn: settings.binding(\.keepsScreenOn)) { Label("Nie wygaszaj ekranu w treningu", systemImage: "sun.max") }
+            }
+            Section("Asystent") {
+                NavigationLink { AssistantView() } label: { Label("Pytania i raport", systemImage: "text.bubble") }
+                NavigationLink { AgentPreferencesView() } label: { Label("Preferencje i decyzje", systemImage: "slider.horizontal.3") }
             }
             Section("Zdrowie") {
                 NavigationLink { AppleHealthView() } label: { Label("Apple Zdrowie", systemImage: "heart") }
@@ -164,7 +169,8 @@ struct NotificationSettingsView: View {
             Section {
                 Toggle("Koniec przerwy między seriami", isOn: settings.binding(\.restAlerts))
                 NavigationLink("Przypomnienia o suplementach") { SupplementsView() }
-            } footer: { Text("Powiadomienia planuje sam iPhone. Nic nie jest wysyłane na serwer.") }
+                Toggle("Przypominaj o kopii danych", isOn: settings.binding(\.remindsOfBackup))
+            } footer: { Text("Powiadomienia planuje sam iPhone. Nic nie jest wysyłane na serwer. O kopii danych przypomina tylko karta na ekranie Start.") }
             if isDenied {
                 Section {
                     Text("Powiadomienia dla FORGE są wyłączone w Ustawieniach iPhone'a.")
@@ -194,14 +200,17 @@ struct PrivacyView: View {
             Section("Zdjęcia sylwetki") {
                 Text("FORGE trzyma własną kopię bez danych o miejscu. Nie ma jej w aplikacji Zdjęcia. Jest za to w zaszyfrowanej kopii danych, którą sam robisz. Usunięte zdjęcie odzyskasz tylko z takiej kopii.")
             }
+            Section("Asystent") {
+                Text("Wnioski i odpowiedzi powstają na tym iPhonie ze stałych reguł. FORGE nie korzysta z zewnętrznego AI i niczego mu nie wysyła. Pytań nie zapisuje. Swoje preferencje i decyzje usuniesz w Profilu.")
+            }
             Section("Kopie") {
-                Text("Dane mogą trafić do kopii zapasowej iPhone'a, jeśli masz ją włączoną. Plik z ekranu „Eksport i kopia danych” jest zaszyfrowany Twoim hasłem i trafia tylko tam, gdzie go zapiszesz. Eksport CSV nie jest szyfrowany.")
+                Text("Dane mogą trafić do kopii zapasowej iPhone'a, jeśli masz ją włączoną. Plik z ekranu „Eksport i kopia danych” jest zaszyfrowany Twoim hasłem i trafia tylko tam, gdzie go zapiszesz. Eksport CSV nie jest szyfrowany. Przed zmianą formatu bazy przy aktualizacji FORGE odkłada jej kopię na iPhonie i trzyma ją 30 dni.")
             }
             Section("Apple Zdrowie") {
                 Text("Jeśli połączysz Apple Zdrowie, FORGE odczytuje dane i trzyma ich kopię na tym iPhonie. Nigdzie ich nie wysyła. Zapisuje tam tylko trening nagrany aplikacją na Apple Watch.")
             }
             Section("Uprawnienia") {
-                Text("FORGE prosi o zgodę na powiadomienia dopiero wtedy, gdy włączysz przypomnienie. Aparat służy do odczytania kodu kreskowego, z którego obraz nie jest zapisywany, i do zdjęć sylwetki. Dostęp do zdjęć obejmuje tylko te, które wybierzesz.")
+                Text("FORGE prosi o zgodę na powiadomienia dopiero wtedy, gdy zaczniesz pierwszą przerwę między seriami albo włączysz przypomnienie. Aparat służy do odczytania kodu kreskowego, z którego obraz nie jest zapisywany, i do zdjęć sylwetki. Dostęp do zdjęć obejmuje tylko te, które wybierzesz.")
             }
         }
         .forgeScreen()
@@ -227,6 +236,7 @@ struct AboutView: View {
             Section("Obliczenia") {
                 Text("Szacowany 1RM: wzór Epleya, tylko dla serii do 12 powtórzeń. Zapotrzebowanie: wzór Mifflina-St Jeora. To szacunki, a nie porada medyczna.")
                 Text("Zalecenia po treningu wynikają ze stałych reguł: najpierw więcej powtórzeń, potem większy ciężar, co najmniej 7 godzin snu i Twoje cele z profilu.")
+                Text("Udział mięśni w ćwiczeniu to przybliżenie, a nie pomiar.")
             }
         }
         .forgeScreen()

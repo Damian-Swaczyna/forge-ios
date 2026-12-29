@@ -26,6 +26,10 @@ final class FoodProduct {
     var sourceRaw: String = "manual"
     /// Nutrients the label doesn't give, see `unknown`. They are stored as 0, which isn't the same as containing none.
     var unknownRaw: String = "?"
+    /// One serving in g or ml. 0 when unknown.
+    var serving: Double = 0
+    /// What a serving is called, such as "kromka". Empty means "porcja".
+    var servingName: String = ""
     @Relationship(deleteRule: .nullify, inverse: \FoodEntry.product) var entries: [FoodEntry]? = []
 
     init(name: String, per100: Macros, isLiquid: Bool = false) {
@@ -51,6 +55,7 @@ final class FoodProduct {
         }
     }
     var unit: String { isLiquid ? "ml" : "g" }
+    var servingTitle: String { servingName.isEmpty ? "porcja" : servingName }
 }
 
 @Model

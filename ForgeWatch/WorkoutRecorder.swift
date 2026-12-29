@@ -25,6 +25,7 @@ final class WorkoutRecorder {
     private var builder: HKLiveWorkoutBuilder?
     private var events: Events?
     private var discards = false
+    private var isRescuing = false
     private var previewStart: Date?
 
     var isActive: Bool { phase == .running || phase == .paused }
@@ -59,7 +60,7 @@ final class WorkoutRecorder {
         } catch {
             session?.end()
             clear()
-            phase = .failed("Nie udało się zacząć nagrywania. \(error.localizedDescription)")
+            phase = .failed(Self.text(for: error) ?? "Nie udało się zacząć nagrywania. \(error.localizedDescription)")
         }
     }
 
@@ -79,7 +80,7 @@ final class WorkoutRecorder {
         builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: session.workoutConfiguration)
         let events = Events(
             onState: { [weak self] state in Task { @MainActor in await self?.changed(to: state) } },
-            onFailure: { [weak self] text in Task { @MainActor in self?.fail(text) } },
+            onFailure: { [weak self] text in Task { @MainActor in await self?.fail(text) } },
             onHeart: { [weak self] now, average, highest in
                 Task { @MainActor in
                     self?.heartRate = now
@@ -112,7 +113,12 @@ final class WorkoutRecorder {
         switch state {
         case .running where phase == .paused: phase = .running
         case .paused where phase == .running: phase = .paused
-        case .ended: await save()
+        // After a failure the recording is already being saved.
+        case .ended where phase == .saving && !isRescuing: await save()
+        // Ended from outside, without FORGE asking for it.
+        case .ended where isActive:
+            phase = .saving
+            await save()
         default: break
         }
     }
@@ -138,10 +144,31 @@ final class WorkoutRecorder {
         }
     }
 
-    private func fail(_ text: String) {
+    /// The session is over, for example because Apple's Workout app started one. What was recorded until then is still saved.
+    private func fail(_ text: String) async {
         guard isActive || phase == .starting else { return }
-        clear()
-        phase = .failed("Nagrywanie zostało przerwane. \(text)")
+        let reason = "Nagrywanie zostało przerwane. \(text)"
+        guard isActive, let builder else {
+            clear()
+            phase = .failed(reason)
+            return
+        }
+        isRescuing = true
+        defer { isRescuing = false }
+        phase = .saving
+        do {
+            try await builder.endCollection(at: .now)
+            let isSaved = try await builder.finishWorkout() != nil
+            clear()
+            phase = .failed(isSaved ? "\(reason) Zapisano część do tego momentu." : reason)
+        } catch {
+            clear()
+            phase = .failed("\(reason) Tej części nie udało się zapisać.")
+        }
+    }
+
+    nonisolated static func text(for error: any Error) -> String? {
+        (error as? HKError)?.code == .errorAnotherWorkoutSessionStarted ? "Na zegarku zaczął się inny trening, a działać może tylko jeden." : nil
     }
 
     private func clear() {
@@ -181,7 +208,7 @@ private final class Events: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBui
     }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) { onState(toState) }
-    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: any Error) { onFailure(error.localizedDescription) }
+    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: any Error) { onFailure(WorkoutRecorder.text(for: error) ?? error.localizedDescription) }
     func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
     func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
         let heart = HKQuantityType(.heartRate), energy = HKQuantityType(.activeEnergyBurned)

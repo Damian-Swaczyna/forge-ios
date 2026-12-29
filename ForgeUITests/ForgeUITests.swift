@@ -141,6 +141,68 @@ final class ForgeUITests: XCTestCase {
         shot("20-supplements")
     }
 
+    /// The assistant answers offline, the report and the preferences open, and the gym helpers work.
+    func testAssistantAndGymHelpers() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Trening"].tap()
+        app.buttons["Zapytaj asystenta"].tap()
+        let neglected = app.buttons["ask-neglected"]
+        XCTAssertTrue(neglected.waitForExistence(timeout: 10))
+        shot("60-assistant")
+        neglected.tap()
+        let answer = app.staticTexts["answerSummary"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("61-answer")
+        let question = app.textFields["question"]
+        for _ in 0..<4 where !question.isHittable { app.swipeDown() }
+        question.tap()
+        question.typeText("jaka jutro pogoda\n")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Na to nie umiem'")).firstMatch.waitForExistence(timeout: 5), "FORGE must say what it can't answer")
+        shot("62-unknown-question")
+        let report = app.buttons["Raport tygodnia i miesiąca"]
+        for _ in 0..<5 where !report.isHittable { app.swipeUp() }
+        report.tap()
+        XCTAssertTrue(app.staticTexts["Ostatnie 7 dni"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("63-report")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Preferencje asystenta"].tap()
+        XCTAssertTrue(app.switches["Wskazówka na ekranie Start"].waitForExistence(timeout: 5))
+        shot("64-preferences")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Mapa mięśni"].firstMatch.tap()
+        app.buttons["Dni od pracy"].tap()
+        XCTAssertTrue(app.staticTexts["Dni od ostatniej pracy"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("65-map-days")
+        app.buttons["4 tygodnie"].tap()
+        sleep(1)
+        shot("66-map-four-weeks")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Rozpocznij trening"].tap()
+        app.buttons["Dodaj ćwiczenie"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Wyciskanie na maszynie")
+        let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
+        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        press.tap()
+        app.buttons["addPicked"].tap()
+        let weight = app.textFields["weight"].firstMatch
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        let before = weight.value as? String
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Więcej o'")).firstMatch.tap()
+        sleep(1)
+        XCTAssertNotEqual(before, weight.value as? String)
+        shot("67-quick-bar")
+    }
+
     /// The figure moves on the exercise page, stops when asked and turns when dragged.
     func testExerciseAnimation() {
         let app = launch("-forgeTestReset", "-forgeTestSample")

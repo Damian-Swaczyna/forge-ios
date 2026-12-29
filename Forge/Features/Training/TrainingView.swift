@@ -9,6 +9,9 @@ struct TrainingView: View {
     @Query(filter: #Predicate<Workout> { $0.endedAt != nil }, sort: \Workout.startedAt, order: .reverse) private var workouts: [Workout]
     @Query(filter: #Predicate<HealthWorkout> { $0.sessionID == nil && !$0.isDuplicate }) private var imported: [HealthWorkout]
 
+    @Environment(HealthSync.self) private var health
+    @State private var past: Workout?
+
     private enum Entry: Identifiable {
         case forge(Workout), health(HealthWorkout)
         var id: String {
@@ -41,6 +44,8 @@ struct TrainingView: View {
                     NavigationLink { WeeklyMusclesView() } label: { Label("Mapa mięśni", systemImage: "figure.stand") }.buttonStyle(.forgeSecondary)
                 }
 
+                NavigationLink { AssistantView() } label: { Label("Zapytaj asystenta", systemImage: "text.bubble") }.buttonStyle(.forgeSecondary)
+
                 SectionTitle(title: "Historia", detail: history.isEmpty ? nil : Plural.workouts(history.count)).padding(.top, Space.s)
                 if history.isEmpty {
                     EmptyCard(icon: "dumbbell", title: "Tu pojawią się Twoje treningi",
@@ -57,6 +62,11 @@ struct TrainingView: View {
         }
         .forgeScreen()
         .navigationTitle("Trening")
+        .toolbar { Button("Dodaj miniony trening", systemImage: "calendar.badge.plus") { past = store.addPast(at: .now) } }
+        // Without a single set it was only a try, so nothing stays behind.
+        .sheet(item: $past, onDismiss: { health.reconcile() }) { workout in
+            WorkoutEditSheet(workout: workout, isNew: true) { past = nil }
+        }
         .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
         .navigationDestination(for: HealthWorkout.self) { HealthWorkoutDetailView(workout: $0) }
     }

@@ -6,6 +6,7 @@ struct ExerciseDetailView: View {
     @Bindable var exercise: Exercise
     @Environment(WorkoutStore.self) private var store
     @Environment(AppSettings.self) private var settings
+    @Environment(AgentStore.self) private var agent
     @Environment(\.dismiss) private var dismiss
     @State private var isEditing = false
     @State private var confirmsArchive = false
@@ -38,6 +39,7 @@ struct ExerciseDetailView: View {
                 .forgeCard()
 
                 StrengthProgressCard(slug: exercise.slug, kind: exercise.kind, bodyweightFraction: exercise.bodyweightFraction, range: .all)
+                if let insight = agent.strength(of: exercise.slug) { InsightRow(insight: insight, allowsAnswer: false).forgeCard() }
 
                 if !exercise.instructions.isEmpty {
                     VStack(alignment: .leading, spacing: Space.m) {
@@ -68,6 +70,7 @@ struct ExerciseDetailView: View {
             .padding(Space.l)
         }
         .forgeScreen()
+        .task { if agent.snapshot == nil { await agent.refresh() } }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -114,11 +117,20 @@ struct StrengthProgressCard: View {
     @Environment(WorkoutStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @State private var choice: StrengthMetric?
+    @State private var chosenVariant: String?
+
+    /// Machines used for this exercise, latest first.
+    private var variants: [String] {
+        var seen = Set<String>()
+        return store.sessions.flatMap(\.exercises).filter { $0.exerciseID == slug && seen.insert($0.variant).inserted }.map(\.variant)
+    }
 
     var body: some View {
+        let variants = variants
+        let variant = chosenVariant ?? variants.first ?? ""
         let metrics = kind.metrics(bodyweightFraction: bodyweightFraction)
         let metric = choice.flatMap { metrics.contains($0) ? $0 : nil } ?? metrics[0]
-        let points = StrengthAnalytics.progression(metric, exerciseID: slug, sessions: store.sessions(from: range.start(from: .now)))
+        let points = StrengthAnalytics.progression(metric, exerciseID: slug, variant: variant, sessions: store.sessions(from: range.start(from: .now)))
         VStack(alignment: .leading, spacing: Space.m) {
             HStack {
                 SectionTitle(title: "Postęp")
@@ -128,6 +140,10 @@ struct StrengthProgressCard: View {
                     }
                     .tint(Color.forgeAccentText)
                 }
+            }
+            if variants.count > 1 {
+                Picker("Maszyna", selection: Binding(get: { variant }, set: { chosenVariant = $0 })) { ForEach(variants, id: \.self) { Text($0.isEmpty ? "Bez nazwy maszyny" : $0).tag($0) } }
+                    .tint(Color.forgeAccentText)
             }
             if points.isEmpty {
                 Text(metric == .estimatedOneRepMax ? "Szacowany 1RM pojawi się po serii od 1 do \(StrengthAnalytics.maxRepsForOneRepMax) powtórzeń."

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import UserNotifications
 
 /// The part of iOS that keeps planned notifications. Tests replace it.
@@ -26,9 +27,24 @@ final class NotificationService {
     }
 
     private let queue: any ReminderQueue
+    private let presenter = NotificationPresenter()
     init(queue: any ReminderQueue = SystemReminderQueue()) { self.queue = queue }
+
+    /// Without a delegate iOS shows and plays nothing while FORGE is open, not even the end of a rest.
+    func start() { center.delegate = presenter }
+    /// The workout screen shows the end of a rest itself, so a banner on top would only be in the way.
+    func setWorkoutVisible(_ isVisible: Bool) { presenter.isWorkoutVisible.withLock { $0 = isVisible } }
+
+    /// A system question in the middle of an automated test would block it.
+    private static let asksForPermission: Bool = {
+        #if DEBUG
+        !ProcessInfo.processInfo.arguments.contains("-forgeTest") && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+        #else
+        true
+        #endif
+    }()
     private var center: UNUserNotificationCenter { .current() }
-    private static let restID = "forge.rest"
+    nonisolated static let restID = "forge.rest"
     private static let supplementPrefix = "forge.supplement."
     private var syncing: Task<Void, Never>?
 
@@ -41,17 +57,29 @@ final class NotificationService {
 
     func scheduleRest(at date: Date) {
         cancelRest()
-        let seconds = date.timeIntervalSinceNow
-        guard seconds > 1 else { return }
+        guard date.timeIntervalSinceNow > 1 else { return }
         let content = UNMutableNotificationContent()
         content.title = "Koniec przerwy"
         content.body = "Czas na kolejną serię."
         content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
-        center.add(UNNotificationRequest(identifier: Self.restID, content: content, trigger: trigger))
+        restRequest += 1
+        let number = restRequest
+        Task {
+            // iOS drops notifications without a word when it was never asked. The first rest is the moment when the question makes sense.
+            if Self.asksForPermission, await center.notificationSettings().authorizationStatus == .notDetermined { _ = await requestPermission() }
+            // Skipped or changed while the question was on the screen.
+            guard number == restRequest else { return }
+            let left = date.timeIntervalSinceNow
+            guard left > 1 else { return }
+            try? await center.add(UNNotificationRequest(identifier: Self.restID, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)))
+        }
     }
 
-    func cancelRest() { center.removePendingNotificationRequests(withIdentifiers: [Self.restID]) }
+    func cancelRest() {
+        restRequest += 1
+        center.removePendingNotificationRequests(withIdentifiers: [Self.restID])
+    }
+    private var restRequest = 0
 
     /// Plans separate reminders for the coming days, so that a day already ticked off stays quiet.
     /// iOS keeps at most 64 pending notifications, which are shared between the supplements.
@@ -96,5 +124,18 @@ final class NotificationService {
                   date > now else { return nil }
             return date
         }
+    }
+}
+
+/// Decides what a notification does while FORGE is open.
+final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
+    let isWorkoutVisible = Mutex(false)
+
+    static func options(for id: String, isWorkoutVisible: Bool) -> UNNotificationPresentationOptions {
+        id == NotificationService.restID && isWorkoutVisible ? [.sound] : [.sound, .banner]
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler(Self.options(for: notification.request.identifier, isWorkoutVisible: isWorkoutVisible.withLock { $0 }))
     }
 }

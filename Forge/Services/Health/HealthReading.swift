@@ -36,6 +36,8 @@ protocol HealthReading: Sendable {
     /// One value per day with data, dated at the start of the day.
     func daily(_ kind: HealthMetricKind, from start: Date) async throws -> [Sample]
     func body(_ kind: MeasurementKind, from start: Date) async throws -> [HealthBodyData]
+    /// What the watch has passed on since the start of the running FORGE workout.
+    func live(since start: Date) async throws -> AppleLiveData
     /// Heart rate in beats per minute.
     func heartRate(from start: Date, to end: Date) async throws -> [Sample]
     /// Periods of sleep. Sources can overlap.

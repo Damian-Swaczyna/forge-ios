@@ -12,29 +12,33 @@ struct AmountView: View {
     private let serving: Double?
     private let isFromWeb: Bool
     private let onEdit: () -> Void
-    private let onLog: (Double) -> Void
+    private let servingName: String
+    /// The second value says whether another product follows.
+    private let onLog: (Double, Bool) -> Void
     @State private var amount: Double
 
-    init(product: FoodProduct, onEdit: @escaping () -> Void, onLog: @escaping (Double) -> Void) {
+    init(product: FoodProduct, onEdit: @escaping () -> Void, onLog: @escaping (Double, Bool) -> Void) {
         name = product.name
         brand = product.brand
         per100 = product.per100
         unknown = product.unknown
         unit = product.unit
-        serving = nil
+        serving = product.serving > 0 ? product.serving : nil
+        servingName = product.servingTitle
         isFromWeb = product.sourceRaw == NutritionStore.webSource
         self.onEdit = onEdit
         self.onLog = onLog
         _amount = State(initialValue: product.lastAmount)
     }
 
-    init(remote: RemoteProduct, onEdit: @escaping () -> Void, onLog: @escaping (Double) -> Void) {
+    init(remote: RemoteProduct, onEdit: @escaping () -> Void, onLog: @escaping (Double, Bool) -> Void) {
         name = remote.name
         brand = remote.brand
         per100 = remote.per100
         unknown = Set(remote.missing)
         unit = remote.isLiquid ? "ml" : "g"
         serving = remote.serving
+        servingName = "porcja"
         isFromWeb = true
         self.onEdit = onEdit
         self.onLog = onLog
@@ -51,7 +55,10 @@ struct AmountView: View {
             Section {
                 NumberRow(label: "Ilość", unit: unit, value: amount, maximum: 5000) { amount = $0 }
                 if let serving {
-                    Button("Jedna porcja: \(NumberText.short(serving)) \(unit)") { amount = serving }
+                    Stepper(value: Binding(get: { amount / serving }, set: { amount = max(0, $0) * serving }), in: 0...50, step: 0.5) {
+                        Text("\(NumberText.short(amount / serving, decimals: 2)) × \(servingName) (\(NumberText.short(serving)) \(unit))")
+                    }
+                    if servingName == "porcja" { Button("Jedna porcja: \(NumberText.short(serving)) \(unit)") { amount = serving } }
                 }
             }
             Section {
@@ -68,13 +75,17 @@ struct AmountView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    if unknown.isDisjoint(with: Nutrient.main), per100.looksInconsistent { Text("Kalorie nie zgadzają się z makro. Porównaj wartości z etykietą.").foregroundStyle(Color.seriesFat) }
+                    if unknown.isDisjoint(with: Nutrient.main), per100.looksInconsistent { Text("Kalorie nie zgadzają się z makro. Porównaj wartości z etykietą. Różnicę mogą też dawać błonnik, alkohol i słodziki.").foregroundStyle(Color.seriesFat) }
                     if isFromWeb { Text("Dane z Open Food Facts, wpisane przez wolontariuszy.") }
                 }
             }
             Button("Popraw wartości", action: onEdit)
-            Button("Dodaj") { onLog(amount) }.buttonStyle(.forgePrimary).disabled(amount <= 0).accessibilityIdentifier("logProduct")
-                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            VStack(spacing: Space.m) {
+                Button("Dodaj") { onLog(amount, false) }.buttonStyle(.forgePrimary).accessibilityIdentifier("logProduct")
+                Button("Dodaj i wybierz następny") { onLog(amount, true) }.buttonStyle(.forgeSecondary).accessibilityIdentifier("logAndNext")
+            }
+            .disabled(amount <= 0)
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         }
         .forgeScreen()
         .navigationTitle("Ilość")
@@ -111,6 +122,8 @@ struct ProductEditor: View {
     @State private var macros = Macros()
     @State private var unknown = Set(Nutrient.allCases)
     @State private var barcode = ""
+    @State private var serving = 0.0
+    @State private var servingName = ""
     @State private var isLoaded = false
 
     private var hasBadBarcode: Bool { !barcode.isEmpty && Barcode.normalized(barcode) == nil }
@@ -130,6 +143,10 @@ struct ProductEditor: View {
                 Toggle("Napój, podaję w ml", isOn: $isLiquid)
             }
             MacroSection(title: "Wartości w 100 \(isLiquid ? "ml" : "g")", macros: $macros, unknown: $unknown, limitsToWeight: true)
+            Section {
+                NumberRow(label: "Jedna porcja", unit: isLiquid ? "ml" : "g", value: serving, maximum: 5000) { serving = $0 }
+                TextField("Nazwa porcji, na przykład kromka", text: $servingName)
+            } header: { Text("Porcja (opcjonalnie)") } footer: { Text("Z porcją wpiszesz ilość w sztukach.") }
             Section {
                 TextField("Kod kreskowy (opcjonalnie)", text: $barcode).keyboardType(.numberPad)
             } footer: {
@@ -168,9 +185,11 @@ struct ProductEditor: View {
         case .edit(let product):
             (name, brand, isLiquid, macros, barcode) = (product.name, product.brand, product.isLiquid, product.per100, product.barcode ?? "")
             unknown = product.unknown
+            (serving, servingName) = (product.serving, product.servingName)
         case .remote(let remote):
             (name, brand, isLiquid, macros, barcode) = (remote.name, remote.brand, remote.isLiquid, remote.per100, remote.barcode)
             unknown = Set(remote.missing)
+            serving = remote.serving ?? 0
         }
     }
 
@@ -197,6 +216,8 @@ struct ProductEditor: View {
         target.isLiquid = isLiquid
         (target.per100, target.unknown) = EnteredMacros.completed(macros, unknown: unknown)
         target.barcode = code
+        target.serving = serving
+        target.servingName = servingName.trimmingCharacters(in: .whitespaces)
         context.commit()
         onSave(target)
     }

@@ -67,4 +67,12 @@ import Testing
         let state = try #require(WatchCoding.decode(WatchState.self, old))
         #expect(state.completedSets == 3 && state.totalSets == nil && state.usesAppleWorkout == nil)
     }
+
+    /// The watch measures for a few minutes after the end. Only samples after that mean a new recording.
+    @Test func aNewRecordingAfterAFinishedOne() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let heart = (0..<20).map { Sample(date: now.addingTimeInterval(Double($0) * -5), value: 120) }
+        #expect(AppleLiveData(heartRate: heart, finishedDuration: 1800, finishedAt: now.addingTimeInterval(-120)).status(now: now) == .finished)
+        #expect(AppleLiveData(heartRate: heart, finishedDuration: 1800, finishedAt: now.addingTimeInterval(-900)).status(now: now) == .detected)
+    }
 }

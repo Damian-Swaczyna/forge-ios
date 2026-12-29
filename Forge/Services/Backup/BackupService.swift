@@ -24,6 +24,8 @@ struct Backup: Codable, Sendable {
     }
     struct Item: Codable {
         var slug: String, name: String, kind: String, isPerSide: Bool, bodyweightFraction: Double, notes: String, restSeconds: Int, sets: [SetItem]
+        /// See `MuscleInvolvement.encode`. Missing in backups from before 0.5.0 (build 7).
+        var muscles: String?, variant: String?
     }
     /// Without an end it was still running.
     struct Session: Codable { var id: UUID, name: String, startedAt: Date, endedAt: Date?, notes: String, source: String, bodyweightKg: Double?, items: [Item] }
@@ -35,6 +37,7 @@ struct Backup: Codable, Sendable {
     struct Product: Codable {
         var id: UUID, name: String, brand: String, barcode: String?, isLiquid: Bool, per100: Macros, isFavorite: Bool, lastAmount: Double
         var source: String?, useCount: Int?, lastUsedAt: Date?, unknown: String?
+        var serving: Double?, servingName: String?
     }
     struct Entry: Codable { var name: String, amount: Double, unit: String, macros: Macros, loggedAt: Date, productID: UUID?, id: UUID?, unknown: String? }
     struct MealItem: Codable { var id: UUID, name: String, order: Int, day: Date, entries: [Entry], dayKey: Int? }
@@ -142,13 +145,21 @@ struct BackupService {
         }
     }
 
-    func csv() throws -> Data {
-        var lines = ["data,trening,cwiczenie,seria,rozgrzewka,ciezar_kg,powtorzenia,sekundy,rpe"]
+    /// Excel expects the separators of the region: with a decimal comma, columns are separated by semicolons.
+    func csv(locale: Locale = .current) throws -> Data {
+        let usesComma = locale.decimalSeparator == ","
+        let separator = usesComma ? ";" : ","
+        func number(_ value: Double) -> String { usesComma ? "\(value)".replacingOccurrences(of: ".", with: ",") : "\(value)" }
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd HH:mm"
+        var lines = [["data", "trening", "cwiczenie", "rodzaj", "na_strone", "wariant", "miesnie_glowne", "seria", "rozgrzewka", "ciezar_kg", "powtorzenia", "sekundy", "rpe", "przerwa_s", "masa_ciala_kg"].joined(separator: separator)]
         for workout in try finishedWorkouts() {
             for item in workout.orderedItems {
+                let muscles = item.muscles.filter { $0.role == .primary }.map(\.muscle.name).joined(separator: ", ")
                 for (n, set) in item.orderedSets.enumerated() {
-                    lines.append([workout.startedAt.ISO8601Format(), quoted(workout.name), quoted(item.exerciseName), "\(n + 1)", set.isWarmup ? "tak" : "nie",
-                                  "\(set.weightKg)", "\(set.reps)", "\(set.seconds)", set.rpe.map { "\($0)" } ?? ""].joined(separator: ","))
+                    lines.append([day.string(from: workout.startedAt), quoted(workout.name), quoted(item.exerciseName), quoted(item.kind.title), item.isPerSide ? "tak" : "nie", quoted(item.variant), quoted(muscles), "\(n + 1)", set.isWarmup ? "tak" : "nie",
+                                  number(set.weightKg), "\(set.reps)", "\(set.seconds)", set.rpe.map(number) ?? "", set.restedSeconds.map { "\($0)" } ?? "", workout.bodyweightKg.map(number) ?? ""].joined(separator: separator))
                 }
             }
         }
@@ -179,7 +190,7 @@ struct BackupService {
                             restSeconds: i.restSeconds, sets: i.orderedSets.map {
                                 .init(weightKg: $0.weightKg, reps: $0.reps, seconds: $0.seconds, rpe: $0.rpe, isWarmup: $0.isWarmup, completedAt: $0.completedAt, restedSeconds: $0.restedSeconds,
                                       isCompleted: $0.isCompleted ? nil : false)
-                            })
+                            }, muscles: i.musclesRaw.isEmpty ? nil : i.musclesRaw, variant: i.variant.isEmpty ? nil : i.variant)
                   })
         }
         backup.measurements = try context.fetch(FetchDescriptor<BodyMeasurement>(predicate: #Predicate { $0.healthUUID == nil }, sortBy: [SortDescriptor(\.date)])).map { .init(id: $0.id, kind: $0.kindRaw, value: $0.value, date: $0.date) }
@@ -189,7 +200,8 @@ struct BackupService {
         }
         backup.products = try context.fetch(FetchDescriptor<FoodProduct>()).map {
             .init(id: $0.id, name: $0.name, brand: $0.brand, barcode: $0.barcode, isLiquid: $0.isLiquid, per100: $0.per100, isFavorite: $0.isFavorite, lastAmount: $0.lastAmount,
-                  source: $0.sourceRaw, useCount: $0.useCount, lastUsedAt: $0.lastUsedAt, unknown: $0.unknownRaw)
+                  source: $0.sourceRaw, useCount: $0.useCount, lastUsedAt: $0.lastUsedAt, unknown: $0.unknownRaw,
+                  serving: $0.serving > 0 ? $0.serving : nil, servingName: $0.servingName.isEmpty ? nil : $0.servingName)
         }
         backup.meals = try context.fetch(FetchDescriptor<Meal>(sortBy: [SortDescriptor(\.dayKey)])).map { m in
             .init(id: m.id, name: m.name, order: m.order, day: m.day, entries: m.orderedEntries.map {
@@ -234,7 +246,7 @@ struct BackupService {
         for e in backup.exercises { try check(!e.slug.isEmpty && isAmount(e.bodyweightFraction), "ćwiczenia") }
         for m in backup.measurements { try check(isAmount(m.value), "pomiary") }
         for s in backup.supplements { try check(isAmount(s.dose) && (0..<1440).contains(s.reminderMinute) && s.logs.allSatisfy { isAmount($0.dose) }, "suplementy") }
-        for p in backup.products { try check(isMacros(p.per100) && isAmount(p.lastAmount), "produkty") }
+        for p in backup.products { try check(isMacros(p.per100) && isAmount(p.lastAmount) && isAmount(p.serving ?? 0), "produkty") }
         for m in backup.meals {
             try check(m.dayKey.map { $0 == 0 || DayKey.date(from: $0) != nil } ?? true, "dni posiłków")
             try check(m.entries.allSatisfy { isAmount($0.amount) && isMacros($0.macros) }, "posiłki")
@@ -337,6 +349,9 @@ struct BackupService {
                 item.isPerSide = i.isPerSide
                 item.bodyweightFraction = i.bodyweightFraction
                 item.notes = i.notes
+                // An old backup doesn't say, so the exercise as it is now has to do.
+                if let muscles = i.muscles { item.musclesRaw = muscles }
+                item.variant = i.variant ?? ""
                 for (n, s) in i.sets.filter({ end == nil || $0.isCompleted != false }).enumerated() {
                     let set = WorkoutSet(order: n, weightKg: s.weightKg, reps: s.reps, seconds: s.seconds, isWarmup: s.isWarmup)
                     context.insert(set)
@@ -419,6 +434,8 @@ struct BackupService {
             item.useCount = p.useCount ?? 0
             item.lastUsedAt = p.lastUsedAt ?? backup.exportedAt
             item.unknownRaw = p.unknown ?? legacyUnknown
+            item.serving = p.serving ?? 0
+            item.servingName = p.servingName ?? ""
             products[p.id] = item
             summary.products += 1
         }

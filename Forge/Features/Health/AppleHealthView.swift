@@ -22,6 +22,7 @@ struct AppleHealthView: View {
                 intro
             }
             if let text = watchText { Section("Apple Watch") { Text(text) } }
+            if watch.status == .ready || watch.status == .notInstalled || health.isConnected { recording }
             if let message = health.errorMessage {
                 Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Color.forgeDanger) }
             }
@@ -37,7 +38,20 @@ struct AppleHealthView: View {
         switch watch.status {
         case .unsupported, .notPaired: nil
         case .notInstalled: "Aplikacji FORGE nie ma jeszcze na zegarku. Zainstalujesz ją w aplikacji Watch na tym iPhonie."
-        case .ready: "Aplikacja na zegarku jest gotowa. Nagrywa tętno i czas, a serie odhaczysz na nadgarstku."
+        case .ready: "Aplikacja na zegarku jest gotowa. Serie odhaczysz na nadgarstku, także gdy tętno nagrywa Apple Trening."
+        }
+    }
+
+    private var recording: some View {
+        Section("Nagrywanie treningu") {
+            Picker("Tętno i kalorie nagrywa", selection: Binding(get: { settings.values.recording }, set: { value in settings.update { $0.recording = value } })) {
+                ForEach(WorkoutRecording.allCases) { Text($0.title).tag($0) }
+            }
+            if settings.values.recording == .appleWorkout {
+                Text("Zacznij trening siłowy w aplikacji Trening na zegarku, a serie zapisuj w FORGE na iPhonie. Po zakończeniu obu FORGE połączy je w jeden trening.").font(.footnote).foregroundStyle(Color.forgeSecondary)
+            } else {
+                Text("Zacznij nagrywanie w FORGE na zegarku. Nie włączaj wtedy aplikacji Trening: zegarek nagrywa tylko jeden trening, a drugi kończy pierwszy.").font(.footnote).foregroundStyle(Color.forgeSecondary)
+            }
         }
     }
 
@@ -86,6 +100,7 @@ struct AppleHealthView: View {
                 Section("Wczytane dane") {
                     LabeledContent("Treningi", value: "\(workouts.count { !$0.isDuplicate })")
                     LabeledContent("Połączone z treningami FORGE", value: "\(workouts.count { $0.sessionID != nil })")
+                    if !health.ambiguous.isEmpty { LabeledContent("Do sprawdzenia w historii", value: "\(health.ambiguous.count)") }
                     LabeledContent("Pominięte powtórki", value: "\(workouts.count { $0.isDuplicate })")
                     LabeledContent("Dni z aktywnością", value: "\(Set(metrics.map(\.startDate)).count)")
                     LabeledContent("Pomiary ciała", value: "\(measurements.count)")

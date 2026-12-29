@@ -33,6 +33,9 @@ struct SupplementTick: View {
 
 struct SupplementsView: View {
     @Query(filter: #Predicate<Supplement> { !$0.isArchived }, sort: \Supplement.createdAt) private var supplements: [Supplement]
+    @Query(filter: #Predicate<Supplement> { $0.isArchived }, sort: \Supplement.createdAt) private var archived: [Supplement]
+    @Environment(\.modelContext) private var context
+    @Environment(\.notifications) private var notifications
     @State private var isAdding = false
     @State private var editing: Supplement?
 
@@ -56,6 +59,22 @@ struct SupplementsView: View {
                     .forgeCard()
                 }
                 Button { isAdding = true } label: { Label("Dodaj suplement", systemImage: "plus") }.buttonStyle(.forgePrimary)
+                if !archived.isEmpty {
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionTitle(title: "Usunięte")
+                        ForEach(archived) { supplement in
+                            HStack {
+                                Text(supplement.name)
+                                Spacer()
+                                Button("Przywróć") {
+                                    supplement.isArchived = false
+                                    if context.commit(), let notifications { SupplementStore(context: context, notifications: notifications).syncReminders() }
+                                }.tint(Color.forgeAccentText).frame(minHeight: 44)
+                            }
+                        }
+                    }
+                    .forgeCard()
+                }
             }
             .padding(Space.l)
         }

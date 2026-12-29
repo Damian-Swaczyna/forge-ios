@@ -6,6 +6,8 @@ struct HomeView: View {
     @Environment(WorkoutStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
+    @Environment(AgentStore.self) private var agent
+    @Environment(HealthSync.self) private var health
     @Query private var profiles: [UserProfile]
     @State private var isCustomizing = false
 
@@ -31,6 +33,8 @@ struct HomeView: View {
                         .frame(minHeight: 52)
                         .accessibilityLabel("Dodaj posiłek")
                 }
+                BackupReminderCard()
+                TipCard()
                 ForEach(settings.values.cards) { card in
                     switch card {
                     case .muscles: WeekCard(goal: profile?.weeklyWorkoutGoal ?? 3)
@@ -54,8 +58,35 @@ struct HomeView: View {
         // Keeps the status bar readable, because this screen has no navigation bar.
         .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(.bar) }
         .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
+        .task(id: "\(store.sessions.map(\.id).hashValue) \(health.lastSync?.description ?? "") \(router.today)") { await agent.refresh() }
         .sheet(isPresented: $isCustomizing) { CustomizeHomeView() }
         .sheet(isPresented: $router.isAddingFood) { AddFoodView(day: .now) }
+    }
+}
+
+/// Everything lives on this phone only, so a lost phone without a copy means lost training data.
+private struct BackupReminderCard: View {
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    var body: some View {
+        let values = settings.values
+        if values.remindsOfBackup, store.active == nil, BackupReminder.isDue(workouts: store.sessions.count, last: values.lastBackup, snoozedUntil: values.backupSnoozedUntil, now: .now) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                HStack(alignment: .top, spacing: Space.m) {
+                    Image(systemName: "externaldrive").font(.title3).foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Zrób kopię danych").font(.headline)
+                        Text(values.lastBackup.map { "Ostatnia kopia: \($0.formatted(.dateTime.day().month().year()))." } ?? "Nie masz jeszcze kopii. Treningi są zapisane tylko na tym iPhonie.")
+                            .font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                    }
+                }
+                HStack(spacing: Space.m) {
+                    NavigationLink("Zrób kopię") { DataView() }.buttonStyle(.forgeSecondary)
+                    Button("Za tydzień") { settings.update { $0.backupSnoozedUntil = .now.addingTimeInterval(7 * 86_400) } }.buttonStyle(.forgeSecondary)
+                }
+            }
+            .forgeCard()
+        }
     }
 }
 

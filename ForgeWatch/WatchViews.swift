@@ -32,32 +32,55 @@ struct WatchRootView: View {
 private struct StartView: View {
     @Environment(WorkoutRecorder.self) private var recorder
     @Environment(PhoneLink.self) private var phone
+    @State private var showsSets = false
+    @State private var confirmsRecording = false
+
     var body: some View {
+        // An iPhone with an older FORGE doesn't say. Then nothing changes.
+        let usesApple = phone.state.usesAppleWorkout ?? false
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("FORGE").font(.title2.bold().width(.expanded)).foregroundStyle(Color.lime)
                 if let name = phone.state.workoutName {
                     Text("Na iPhonie trwa: \(name)").font(.footnote).foregroundStyle(.secondary)
+                    PhoneProgress()
                 } else {
-                    Text("Zegarek nagra tętno, czas i kalorie.").font(.footnote).foregroundStyle(.secondary)
+                    Text(usesApple ? "Tętno i kalorie nagrywa Apple Trening. Serie zapisujesz w FORGE." : "Zegarek nagra tętno, czas i kalorie.").font(.footnote).foregroundStyle(.secondary)
                 }
-                Button { Task { await recorder.start() } } label: { Label("Zacznij trening", systemImage: "play.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).tint(Color.lime).foregroundStyle(Color.onLime)
-                if phone.state.next != nil {
-                    NavigationLinkToSet()
+                if usesApple {
+                    if phone.state.workoutName != nil {
+                        Button { showsSets = true } label: { Label("Serie", systemImage: "checkmark").frame(maxWidth: .infinity) }
+                            .buttonStyle(.borderedProminent).tint(Color.lime).foregroundStyle(Color.onLime)
+                    }
+                    Button("Nagraj w FORGE") { confirmsRecording = true }
+                } else {
+                    Button { Task { await recorder.start() } } label: { Label("Zacznij trening", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).tint(Color.lime).foregroundStyle(Color.onLime)
+                    if phone.state.next != nil { Button("Tylko serie") { showsSets = true } }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 6)
         }
+        // Ticking sets also works without recording here, next to Apple's own workout.
+        .sheet(isPresented: $showsSets) { SetView() }
+        .confirmationDialog("Nagrywać w FORGE?", isPresented: $confirmsRecording, titleVisibility: .visible) {
+            Button("Nagraj") { Task { await recorder.start() } }
+            Button("Wróć", role: .cancel) {}
+        } message: { Text("Zegarek nagrywa jeden trening naraz. Jeśli trwa trening Apple, zostanie zakończony.") }
     }
 }
 
-/// Ticking sets also works without recording on the watch.
-private struct NavigationLinkToSet: View {
-    @State private var shows = false
+/// How far the workout on the iPhone is.
+private struct PhoneProgress: View {
+    @Environment(PhoneLink.self) private var phone
     var body: some View {
-        Button("Tylko serie") { shows = true }.sheet(isPresented: $shows) { SetView() }
+        HStack {
+            if let start = phone.state.startedAt, start <= .now { Text(timerInterval: start...start.addingTimeInterval(86_400), countsDown: false).foregroundStyle(Color.lime) }
+            Spacer()
+            if let total = phone.state.totalSets { Text("Serie: \(phone.state.completedSets) z \(total)") }
+        }
+        .font(.footnote.weight(.semibold)).monospacedDigit()
     }
 }
 

@@ -99,6 +99,23 @@ struct HealthKitReader: HealthReading {
         try await samples(HKQuantityType(.heartRate), from: start, to: end).map { Sample(date: $0.startDate, value: $0.quantity.doubleValue(for: Self.bpm)) }
     }
 
+    func live(since start: Date) async throws -> AppleLiveData {
+        let now = Date.now
+        // Only samples of a watch: a chest strap or an app on the iPhone says nothing about a workout on the wrist.
+        let heart = try await samples(HKQuantityType(.heartRate), from: max(start, now.addingTimeInterval(-15 * 60)), to: now)
+            .filter { $0.sourceRevision.productType?.hasPrefix("Watch") ?? false }
+            .map { Sample(date: $0.startDate, value: $0.quantity.doubleValue(for: Self.bpm)) }
+        // Statistics merge the iPhone and the watch, so nothing is counted twice.
+        let energy = try await HKStatisticsQueryDescriptor(
+            predicate: .quantitySample(type: HKQuantityType(.activeEnergyBurned), predicate: HKQuery.predicateForSamples(withStart: start, end: now, options: .strictStartDate)),
+            options: .cumulativeSum).result(for: store)?.sumQuantity()?.doubleValue(for: .kilocalorie())
+        // Without the strict option this finds every workout that overlaps the time.
+        let saved = try await HKSampleQueryDescriptor(predicates: [.workout(HKQuery.predicateForSamples(withStart: start, end: now))],
+                                                      sortDescriptors: [SortDescriptor(\.endDate)]).result(for: store)
+            .filter { Self.activity($0.workoutActivityType).canBeLifting && $0.endDate > start }
+        return AppleLiveData(heartRate: heart, activeKcal: energy, finishedDuration: saved.isEmpty ? nil : saved.map(\.duration).reduce(0, +), finishedAt: saved.last?.endDate)
+    }
+
     func sleep(from start: Date, to end: Date) async throws -> [DateInterval] {
         // Only sleep itself. Time in bed and awake phases are left out.
         let asleep = HKCategoryValueSleepAnalysis.predicateForSamples(equalTo: HKCategoryValueSleepAnalysis.allAsleepValues)

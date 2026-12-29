@@ -51,6 +51,13 @@ enum DashboardCard: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Who measures heart rate and calories during a workout. The watch runs one recording at a time.
+enum WorkoutRecording: String, Codable, CaseIterable, Identifiable {
+    case appleWorkout, forge
+    var id: String { rawValue }
+    var title: String { self == .appleWorkout ? "Apple Trening" : "FORGE na zegarku" }
+}
+
 /// Preferences, kept as one JSON value in UserDefaults. Personal data lives in SwiftData instead.
 @MainActor @Observable
 final class AppSettings {
@@ -77,6 +84,19 @@ final class AppSettings {
         var healthAnchor: Data?
         /// When an encrypted backup was last saved.
         var lastBackup: Date?
+        var remindsOfBackup = true
+        var backupSnoozedUntil: Date?
+        /// Keeps the screen on while the workout is open.
+        var keepsScreenOn = true
+        /// Rest chosen for an exercise, by its slug.
+        var restByExercise: [String: Int] = [:]
+        var recording = WorkoutRecording.appleWorkout
+        /// Apple Health recordings that the user linked or separated by hand, by their id from Apple Health.
+        var healthChoices: [String: HealthMatcher.Choice] = [:]
+        /// The user's taste. `favorites` stays empty here, because the exercises themselves know.
+        var agent = AgentPreferences()
+        /// What was shown, accepted and rejected.
+        var decisions: [InsightDecision] = []
     }
 
     private(set) var values: Values
@@ -113,6 +133,8 @@ final class AppSettings {
         copy.healthLastSync = nil
         copy.healthAnchor = nil
         copy.lastBackup = nil
+        copy.backupSnoozedUntil = nil
+        copy.decisions.removeAll(where: \.dependsOnAppleHealth)
         return try? JSONEncoder().encode(copy)
     }
 
@@ -128,6 +150,11 @@ final class AppSettings {
             $0.healthLastSync = old.healthLastSync
             $0.healthAnchor = old.healthAnchor
             $0.lastBackup = old.lastBackup
+            $0.backupSnoozedUntil = old.backupSnoozedUntil
+            // What was decided on this phone wins.
+            $0.healthChoices.merge(old.healthChoices) { $1 }
+            let known = Set($0.decisions.map(\.id))
+            $0.decisions += old.decisions.filter { !known.contains($0.id) }
         }
     }
 

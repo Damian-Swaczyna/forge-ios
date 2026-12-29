@@ -75,6 +75,7 @@ struct RootView: View {
 struct ActiveWorkoutBar: View {
     let workout: Workout
     @Environment(AppRouter.self) private var router
+    @Environment(WorkoutStore.self) private var store
     var body: some View {
         Button { router.isWorkoutOpen = true } label: {
             HStack(spacing: Space.m) {
@@ -82,7 +83,9 @@ struct ActiveWorkoutBar: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(workout.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                     TimelineView(.periodic(from: workout.startedAt, by: 1)) { timeline in
-                        Text(NumberText.duration(Int(timeline.date.timeIntervalSince(workout.startedAt)))).font(.footnote).monospacedDigit()
+                        let rest = store.rest.map { $0.endsAt.timeIntervalSince(timeline.date) } ?? 0
+                        Text(NumberText.duration(Int(timeline.date.timeIntervalSince(workout.startedAt))) + (rest > 0 ? " · przerwa \(NumberText.duration(Int(rest.rounded(.up))))" : ""))
+                            .font(.footnote).monospacedDigit()
                     }
                 }
                 Spacer()

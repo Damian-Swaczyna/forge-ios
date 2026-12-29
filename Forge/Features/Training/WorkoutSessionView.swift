@@ -5,6 +5,9 @@ import ForgeCore
 /// The running workout, followed by its summary.
 struct WorkoutSessionView: View {
     @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    @Environment(HealthSync.self) private var health
+    @Environment(\.notifications) private var notifications
     @Environment(\.dismiss) private var dismiss
     @State private var finished: Workout?
     @State private var confirmsFinish = false
@@ -45,6 +48,15 @@ struct WorkoutSessionView: View {
         }
         .tint(Color.forgeAccentText)
         .sensoryFeedback(.success, trigger: finished != nil)
+        .onChange(of: finished == nil && settings.values.keepsScreenOn, initial: true) { _, keeps in UIApplication.shared.isIdleTimerDisabled = keeps }
+        .onChange(of: finished == nil, initial: true) { _, runs in
+            notifications?.setWorkoutVisible(runs)
+            if !runs { health.forgetLive() }
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            notifications?.setWorkoutVisible(false)
+        }
     }
 }
 
@@ -65,6 +77,8 @@ struct WorkoutEditor: View {
                     TextField("Notatki", text: $workout.notes, axis: .vertical).font(.subheadline).foregroundStyle(Color.forgeSecondary)
                 }
                 .padding(.horizontal, Space.xs)
+
+                if workout.endedAt == nil { AppleWorkoutCard(workout: workout) } else { TimeCard(workout: workout) }
 
                 if workout.orderedItems.isEmpty {
                     EmptyCard(icon: "plus.circle", title: "Dodaj pierwsze ćwiczenie",
@@ -100,6 +114,63 @@ struct WorkoutEditor: View {
     }
 }
 
+/// Start and length of a finished workout, for corrections.
+private struct TimeCard: View {
+    let workout: Workout
+    @Environment(WorkoutStore.self) private var store
+    var body: some View {
+        VStack(spacing: Space.s) {
+            DatePicker("Początek", selection: Binding(get: { workout.startedAt }, set: { store.move(workout, to: $0) }), in: ...Date.now)
+            Stepper("Czas: \(Int((workout.duration / 60).rounded())) min", value: Binding(get: { Int((workout.duration / 60).rounded()) }, set: { store.setDuration($0, of: workout) }), in: 5...600, step: 5)
+        }
+        .font(.subheadline)
+        .forgeCard(padding: Space.m)
+    }
+}
+
+/// What most often changes between sets, under the next open set: weight in steps, warm-up, and the effort of the last set.
+private struct QuickBar: View {
+    let set: WorkoutSet
+    let item: WorkoutExercise
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let unit = settings.values.weightUnit
+        let step = Coach.increment(item.record, unit)
+        HStack(spacing: Space.s) {
+            if item.kind.weightLabel != nil {
+                button("−\(NumberText.short(unit.fromKg(step), decimals: 2))", label: "Mniej o \(settings.weight(step))") { store.nudge(set, by: -step) }
+                    .disabled(set.weightKg <= 0)
+                button("+\(NumberText.short(unit.fromKg(step), decimals: 2))", label: "Więcej o \(settings.weight(step))") { store.nudge(set, by: step) }
+            }
+            button(set.isWarmup ? "Rozgrzewka ✓" : "Rozgrzewka", label: set.isWarmup ? "To rozgrzewka" : "Oznacz jako rozgrzewkę") {
+                set.isWarmup.toggle()
+                store.save()
+            }
+            if let last = item.orderedSets.last(where: { $0.isCompleted && !$0.isWarmup }) {
+                Menu {
+                    Picker("RPE ostatniej serii", selection: Binding(get: { last.rpe }, set: { last.rpe = $0; store.save() })) {
+                        Text("Bez RPE").tag(Double?.none)
+                        ForEach([6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10], id: \.self) { Text(NumberText.short($0)).tag(Double?.some($0)) }
+                    }
+                } label: { chip(last.rpe.map { "RPE \(NumberText.short($0))" } ?? "RPE") }
+                    .accessibilityLabel("RPE ostatniej serii")
+            }
+        }
+        .buttonStyle(.plain)
+    }
+    private func button(_ title: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { chip(title) }.accessibilityLabel(label)
+    }
+    private func chip(_ title: String) -> some View {
+        Text(title).font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            .foregroundStyle(Color.forgeText)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Color.forgeRaised, in: .rect(cornerRadius: Space.smallRadius))
+    }
+}
+
 struct ExerciseCard: View {
     @Bindable var item: WorkoutExercise
     let workout: Workout
@@ -108,15 +179,18 @@ struct ExerciseCard: View {
     @State private var showsNotes = false
     @State private var showsInfo = false
     @State private var confirmsRemoval = false
+    @State private var asksForVariant = false
+    @State private var variantText = ""
 
     var body: some View {
-        let previous = store.previousPerformance(of: item.exerciseSlug, kind: item.kind, before: workout)
+        let previous = store.previousPerformance(of: item.exerciseSlug, kind: item.kind, variant: item.variant, before: workout)
         VStack(alignment: .leading, spacing: Space.m) {
             HStack(alignment: .top) {
                 Button { showsInfo = true } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.exerciseName).font(.headline).multilineTextAlignment(.leading)
                         Text(item.exercise?.muscleNames(.primary) ?? "").font(.footnote).foregroundStyle(Color.forgeAccentText)
+                        if !item.variant.isEmpty { Text(item.variant).font(.footnote).foregroundStyle(Color.forgeSecondary) }
                     }
                 }
                 .buttonStyle(.plain)
@@ -143,7 +217,7 @@ struct ExerciseCard: View {
                 .accessibilityElement(children: .combine)
             }
 
-            if workout.endedAt == nil, let step = store.nextStep(for: item.exerciseSlug, kind: item.kind, before: workout) {
+            if workout.endedAt == nil, let step = store.nextStep(for: item.exerciseSlug, kind: item.kind, variant: item.variant, before: workout) {
                 HStack {
                     Label("Cel: \(settings.describe(step))", systemImage: "target").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.forgeAccentText)
                     Spacer()
@@ -160,10 +234,13 @@ struct ExerciseCard: View {
 
             VStack(spacing: Space.s) {
                 let sets = item.orderedSets
+                // Only in the running workout. In history the fields are enough.
+                let next = workout.endedAt == nil ? sets.first { !$0.isCompleted } : nil
                 ForEach(sets) { set in
                     let index = sets.prefix { $0.id != set.id }.filter { !$0.isWarmup }.count
                     SetRow(set: set, kind: item.kind, number: index + 1, isPerSide: item.isPerSide,
                            hint: previous.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil })
+                    if set.id == next?.id { QuickBar(set: set, item: item) }
                 }
             }
 
@@ -173,6 +250,11 @@ struct ExerciseCard: View {
         .confirmationDialog("Usunąć ćwiczenie z treningu?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
             Button("Usuń", role: .destructive) { withAnimation(.snappy) { store.remove(item) } }
         } message: { Text("Odhaczone serie tego ćwiczenia też znikną.") }
+        .alert("Maszyna lub wariant", isPresented: $asksForVariant) {
+            TextField("Na przykład Technogym", text: $variantText)
+            Button("Zapisz") { store.setVariant(variantText, for: item) }
+            Button("Anuluj", role: .cancel) {}
+        } message: { Text("FORGE porównuje wyniki tylko w ramach jednej maszyny, bo ten sam ciężar na dwóch maszynach to nie ten sam wysiłek. Puste pole usuwa nazwę.") }
         .sheet(isPresented: $showsInfo) {
             if let exercise = item.exercise {
                 NavigationStack {
@@ -186,7 +268,11 @@ struct ExerciseCard: View {
     private var menu: some View {
         Menu {
             Button("Dodaj notatkę", systemImage: "note.text") { showsNotes = true }
-            Picker("Przerwa", systemImage: "timer", selection: $item.restSeconds) {
+            Button("Maszyna lub wariant…", systemImage: "gearshape.2") {
+                variantText = item.variant
+                asksForVariant = true
+            }
+            Picker("Przerwa", systemImage: "timer", selection: Binding(get: { item.restSeconds }, set: { store.setRest($0, for: item) })) {
                 Text("Bez przerwy").tag(0)
                 ForEach([30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { Text(NumberText.duration($0)).tag($0) }
             }

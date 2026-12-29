@@ -57,21 +57,22 @@ final class WatchLink {
     }
 
     func currentState() -> WatchState {
-        guard let workout = workouts.active else { return WatchState() }
+        guard let workout = workouts.active else { return WatchState(usesAppleWorkout: settings.values.recording == .appleWorkout) }
         let items = workout.orderedItems
-        var state = WatchState(workoutName: workout.name, completedSets: items.flatMap(\.orderedSets).count(where: \.isCompleted), restEndsAt: workouts.rest?.endsAt)
+        var state = WatchState(workoutName: workout.name, completedSets: items.flatMap(\.orderedSets).count(where: \.isCompleted), restEndsAt: workouts.rest?.endsAt,
+                               startedAt: workout.startedAt, totalSets: items.flatMap(\.orderedSets).count, usesAppleWorkout: settings.values.recording == .appleWorkout)
         // The exercise worked on last comes first, so that skipping ahead on the iPhone is respected.
         let latest = items.max { lastDone($0) < lastDone($1) }.flatMap { lastDone($0) == .distantPast ? nil : $0 }
         let open = ([latest].compactMap { $0 } + items).first { $0.orderedSets.contains { !$0.isCompleted } }
         guard let open, let set = open.orderedSets.first(where: { !$0.isCompleted }) else { return state }
         let sets = open.orderedSets
-        let previous = workouts.previousPerformance(of: open.exerciseSlug, kind: open.kind, before: workout)?.sets ?? []
-        let step = workouts.nextStep(for: open.exerciseSlug, kind: open.kind, before: workout)
+        let previous = workouts.previousPerformance(of: open.exerciseSlug, kind: open.kind, variant: open.variant, before: workout)?.sets ?? []
+        let step = workouts.nextStep(for: open.exerciseSlug, kind: open.kind, variant: open.variant, before: workout)
         let isTimed = open.kind == .timed
         let own = isTimed ? set.seconds : set.reps
         let earlier = sets.last { $0.isCompleted && $0.isWarmup == set.isWarmup }.map { isTimed ? $0.seconds : $0.reps }
         let hint = earlier ?? (isTimed ? step?.seconds : step?.reps) ?? previous.first.map { isTimed ? $0.seconds : $0.reps } ?? 0
-        state.next = .init(id: set.id, exercise: open.exerciseName, number: (sets.firstIndex { $0.id == set.id } ?? 0) + 1, count: sets.count,
+        state.next = .init(id: set.id, exercise: open.variant.isEmpty ? open.exerciseName : "\(open.exerciseName) (\(open.variant))", number: (sets.firstIndex { $0.id == set.id } ?? 0) + 1, count: sets.count,
                            weight: isTimed || set.weightKg == 0 ? "" : settings.weight(set.weightKg), isTimed: isTimed,
                            amount: own > 0 ? own : hint > 0 ? hint : isTimed ? 30 : 10)
         return state

@@ -11,6 +11,7 @@ struct CoachCard: View {
     @Query private var meals: [Meal]
     @Query private var profiles: [UserProfile]
     @State private var sleepHours: Double?
+    @State private var sleepProblem: String?
 
     init(session: SessionRecord) {
         self.session = session
@@ -19,7 +20,7 @@ struct CoachCard: View {
     }
 
     private var isToday: Bool { Calendar.current.isDateInToday(session.date) }
-    private var advice: [Advice] {
+    private var advice: [Insight] {
         // "Eat more today" makes no sense for a workout from last week.
         guard isToday else { return [] }
         let eaten = meals.map(\.total).reduce(Macros(), +)
@@ -31,7 +32,7 @@ struct CoachCard: View {
     private var isProteinIncomplete: Bool { meals.contains { $0.gaps(.protein) > 0 } }
     private var steps: [NextStep] {
         var seen = Set<String>()
-        return session.exercises.filter { seen.insert($0.exerciseID).inserted }.compactMap { store.nextStep(for: $0.exerciseID, after: session) }
+        return session.exercises.filter { seen.insert("\($0.exerciseID)|\($0.variant)").inserted }.compactMap { store.nextStep(for: $0.exerciseID, variant: $0.variant, after: session) }
     }
 
     var body: some View {
@@ -40,7 +41,7 @@ struct CoachCard: View {
             SectionTitle(title: "Zalecenia")
             ForEach(advice) { item in
                 HStack(alignment: .top, spacing: Space.m) {
-                    Image(systemName: icon(item.topic)).font(.title3).foregroundStyle(Color.forgeAccentText).frame(width: 30).accessibilityHidden(true)
+                    Image(systemName: item.kind.icon).font(.title3).foregroundStyle(Color.forgeAccentText).frame(width: 30).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title).font(.subheadline.weight(.semibold))
                         Text(item.reason).font(.footnote).foregroundStyle(Color.forgeSecondary)
@@ -49,10 +50,11 @@ struct CoachCard: View {
                 .accessibilityElement(children: .combine)
             }
             if isToday, let missing { Text(missing).font(.footnote).foregroundStyle(Color.forgeSecondary) }
+            if isToday, let sleepProblem { Text("Nie udało się odczytać snu. \(sleepProblem)").font(.footnote).foregroundStyle(Color.forgeSecondary) }
             if !steps.isEmpty {
                 VStack(alignment: .leading, spacing: Space.m) {
                     Text("Następnym razem").font(.headline).accessibilityAddTraits(.isHeader)
-                    ForEach(steps, id: \.exerciseID) { step in
+                    ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(alignment: .firstTextBaseline) {
                                 Image(systemName: icon(step.action)).foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
@@ -69,27 +71,23 @@ struct CoachCard: View {
             Text("Wskazówki treningowe, a nie porada medyczna. Przy bólu przerwij ćwiczenie.").font(.caption).foregroundStyle(Color.forgeSecondary)
         }
         .forgeCard()
-        .task(id: health.lastSync) { sleepHours = isToday ? await health.sleepHours(before: session.date) : nil }
+        .task(id: health.lastSync) {
+            guard isToday else { return }
+            do {
+                sleepHours = try await health.sleepHours(before: session.date)
+                sleepProblem = nil
+            } catch { sleepProblem = error.localizedDescription }
+        }
     }
 
     /// Says which advice is missing for lack of data.
     private var missing: String? {
         var parts: [String] = []
         if meals.allSatisfy({ $0.total.kcal <= 0 }) { parts.append("posiłków zapisanych dzisiaj") } else if (profiles.first?.targetProtein ?? 0) <= 0 { parts.append("celu białka w profilu") } else if isProteinIncomplete { parts.append("białka w części dzisiejszych produktów") }
-        if sleepHours == nil { parts.append("snu z Apple Zdrowia") }
+        if sleepHours == nil, sleepProblem == nil { parts.append("snu z Apple Zdrowia") }
         return parts.isEmpty ? nil : "Bez rady, bo brakuje danych: \(parts.joined(separator: ", "))."
     }
 
-    private func icon(_ topic: Advice.Topic) -> String {
-        switch topic {
-        case .protein: "fish"
-        case .calories: "fork.knife"
-        case .sleep: "bed.double"
-        case .progression: "chart.line.uptrend.xyaxis"
-        case .muscles: "figure.stand"
-        case .rest: "pause.circle"
-        }
-    }
     private func icon(_ action: NextStep.Action) -> String {
         switch action {
         case .addWeight, .addReps, .lessHelp, .addTime: "arrow.up"

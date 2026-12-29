@@ -50,6 +50,10 @@ final class WorkoutExercise {
     var kindRaw: String = ExerciseKind.weighted.rawValue
     var isPerSide: Bool = false
     var bodyweightFraction: Double = 0
+    /// The trained muscles at that time, see `MuscleInvolvement.encode`. Empty until `SeedService` fills it in for old rows.
+    var musclesRaw: String = ""
+    /// Which machine or version was used. Empty when not given.
+    var variant: String = ""
     @Relationship(deleteRule: .cascade, inverse: \WorkoutSet.item) var sets: [WorkoutSet]? = []
 
     init(exercise: Exercise, order: Int, restSeconds: Int) {
@@ -61,6 +65,13 @@ final class WorkoutExercise {
         kindRaw = exercise.kindRaw
         isPerSide = exercise.isPerSide
         bodyweightFraction = exercise.bodyweightFraction
+        muscles = exercise.involvements
+    }
+
+    /// What this exercise trained when it was done. Later changes of the exercise don't rewrite it.
+    var muscles: [MuscleInvolvement] {
+        get { musclesRaw.isEmpty ? exercise?.involvements ?? [] : MuscleInvolvement.decode(musclesRaw) }
+        set { musclesRaw = MuscleInvolvement.encode(newValue) }
     }
 
     var kind: ExerciseKind { ExerciseKind(rawValue: kindRaw) ?? .weighted }
@@ -68,8 +79,8 @@ final class WorkoutExercise {
 
     var record: ExerciseRecord {
         ExerciseRecord(exerciseID: exerciseSlug, name: exerciseName, kind: kind, isPerSide: isPerSide,
-                       bodyweightFraction: bodyweightFraction, muscles: exercise?.involvements ?? [],
-                       sets: orderedSets.map(\.record))
+                       bodyweightFraction: bodyweightFraction, muscles: muscles,
+                       sets: orderedSets.map(\.record), variant: variant)
     }
 }
 
@@ -97,7 +108,7 @@ final class WorkoutSet {
     }
 
     var record: SetRecord {
-        SetRecord(weightKg: weightKg, reps: reps, seconds: seconds, rpe: rpe, isCompleted: isCompleted, isWarmup: isWarmup)
+        SetRecord(weightKg: weightKg, reps: reps, seconds: seconds, rpe: rpe, isCompleted: isCompleted, isWarmup: isWarmup, restedSeconds: restedSeconds)
     }
 }
 

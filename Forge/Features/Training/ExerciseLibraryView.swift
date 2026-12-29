@@ -68,14 +68,43 @@ struct ExerciseLabel: View {
     }
 }
 
+/// Own exercises that were removed from the list. Their workouts were never touched.
+private struct ArchivedExercisesView: View {
+    @Query(filter: #Predicate<Exercise> { $0.isArchived && $0.isCustom }, sort: \Exercise.name) private var exercises: [Exercise]
+    @Environment(\.modelContext) private var context
+    var body: some View {
+        List {
+            if exercises.isEmpty { Text("Brak usuniętych ćwiczeń.").foregroundStyle(Color.forgeSecondary).listRowBackground(Color.forgeCard) }
+            ForEach(exercises) { exercise in
+                HStack {
+                    ExerciseLabel(exercise: exercise)
+                    Spacer()
+                    Button("Przywróć") {
+                        exercise.isArchived = false
+                        context.commit()
+                    }.buttonStyle(.borderless).tint(Color.forgeAccentText)
+                }
+                .listRowBackground(Color.forgeCard)
+            }
+        }
+        .forgeScreen()
+        .navigationTitle("Usunięte ćwiczenia")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct ExerciseLibraryView: View {
     @State private var creating: NewExercise?
+    @Query(filter: #Predicate<Exercise> { $0.isArchived && $0.isCustom }) private var archived: [Exercise]
     var body: some View {
         ExerciseList(onCreate: { creating = NewExercise(name: $0) }) { exercise in
             NavigationLink { ExerciseDetailView(exercise: exercise) } label: { ExerciseLabel(exercise: exercise) }
         }
         .navigationTitle("Ćwiczenia")
-        .toolbar { Button("Nowe ćwiczenie", systemImage: "plus") { creating = NewExercise() } }
+        .toolbar {
+            if !archived.isEmpty { ToolbarItem { NavigationLink { ArchivedExercisesView() } label: { Label("Usunięte ćwiczenia", systemImage: "archivebox") } } }
+            ToolbarItem { Button("Nowe ćwiczenie", systemImage: "plus") { creating = NewExercise() } }
+        }
         .sheet(item: $creating) { ExerciseEditor(exercise: nil, initialName: $0.name) }
     }
 }
@@ -153,6 +182,7 @@ struct ExerciseEditor: View {
     @State private var roles: [MuscleGroup: MuscleRole] = [:]
     /// How strongly a muscle works in its role. Kept as long as the role stays the same.
     @State private var shares: [MuscleInvolvement] = []
+    @State private var changesHistory = false
     @State private var photo: PhotosPickerItem?
     @State private var imageData: Data?
     @State private var error: String?
@@ -198,7 +228,8 @@ struct ExerciseEditor: View {
                             ForEach(MuscleRole.allCases) { Text($0.title).tag(MuscleRole?.some($0)) }
                         }
                     }
-                } header: { Text("Mięśnie") } footer: { Text("Dotykaj mięśni na rysunku, aby zmieniać ich rolę. Potrzebny jest co najmniej jeden główny.") }
+                    if exercise?.uses?.isEmpty == false { Toggle("Zastosuj też do zapisanych treningów", isOn: $changesHistory) }
+                } header: { Text("Mięśnie") } footer: { Text("Dotykaj mięśni na rysunku, aby zmieniać ich rolę. Potrzebny jest co najmniej jeden główny. Zapisane treningi zachowują mięśnie z dnia treningu, chyba że włączysz przełącznik.") }
                 Section("Technika") { TextField("Opis, każdy krok w nowej linii", text: $instructions, axis: .vertical).lineLimit(3...8) }
                 Section("Zdjęcie") {
                     if let imageData, let image = UIImage(data: imageData) {
@@ -279,7 +310,11 @@ struct ExerciseEditor: View {
         target.bodyweightFraction = kind == .assisted || (kind == .bodyweight && liftsBody) ? bodyFraction : 0
         target.instructions = instructions.split(separator: "\n").map(String.init)
         target.imageData = imageData
-        target.setInvolvements(MuscleInvolvement.list(roles, keeping: shares), in: context)
+        let muscles = MuscleInvolvement.list(roles, keeping: shares)
+        for item in target.uses ?? [] {
+            if changesHistory || item.workout?.endedAt == nil { item.muscles = muscles } else if item.musclesRaw.isEmpty { item.muscles = item.muscles }
+        }
+        target.setInvolvements(muscles, in: context)
         do {
             try context.save()
             onSave(target)

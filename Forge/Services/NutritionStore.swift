@@ -22,12 +22,39 @@ struct NutritionStore {
         product.sourceRaw = Self.webSource
         product.lastAmount = remote.serving ?? 100
         product.unknown = Set(remote.missing)
+        product.serving = remote.serving ?? 0
         context.commit()
         return product
     }
 
-    func delete(_ product: FoodProduct) {
+    /// A deleted product, complete enough to bring it back. Eaten portions keep their own values in any case.
+    struct DeletedProduct {
+        let name: String
+        fileprivate let restore: @MainActor (FoodProduct) -> Void
+        fileprivate let entries: [UUID]
+    }
+
+    @discardableResult
+    func delete(_ product: FoodProduct) -> DeletedProduct {
+        let (id, name, brand, barcode, isLiquid, per100, unknown) = (product.id, product.name, product.brand, product.barcode, product.isLiquid, product.per100, product.unknownRaw)
+        let (isFavorite, useCount, lastAmount, lastUsedAt, source, serving, servingName) = (product.isFavorite, product.useCount, product.lastAmount, product.lastUsedAt, product.sourceRaw, product.serving, product.servingName)
+        let deleted = DeletedProduct(name: name, restore: { new in
+            (new.id, new.brand, new.barcode, new.isLiquid, new.unknownRaw) = (id, brand, barcode, isLiquid, unknown)
+            new.per100 = per100
+            (new.isFavorite, new.useCount, new.lastAmount, new.lastUsedAt, new.sourceRaw) = (isFavorite, useCount, lastAmount, lastUsedAt, source)
+            (new.serving, new.servingName) = (serving, servingName)
+        }, entries: (product.entries ?? []).map(\.id))
         context.delete(product)
+        context.commit()
+        return deleted
+    }
+
+    func restore(_ deleted: DeletedProduct) {
+        let product = FoodProduct(name: deleted.name, per100: Macros())
+        context.insert(product)
+        deleted.restore(product)
+        let ids = deleted.entries
+        for entry in (try? context.fetch(FetchDescriptor<FoodEntry>(predicate: #Predicate { ids.contains($0.id) }))) ?? [] { entry.product = product }
         context.commit()
     }
 
@@ -68,6 +95,38 @@ struct NutritionStore {
         entry.set(entry.macros.scaled(toAmount: 100 * amount / entry.amount))
         entry.amount = amount
         context.commit()
+    }
+
+    /// Corrects an entry that was typed in without a product.
+    func change(_ entry: FoodEntry, name: String, macros: Macros, unknown: Set<Nutrient>) {
+        entry.name = name
+        entry.set(macros)
+        entry.unknownRaw = Nutrient.text(unknown)
+        context.commit()
+    }
+
+    /// Copies food to another day, into meals of the same names. Returns the new entries, for undoing.
+    func copy(_ meals: [Meal], to day: Date) -> [UUID] {
+        var ids: [UUID] = []
+        // Counted first: copying within one day would otherwise go on with its own copies.
+        for (meal, entries) in meals.map({ ($0, $0.orderedEntries) }) where !entries.isEmpty {
+            let target = self.meal(named: meal.name, order: meal.order, on: day)
+            for old in entries {
+                let new = FoodEntry(name: old.name, amount: old.amount, unit: old.unit, macros: old.macros)
+                new.unknownRaw = old.unknownRaw
+                context.insert(new)
+                new.product = old.product
+                new.meal = target
+                // Keeps the order.
+                new.loggedAt = Date.now.addingTimeInterval(Double(ids.count) / 1000)
+                ids.append(new.id)
+            }
+        }
+        context.commit()
+        return ids
+    }
+    func undoCopy(_ ids: [UUID]) {
+        for entry in (try? context.fetch(FetchDescriptor<FoodEntry>(predicate: #Predicate { ids.contains($0.id) }))) ?? [] { delete(entry) }
     }
 
     func delete(_ entry: FoodEntry) {
