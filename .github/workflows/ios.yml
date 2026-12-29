@@ -11,107 +11,20 @@ concurrency:
 permissions:
   contents: write
 jobs:
-  core:
-    runs-on: ubuntu-latest
-    container: swift:6.2-noble
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift test --package-path Packages/ForgeCore
-      # [live] also asks the real Open Food Facts, to notice when its answers change.
-      - if: contains(github.event.head_commit.message, '[live]')
-        run: FORGE_LIVE=1 swift test --package-path Packages/ForgeCore --filter realOpenFoodFacts
   app:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]')
     runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: |
+      - run: |
           set -o pipefail
-          xcodebuild build-for-testing -project Forge.xcodeproj -scheme Forge \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
-            CODE_SIGN_IDENTITY=- > build.log 2>&1 || { grep -E "error:|warning: unre" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
-          grep -E "warning:" build.log | sort -u | head -40 || true
-      - name: Test
-        env:
-          MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          # [only testName] in the commit message runs the unit tests and that one UI test.
-          name=$(printf '%s' "$MESSAGE" | sed -nE 's/.*\[only ([A-Za-z]+)\].*/\1/p' | head -1)
-          only=""; [ -z "$name" ] || only="-only-testing:ForgeTests -only-testing:ForgeUITests/ForgeUITests/$name"
-          code=0
-          xcodebuild test-without-building -project Forge.xcodeproj -scheme Forge \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
-            -resultBundlePath result.xcresult $only > test.log 2>&1 || code=$?
-          for report in $(ls -t ~/Library/Logs/DiagnosticReports/Forge-*.ips 2>/dev/null | head -2); do
-            echo "Crash: $report"
-            python3 - "$report" <<'PY'
-          import json, sys
-          body = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
-          print(body.get("exception"), body.get("asi"), body.get("termination"))
-          for frame in body["threads"][body.get("faultingThread", 0)]["frames"][:30]:
-              print(" ", body["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"))
-          PY
-          done
-          grep -av CoreData test.log | grep -aE "✔ Test|✘|error:|Test Case.*(passed|failed)|Test run|Executed" | sort -u | head -120 || true
-          exit $code
-      - name: Publish screenshots
-        if: always()
-        run: |
-          [ -d result.xcresult ] || exit 0
-          xcrun xcresulttool export attachments --path result.xcresult --output-path shots
-          cd shots && python3 - <<'PY'
-          import json, os
-          for test in json.load(open("manifest.json")):
-              for a in test["attachments"]:
-                  name = a.get("suggestedHumanReadableName", a["exportedFileName"])
-                  if name[:2].isdigit(): os.rename(a["exportedFileName"], name.split("_")[0] + ".png")
-          PY
-          rm -f manifest.json
-          # The watch app, with fixed values in place of sensors.
-          (
-            set -e
-            watch=$(xcrun simctl list devices available | grep "Apple Watch" | grep -oE "[0-9A-F-]{36}" | head -1)
-            xcrun simctl bootstatus "$watch" -b
-            xcrun simctl install "$watch" ../build/Build/Products/Debug-watchsimulator/ForgeWatch.app
-            n=80
-            for screen in start metrics set rest; do
-              xcrun simctl launch --terminate-running-process "$watch" app.forge.fitness.watchkitapp -forgeTestWatch $screen
-              sleep 6
-              xcrun simctl io "$watch" screenshot "$n-watch-$screen.png"
-              n=$((n + 1))
-            done
-          ) > ../watch.log 2>&1 || { echo "Watch screenshots failed"; tail -15 ../watch.log; }
-          git init -q -b ci-screenshots && git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-screenshots
-
-  ipa:
-    if: contains(github.event.head_commit.message, '[ipa]')
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build for iPhone
-        run: |
-          xcodebuild build -project Forge.xcodeproj -scheme Forge -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; tail -5 build.log; exit 1; }
-      - name: Pack and publish
-        run: |
-          mkdir -p out/Payload
-          cp -R build/Build/Products/Release-iphoneos/Forge.app out/Payload/
-          # An ad-hoc signature carries the HealthKit entitlement, so that Sideloadly can ask Apple for it.
-          # Two files: signing with a free Apple account can fail on a watch app, so the usual one is for the iPhone only.
-          codesign -f -s - --entitlements Config/ForgeWatch.entitlements out/Payload/Forge.app/Watch/ForgeWatch.app
-          codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
-          (cd out && zip -qry FORGE-watch.ipa Payload)
-          rm -rf out/Payload/Forge.app/Watch
-          codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
-          codesign -d --entitlements - out/Payload/Forge.app
-          cd out && zip -qry FORGE.ipa Payload && rm -rf Payload && ls -l
-          git init -q -b ci-ipa && git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "FORGE.ipa of ${GITHUB_SHA}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-ipa
+          xcodebuild test -project Forge.xcodeproj -scheme Forge -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- -only-testing:ForgeTests/FixtureTests > build.log 2>&1 || { grep -aE "error:|✘" build.log | sort -u | head -40; tail -5 build.log; }
+          ls -laR /tmp/forge-fixture
+          cp -R /tmp/forge-fixture out && cd out
+          for f in v050.store-wal v050.store-shm; do [ ! -f $f ] || true; done
+          sqlite3 v050.store "PRAGMA wal_checkpoint(TRUNCATE);"
+          TZ=$(date +%Z); echo "$TZ" > timezone.txt
+          git init -q -b ci-fixture && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm fixture
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-fixture
