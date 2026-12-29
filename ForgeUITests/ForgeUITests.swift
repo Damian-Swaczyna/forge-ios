@@ -414,6 +414,39 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(ready.waitForExistence(timeout: 60), app.debugDescription)
         sleep(3)
         shot("26-backup-save")
+
+        // Save it in Files, then restore it from there.
+        let save = app.buttons.matching(NSPredicate(format: "label IN {'Zachowaj', 'Save'}")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
+        save.tap()
+        let replace = app.buttons.matching(NSPredicate(format: "label IN {'Zastąp', 'Replace'}")).firstMatch
+        if replace.waitForExistence(timeout: 2) { replace.tap() }
+        XCTAssertTrue(app.descendants(matching: .any)["backupSaved"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        shot("27-backup-saved")
+        app.buttons["Gotowe"].firstMatch.tap()
+
+        app.buttons["restoreBackup"].tap()
+        let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'FORGE 20'")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
+        file.tap()
+        let password = app.secureTextFields["restorePassword"], open = app.buttons["openBackup"]
+        XCTAssertTrue(password.waitForExistence(timeout: 10), app.debugDescription)
+        password.tap()
+        password.typeText("zle haslo")
+        open.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["restoreError"].firstMatch.waitForExistence(timeout: 30), "A wrong password must be refused")
+        shot("28-restore-refused")
+        password.tap()
+        password.typeText("tajne haslo 1")
+        open.tap()
+        let restore = app.buttons["restoreNow"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 30), app.debugDescription)
+        shot("29-restore-review")
+        restore.tap()
+        let done = app.descendants(matching: .any)["restoreDone"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(done.label.contains("Wszystko z tej kopii już tu było"), done.label)
+        shot("33-restore-done")
     }
 
     /// The permission sheet belongs to iOS, and its language and identifiers depend on the version.

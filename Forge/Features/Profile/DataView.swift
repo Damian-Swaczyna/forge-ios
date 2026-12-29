@@ -30,7 +30,7 @@ struct DataView: View {
         Form {
             Section {
                 Button { isCreating = true } label: { Label("Utwórz kopię danych", systemImage: "lock.doc") }.accessibilityIdentifier("createBackup")
-                Button { isImporting = true } label: { Label("Przywróć z kopii", systemImage: "square.and.arrow.down") }
+                Button { isImporting = true } label: { Label("Przywróć z kopii", systemImage: "square.and.arrow.down") }.accessibilityIdentifier("restoreBackup")
                 LabeledContent("Ostatnia kopia", value: settings.values.lastBackup?.formatted(.dateTime.day().month().year().hour().minute()) ?? "jeszcze nie było")
             } header: { Text("Kopia") } footer: {
                 Text("Zaszyfrowany plik z całym FORGE: profil, treningi, ćwiczenia, pomiary, suplementy, dieta, zdjęcia sylwetki i ustawienia. Dane z Apple Zdrowia wrócą po ponownym połączeniu. Usunięcie aplikacji usuwa dane z iPhone'a, więc trzymaj kopię w innym miejscu, na przykład w iCloud Drive lub na komputerze.")
@@ -54,7 +54,7 @@ struct DataView: View {
 
     private func exportCSV() {
         do {
-            let url = try ExportFolder.file("treningi.csv")
+            let url = try ExportFolder.file("FORGE treningi \(BackupService.stamp).csv")
             try BackupService(context: context).csv().write(to: url, options: .completeFileProtection)
             csv = ExportDocument(url: url)
         } catch { message = "Nie udało się przygotować pliku. \(error.localizedDescription)" }
@@ -161,7 +161,8 @@ struct CreateBackupView: View {
             do {
                 // The other context reads what is saved.
                 try context.save()
-                let url = try ExportFolder.file("kopia.\(BackupService.fileExtension)")
+                // iOS proposes this name in the save panel.
+                let url = try ExportFolder.file("FORGE \(BackupService.stamp).\(BackupService.fileExtension)")
                 try await Task.detached(priority: .userInitiated) {
                     try BackupService(context: ModelContext(container)).write(to: url, password: secret, settings: preferences)
                 }.value
@@ -213,7 +214,7 @@ struct RestoreBackupView: View {
                             SecureField("Hasło kopii", text: $password).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(open).accessibilityIdentifier("restorePassword")
                         } else { Text("To starsza kopia bez hasła.") }
                     } header: { Text(file.name) } footer: { Text("FORGE najpierw sprawdzi cały plik. Dopóki tego nie zrobi, nic się nie zmieni.") }
-                    Button("Otwórz kopię", action: open).buttonStyle(.forgePrimary).disabled(file.isEncrypted && password.isEmpty)
+                    Button("Otwórz kopię", action: open).buttonStyle(.forgePrimary).accessibilityIdentifier("openBackup").disabled(file.isEncrypted && password.isEmpty)
                         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 case .working(let text):
                     HStack(spacing: Space.m) {
@@ -221,7 +222,7 @@ struct RestoreBackupView: View {
                         Text(text)
                     }
                 case .review(let backup): review(backup)
-                case .done(let text): Label(text, systemImage: "checkmark.circle.fill")
+                case .done(let text): Label(text, systemImage: "checkmark.circle.fill").accessibilityIdentifier("restoreDone")
                 }
             }
             .forgeScreen()
