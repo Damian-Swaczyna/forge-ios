@@ -116,6 +116,10 @@ final class ForgeUITests: XCTestCase {
         sleep(1)
         shot("14-muscle-detail")
         app.buttons["Zamknij"].tap()
+        let frequency = app.buttons.matching(NSPredicate(format: "label CONTAINS ' razy, '")).firstMatch
+        for _ in 0..<4 where !frequency.isHittable { app.swipeUp() }
+        XCTAssertTrue(frequency.isHittable, "The weekly map must say how often a muscle was trained")
+        shot("21-week-frequency")
 
         app.tabBars.buttons["Postępy"].tap()
         sleep(1)

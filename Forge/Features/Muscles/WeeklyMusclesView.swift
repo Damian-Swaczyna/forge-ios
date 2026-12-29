@@ -63,7 +63,7 @@ struct WeeklyMusclesView: View {
                         .forgeCard()
                     }
                     VStack(alignment: .leading, spacing: Space.l) {
-                        SectionTitle(title: "Rozkład serii", detail: "serie efektywne")
+                        SectionTitle(title: "Rozkład serii", detail: "ile razy i ile serii")
                         MuscleRanking(loads: loads, target: target) { selected = $0 }
                     }
                     .forgeCard()

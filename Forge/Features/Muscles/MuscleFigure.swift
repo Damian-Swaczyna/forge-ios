@@ -115,7 +115,7 @@ struct MuscleLegend: View {
     }
 }
 
-/// Which muscles got how many sets, strongest first.
+/// Which muscles got how many sets and in how many workouts, strongest first.
 struct MuscleRanking: View {
     let loads: [MuscleGroup: MuscleLoad]
     var target: Double?
@@ -130,6 +130,7 @@ struct MuscleRanking: View {
                     VStack(spacing: 6) {
                         HStack {
                             Text(load.muscle.name).font(.subheadline.weight(.medium))
+                            Text(Plural.text(load.frequency, "raz", "razy", "razy")).font(.footnote).foregroundStyle(Color.forgeSecondary)
                             Spacer()
                             Text("\(NumberText.short(load.effectiveSets)) serii").font(.subheadline).monospacedDigit().foregroundStyle(Color.forgeSecondary)
                         }
