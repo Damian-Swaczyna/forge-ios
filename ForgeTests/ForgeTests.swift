@@ -1,6 +1,8 @@
 import Foundation
+import ImageIO
 import SwiftData
 import Testing
+import UIKit
 import ForgeCore
 @testable import Forge
 
@@ -72,6 +74,23 @@ struct ForgeTests {
         let item = try #require(new.orderedItems.first)
         s.workouts.apply(step, to: item)
         #expect(item.orderedSets.allSatisfy { $0.weightKg == 62.5 })
+    }
+
+    @Test func photosLoseTheirMetadataAndShrink() async throws {
+        let big = UIGraphicsImageRenderer(size: CGSize(width: 1500, height: 2000), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 2; return f }()).jpegData(withCompressionQuality: 0.9) { _ in }
+        let source = try #require(CGImageSourceCreateWithData(big as CFData, nil))
+        let tagged = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(tagged, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImageFromSource(destination, source, 0, [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 52.2, kCGImagePropertyGPSLatitudeRef: "N"]] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+        func properties(_ data: Data) throws -> [CFString: Any] {
+            let image = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+            return try #require(CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any])
+        }
+        #expect(try properties(tagged as Data)[kCGImagePropertyGPSDictionary] != nil)
+        let ready = try #require(await PhotoFile.prepared(tagged as Data))
+        #expect(try properties(ready)[kCGImagePropertyGPSDictionary] == nil && properties(ready)[kCGImagePropertyPixelHeight] as? Int == 1800)
+        #expect(await PhotoFile.prepared(Data([1, 2, 3])) == nil)
     }
 
     @Test func newExercisePrefillsLastWeights() throws {

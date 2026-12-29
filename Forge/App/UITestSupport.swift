@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import SwiftData
+import UIKit
 import ForgeCore
 
 /// Test-only launch modes. Compiled out of release builds, so sample data can never reach a real user.
@@ -80,6 +81,17 @@ enum UITestSupport {
             let wave = Double((day * 7) % 5) * 0.15 - 0.3
             context.insert(BodyMeasurement(kind: .weight, value: ((84 - Double(70 - day) * 0.03 + wave) * 10).rounded() / 10, date: date))
             if day % 14 == 0 { context.insert(BodyMeasurement(kind: .waist, value: 88 - Double(70 - day) * 0.04, date: date)) }
+        }
+        for (back, hue) in [(56, 0.55), (28, 0.3), (0, 0.1)] {
+            // A plain drawn shape. No real person is used in tests.
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).jpegData(withCompressionQuality: 0.8) { drawing in
+                UIColor(hue: hue, saturation: 0.35, brightness: 0.35, alpha: 1).setFill()
+                drawing.fill(CGRect(x: 0, y: 0, width: 600, height: 800))
+                UIColor(white: 0.85, alpha: 1).setFill()
+                drawing.cgContext.fillEllipse(in: CGRect(x: 250, y: 90, width: 100, height: 120))
+                drawing.cgContext.fill(CGRect(x: 200 + back / 3, y: 220, width: 200 - back * 2 / 3, height: 480))
+            }
+            context.insert(ProgressPhoto(date: calendar.date(byAdding: .day, value: -back, to: .now) ?? .now, imageData: picture))
         }
         let creatine = Supplement(name: "Kreatyna", dose: 5, unit: "g")
         creatine.createdAt = calendar.date(byAdding: .day, value: -40, to: .now) ?? .now

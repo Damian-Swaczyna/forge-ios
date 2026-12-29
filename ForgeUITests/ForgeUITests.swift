@@ -229,6 +229,45 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Leg Press Technogym'")).firstMatch.waitForExistence(timeout: 5))
     }
 
+    /// Targets for the next workout, volume analysis and private photos.
+    func testAnalysisAndPhotos() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        app.tabBars.buttons["Trening"].tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'serii'")).firstMatch.tap()
+        let advice = app.staticTexts["Zalecenia"]
+        XCTAssertTrue(app.scrollViews.firstMatch.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !advice.isHittable { app.swipeUp() }
+        XCTAssertTrue(advice.isHittable)
+        shot("70-advice-latest")
+
+        app.tabBars.buttons["Postępy"].tap()
+        app.staticTexts["Zdjęcia sylwetki"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["addPhoto"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("71-photos")
+        app.buttons["Porównaj"].tap()
+        XCTAssertTrue(app.staticTexts["Przed"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("72-photos-compare")
+        app.buttons["Zamknij"].tap()
+        app.buttons["addPhoto"].tap()
+        XCTAssertTrue(app.buttons["Wybierz z galerii"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Zapisz"].isEnabled)
+        app.buttons["Anuluj"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.segmentedControls.buttons["Trening"].tap()
+        let analysis = app.buttons["Analiza objętości i proporcji"]
+        for _ in 0..<4 where !analysis.isHittable { app.swipeUp() }
+        analysis.tap()
+        XCTAssertTrue(app.staticTexts["Serie w tygodniu"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("73-volume")
+        app.swipeUp()
+        sleep(1)
+        shot("74-volume-balance")
+    }
+
     /// The real HealthKit store of the simulator: permission, import, linking and charts.
     func testAppleHealth() {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestHealth")
