@@ -19,7 +19,7 @@ final class AnimationTests: XCTestCase {
         for exercise in all {
             let motion = try XCTUnwrap(files.motions[exercise.id], exercise.id)
             let figure = ExerciseFigure(model: files.model, motion: motion)
-            figure.muscles.show(MuscleHighlighter().byRole(exercise.muscles), selected: nil)
+            figure.muscles.show(MuscleHighlighter().byRole(exercise.muscles), selected: nil, animated: false)
             figure.muscles.fit(halfWidth: motion.halfWidth, halfHeight: motion.halfHeight, aspect: Float(size.width / size.height))
             renderer.scene = figure.muscles.scene
             renderer.pointOfView = figure.muscles.camera

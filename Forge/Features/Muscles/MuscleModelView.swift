@@ -184,9 +184,9 @@ final class MuscleScene {
         scene.rootNode.addChildNode(node)
     }
 
-    func show(_ intensities: [MuscleGroup: Double], selected: MuscleGroup?) {
+    func show(_ intensities: [MuscleGroup: Double], selected: MuscleGroup?, animated: Bool = true) {
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = 0.3
+        SCNTransaction.animationDuration = animated ? 0.3 : 0
         for (muscle, material) in materials {
             let value = min(1, max(0, intensities[muscle] ?? 0))
             material.diffuse.contents = Self.mix(Self.muscleColor, UIColor(Color.stageAccent), value)

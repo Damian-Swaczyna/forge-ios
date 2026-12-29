@@ -50,7 +50,7 @@ struct ExerciseAnimation: View {
                     return
                 }
                 let made = ExerciseFigure(model: files.model, motion: motion)
-                made.muscles.show(intensities, selected: nil)
+                made.muscles.show(intensities, selected: nil, animated: false)
                 figure = made
                 isPlaying = !reduceMotion
             }
@@ -145,8 +145,8 @@ final class ExerciseFigure {
         material.lightingModel = .blinn
         switch look {
         case .steel: material.diffuse.contents = UIColor(white: 0.62, alpha: 1)
-        case .dark: material.diffuse.contents = UIColor(white: 0.24, alpha: 1)
-        case .pad: material.diffuse.contents = UIColor(white: 0.33, alpha: 1)
+        case .dark: material.diffuse.contents = UIColor(white: 0.30, alpha: 1)
+        case .pad: material.diffuse.contents = UIColor(white: 0.40, alpha: 1)
         }
         material.specular.contents = UIColor(white: look == .steel ? 0.7 : 0.12, alpha: 1)
         material.shininess = look == .steel ? 0.6 : 0.2

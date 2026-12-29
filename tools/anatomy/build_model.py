@@ -45,7 +45,7 @@ def movement(name):
         pts += [P[k] + R[k] @ np.array([0, -170, -50.0]) for k, b in enumerate(rig.BONES) if b[:4] == "foot"]
         for x in g:
             if x["k"] == "box": pts += [x["c"] + solver.rot((1, 0, 0), x["rx"]) @ (np.array(s) * x["s"] / 2) for s in ((1, 1, 1), (-1, 1, 1), (1, -1, 1), (1, 1, -1), (-1, -1, 1), (-1, 1, -1), (1, -1, -1), (-1, -1, -1))]
-            elif x["r"] not in (5, 38, 9): pts += [e + d * min(x["r"], 90) for e in (x["a"], x["b"]) for d in np.concatenate([np.eye(3), -np.eye(3)])]
+            elif x["r"] not in (5, 38, 9): pts += [e + d * x["r"] for e in (x["a"], x["b"]) for d in np.concatenate([np.eye(3), -np.eye(3)])]
     q, pos = np.array(q), np.array(pos); worst = np.degrees(2 * np.arccos(np.clip(np.abs((q[1:] * q[:-1]).sum(2)), 0, 1))).max(0); b = worst.argmax()
     if worst[b] > 40: print("  jump:", name, rig.BONES[b], round(worst[b]))
     v = np.array(pts) @ cam.T; lo, hi = v.min(0), v.max(0); center = cam.T @ ((lo + hi) / 2); assert np.isfinite(q).all() and np.isfinite(pos).all()

@@ -34,7 +34,9 @@ def cable(x, y, z, each=False, sides="RL"):
         return [cyl(c.g[s], np.array([x, y, z]) * ([1, 1, 1] if s == "R" else MIR), 5) for s in sides]
     return f
 def tower(y, z, x=0): return fixed(cyl((x, y, 0), (x, y, z + 90), 38, "dark"), cyl((x - 40, y, z), (x + 40, y, z), 48, "dark"), box((x, y, 15), (420, 420, 30), m="dark"))
-def arms(px, py, pz): return lambda c: [cyl(c.g[s] + c.axis(s) * 0, np.array([px, py, pz]) * ([1, 1, 1] if s == "R" else MIR), 17, "dark") for s in "RL"]
+def arms(px, py, pz):
+    """A lever for each hand, hanging from the frame of the machine behind the seat."""
+    return lambda c: [cyl(c.g[s], np.array([px, py, pz]) * ([1, 1, 1] if s == "R" else MIR), 17, "dark") for s in "RL"] + [cyl((px - 20, py, pz), (-px + 20, py, pz), 26, "dark"), cyl((0, py, 0), (0, py, pz), 32, "dark")]
 def seat(hip_y, hip_z, back=0, w=330, back_len=720):
     """Seat under the hips and a backrest leaning `back` degrees."""
     g = [box((0, hip_y - 95, hip_z - 112), (w, 430, 60)), cyl((0, hip_y - 60, 0), (0, hip_y - 60, hip_z - 140), 40, "dark"), box((0, hip_y - 60, 14), (420, 560, 28), m="dark")]
@@ -45,7 +47,7 @@ def seat(hip_y, hip_z, back=0, w=330, back_len=720):
 def bench(top=420, y0=-250, y1=960, w=290): return fixed(box((0, (y0 + y1) / 2, top - 32), (w, y1 - y0, 64)), *[cyl((x, y, 0), (x, y, top - 60), 22, "dark") for x in (-110, 110) for y in (y0 + 130, y1 - 130)])
 def pads(where, r=48, half=230):
     """A roller across both legs at a place on the shin or thigh that moves with it."""
-    def f(c): p = c.point(*where); return [cyl(p * [0, 1, 1] - [half, 0, 0], p * [0, 1, 1] + [half, 0, 0], r)]
+    def f(c): p = c.point(*where); return [cyl(p * [0, 1, 1] - [half, 0, 0], p * [0, 1, 1] + [half, 0, 0], r, "pad")]
     return f
 
 def add(i, a, b, *gear, yaw=60, pitch=8, hold=False): ALL[i] = dict(a=a, b={**a, **b}, gear=gear, yaw=yaw, pitch=pitch, hold=hold)
@@ -59,12 +61,12 @@ HANG = dict(hy=-82, hz=1010, f=(-80, 40, 560), kp=(-.1, -1, -.2), fp=35)
 BP = (-.75, .55, -.4)
 
 # --- chest
-A = sit(lean=6); add("machine-chest-press", {**A, "h": (-265, -95, 860), "hp": (-.9, .5, -.35), "ha": IN}, dict(h=(-200, -455, 880)), seat(0, 470, 6), handles(), arms(-330, 130, 1450), yaw=55)
+A = sit(lean=6); add("machine-chest-press", {**A, "h": (-265, -95, 860), "hp": (-.9, .5, -.35), "ha": IN}, dict(h=(-200, -455, 880)), seat(0, 470, 6), handles(), arms(-330, 215, 1450), yaw=55)
 add("barbell-bench-press", {**SUP, "h": (-330, 480, 735), "hp": (-.75, -.35, -.8), "ha": IN}, dict(h=(-300, 545, 1085)), bench(), barbell(), yaw=60, pitch=14)
 A = incline(); add("incline-bench-press", {**A, "h": (-330, 170, 925), "hp": (-.75, -.1, -.9), "ha": IN}, dict(h=(-300, 60, 1335)), seat(0, 470, 55, back_len=800), barbell(), yaw=60, pitch=12)
 add("dumbbell-bench-press", {**SUP, "h": (-345, 490, 745), "hp": (-.8, -.3, -.8), "ha": IN}, dict(h=(-190, 545, 1080)), bench(), dumbbells(), yaw=55, pitch=16)
 add("incline-dumbbell-press", {**A, "h": (-345, 170, 930), "hp": (-.8, -.1, -.9), "ha": IN}, dict(h=(-190, 60, 1330)), seat(0, 470, 55, back_len=800), dumbbells(), yaw=50, pitch=12)
-A = sit(lean=4); add("pec-fly-machine", {**A, "h": (-610, -190, 930), "hp": (-.4, .8, -.4), "ha": UP}, dict(h=(-60, -440, 930), hp=(-1, .1, -.2)), seat(0, 470, 4), handles(95), arms(-300, 160, 1420), yaw=25, pitch=18)
+A = sit(lean=4); add("pec-fly-machine", {**A, "h": (-610, -190, 930), "hp": (-.4, .8, -.4), "ha": UP}, dict(h=(-60, -440, 930), hp=(-1, .1, -.2)), seat(0, 470, 4), handles(95), arms(-300, 215, 1420), yaw=25, pitch=18)
 A = dict(STAND, f=(-120, -200, 58), fL=(120, 60, 58), pitch=12, neck=-8); add("cable-fly", {**A, "h": (-640, -190, 1230), "hp": (-.4, .8, -.5), "ha": UP}, dict(h=(-55, -570, 1010), hp=(-1, .2, -.1)), handles(45), cable(-900, 0, 1750, True), yaw=30)
 P = dict(pitch=78, neck=-22, f=(-90, 640, 105), fp=62, kp=(-.1, 0, -1), ha=IN, hp=(-.7, .7, .1), curl=.12, wrist=0)
 add("push-up", {**P, "hy": -130, "hz": 420, "h": (-250, -610, 35)}, dict(hy=-130, hz=215, pitch=88), fixed(box((0, -50, -8), (760, 1900, 16))), yaw=75, pitch=10)
@@ -120,7 +122,7 @@ L = dict(hy=0, hz=430, pitch=-48, neck=14, fp=-45, kp=(-.35, -1, 1), ha=FWD, h=(
 add("leg-press", {**L, "f": (-150, -330, 760)}, dict(f=(-150, -575, 960)), fixed(box((0, 330, 720), (330, 60, 800), -48), box((0, -20, 330), (340, 330, 60), 8), cyl((-260, 300, 60), (-260, -1050, 1290), 24, "dark"), cyl((260, 300, 60), (260, -1050, 1290), 24, "dark"), box((0, 0, 15), (640, 900, 30), m="dark")),
     lambda c: [box(np.array([0, c.p["f"][1], c.p["f"][2]]) + [0, -75, 65], (560, 40, 420), -45, "dark")], handles(50), yaw=70)
 H = dict(f=(-150, -330, 90), fp=-18, kp=(-.3, -1, .2), out=12, ha=FWD, hp=(-.6, -.2, -1), pitch=-20)
-add("hack-squat", {**H, "hy": -40, "hz": 830, "h": (-280, -10, 1290)}, dict(hy=110, hz=480, h=(-280, 135, 945)), lambda c: [box(c.point("chest", 0) * [0, 1, 1] + rot((1, 0, 0), -20) @ np.array([0, 135, -70]), (340, 60, 900), -20)] + [cyl(c.point("clavicle", 90) * k + [0, 0, 70], c.point("clavicle", 90) * k + [0, 130, 100], 48) for k in ([1, 1, 1], [-1, 1, 1])],
+add("hack-squat", {**H, "hy": -40, "hz": 830, "h": (-280, -10, 1290)}, dict(hy=110, hz=480, h=(-280, 135, 945)), lambda c: [box(c.point("chest", 0) * [0, 1, 1] + rot((1, 0, 0), -20) @ np.array([0, 135, -70]), (340, 60, 900), -20)] + [cyl(c.point("clavicle", 90) * k + [0, 0, 70], c.point("clavicle", 90) * k + [0, 130, 100], 48, "pad") for k in ([1, 1, 1], [-1, 1, 1])],
     fixed(cyl((-250, -40, 40), (-250, 480, 1500), 26, "dark"), cyl((250, -40, 40), (250, 480, 1500), 26, "dark"), box((0, -370, 50), (640, 520, 40), 18, "dark")), handles(), yaw=65)
 X = dict(hy=0, hz=560, pitch=-12, kp=(-.12, -1, .5), h=(-265, -30, 470), ha=FWD, hp=(-.3, 1, .2), out=4)
 add("leg-extension", {**X, "f": (-90, -330, 195)}, dict(f=(-90, -745, 590), fp=-65), seat(0, 560, 12), handles(50), pads(("shin", 270, 85)), yaw=70)
@@ -135,7 +137,7 @@ Kn = lambda s: lambda c: [box(c.point("thigh", 360, 0) * k + np.array([s * 78, 0
 add("hip-adduction", {**Tg, "f": (-430, -330, 170), "kp": (-1, -.8, .5)}, dict(f=(-110, -430, 170), kp=(-.1, -1, .5)), seat(0, 500, 10), handles(50), Kn(1), yaw=12, pitch=20)
 add("hip-abduction", {**Tg, "f": (-110, -430, 170), "kp": (-.1, -1, .5)}, dict(f=(-430, -330, 170), kp=(-1, -.8, .5)), seat(0, 500, 10), handles(50), Kn(-1), yaw=12, pitch=20)
 CR = dict(h=(-230, -230, 1330), hp=(-.6, .2, -1), ha=IN, out=4)
-add("standing-calf-raise", {**CR, "hz": 890, "f": (-90, -66, 120), "fp": -14}, dict(hz=975, h=(-230, -230, 1415), f=(-90, -100, 205), fp=38), fixed(box((0, -205, 45), (560, 190, 90), 0, "dark")), lambda c: [cyl(c.point("clavicle", 110) * k + [0, -110, 62], c.point("clavicle", 110) * k + [0, 120, 62], 46) for k in ([1, 1, 1], [-1, 1, 1])] , handles(), yaw=70)
+add("standing-calf-raise", {**CR, "hz": 890, "f": (-90, -66, 120), "fp": -14}, dict(hz=975, h=(-230, -230, 1415), f=(-90, -100, 205), fp=38), fixed(box((0, -205, 45), (560, 190, 90), 0, "dark")), lambda c: [cyl(c.point("clavicle", 110) * k + [0, -110, 62], c.point("clavicle", 110) * k + [0, 120, 62], 46, "pad") for k in ([1, 1, 1], [-1, 1, 1])] , handles(), yaw=70)
 SC = sit(z=470, feet=-360, wide=-90)
 add("seated-calf-raise", {**SC, "f": (-90, -400, 115), "fp": -14, "h": (-110, -430, 640), "ha": IN, "hp": (-.5, .7, -.2)}, dict(f=(-90, -425, 190), fp=34, h=(-110, -430, 700)), seat(0, 470, None), fixed(box((0, -535, 45), (460, 190, 90), 0, "dark")), pads(("thigh", 360, 105)), yaw=70)
 add("tibialis-raise", {**STAND, "hy": 60, "hz": 815, "pitch": -4, "f": (-95, -150, 58), "fp": 0, "h": (-215, 10, 745)}, dict(fp=-32), fixed(box((0, 225, 800), (900, 60, 1600), 0, "dark")), yaw=70)
