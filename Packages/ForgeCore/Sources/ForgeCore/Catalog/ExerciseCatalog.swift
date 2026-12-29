@@ -24,7 +24,7 @@ public enum ExerciseCatalog {
         ExerciseDefinition(
             id: "incline-bench-press", name: "Wyciskanie sztangi na skosie", category: .chest, equipment: .barbell, kind: .weighted, difficulty: .intermediate,
             isPerSide: false, bodyweightFraction: 0,
-            muscles: [.init(.chest, .primary), .init(.frontDelts, .primary), .init(.triceps, .secondary)],
+            muscles: [.init(.chest, .primary), .init(.frontDelts, .secondary), .init(.triceps, .secondary)],
             instructions: [
                 "Ustaw ławkę pod kątem około 30 stopni.",
                 "Opuść sztangę na górę klatki, łokcie trzymaj pod sztangą.",
@@ -42,7 +42,7 @@ public enum ExerciseCatalog {
         ExerciseDefinition(
             id: "incline-dumbbell-press", name: "Wyciskanie hantli na skosie", category: .chest, equipment: .dumbbell, kind: .weighted, difficulty: .intermediate,
             isPerSide: true, bodyweightFraction: 0,
-            muscles: [.init(.chest, .primary), .init(.frontDelts, .primary), .init(.triceps, .secondary)],
+            muscles: [.init(.chest, .primary), .init(.frontDelts, .secondary), .init(.triceps, .secondary)],
             instructions: [
                 "Ustaw ławkę pod kątem około 30 stopni.",
                 "Opuść hantle po bokach górnej części klatki.",
@@ -150,7 +150,7 @@ public enum ExerciseCatalog {
         ExerciseDefinition(
             id: "chin-up", name: "Podciąganie podchwytem", category: .back, equipment: .bodyweight, kind: .bodyweight, difficulty: .intermediate,
             isPerSide: false, bodyweightFraction: 1,
-            muscles: [.init(.lats, .primary), .init(.biceps, .primary), .init(.rhomboids, .secondary), .init(.traps, .secondary, contribution: 0.6), .init(.forearms, .secondary)],
+            muscles: [.init(.lats, .primary), .init(.biceps, .primary), .init(.rhomboids, .secondary), .init(.traps, .secondary, contribution: 0.6), .init(.rearDelts, .secondary, contribution: 0.5), .init(.forearms, .secondary)],
             instructions: [
                 "Zwiśnij z chwytem na szerokość barków, dłonie do siebie.",
                 "Podciągnij się, aż broda będzie nad drążkiem.",

@@ -41,6 +41,11 @@ final class PhoneLink {
         } else {
             session.transferUserInfo(message)
         }
+        // Without an answer the button comes back. The iPhone ticks a set only once, so a repeated tap is harmless.
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            if reported == set.id { reported = nil }
+        }
     }
 
     #if DEBUG

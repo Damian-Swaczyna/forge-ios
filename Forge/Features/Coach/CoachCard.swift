@@ -14,8 +14,8 @@ struct CoachCard: View {
 
     init(session: SessionRecord) {
         self.session = session
-        let day = Calendar.current.startOfDay(for: session.date)
-        _meals = Query(filter: #Predicate { $0.day == day })
+        let day = DayKey.key(for: session.date)
+        _meals = Query(filter: #Predicate { $0.dayKey == day })
     }
 
     private var isToday: Bool { Calendar.current.isDateInToday(session.date) }
@@ -23,9 +23,12 @@ struct CoachCard: View {
         // "Eat more today" makes no sense for a workout from last week.
         guard isToday else { return [] }
         let eaten = meals.map(\.total).reduce(Macros(), +)
-        return Coach.advice(Coach.Context(now: .now, history: store.sessions, eaten: eaten.kcal > 0 ? eaten : nil, target: profiles.first?.targets ?? Macros(),
-                                          sleepHours: sleepHours, weighting: settings.values.weighting, weeklySetTarget: settings.values.weeklySetTarget))
+        var context = Coach.Context(now: .now, history: store.sessions, eaten: eaten.kcal > 0 ? eaten : nil, target: profiles.first?.targets ?? Macros(),
+                                    sleepHours: sleepHours, weighting: settings.values.weighting, weeklySetTarget: settings.values.weeklySetTarget)
+        context.isProteinIncomplete = isProteinIncomplete
+        return Coach.advice(context)
     }
+    private var isProteinIncomplete: Bool { meals.contains { $0.gaps(.protein) > 0 } }
     private var steps: [NextStep] {
         var seen = Set<String>()
         return session.exercises.filter { seen.insert($0.exerciseID).inserted }.compactMap { store.nextStep(for: $0.exerciseID, after: session) }
@@ -72,7 +75,7 @@ struct CoachCard: View {
     /// Says which advice is missing for lack of data.
     private var missing: String? {
         var parts: [String] = []
-        if meals.allSatisfy({ $0.total.kcal <= 0 }) { parts.append("posiłków zapisanych dzisiaj") } else if (profiles.first?.targetProtein ?? 0) <= 0 { parts.append("celu białka w profilu") }
+        if meals.allSatisfy({ $0.total.kcal <= 0 }) { parts.append("posiłków zapisanych dzisiaj") } else if (profiles.first?.targetProtein ?? 0) <= 0 { parts.append("celu białka w profilu") } else if isProteinIncomplete { parts.append("białka w części dzisiejszych produktów") }
         if sleepHours == nil { parts.append("snu z Apple Zdrowia") }
         return parts.isEmpty ? nil : "Bez rady, bo brakuje danych: \(parts.joined(separator: ", "))."
     }

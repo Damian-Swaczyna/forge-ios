@@ -3,24 +3,28 @@ import SwiftData
 import ForgeCore
 
 struct NutritionView: View {
-    @State private var day = Calendar.current.startOfDay(for: .now)
+    @Environment(AppRouter.self) private var router
+    @State private var dayKey = DayKey.key(for: .now)
     @State private var isAdding = false
 
+    private var day: Date { DayKey.date(from: dayKey) ?? .now }
+
     var body: some View {
+        let isToday = dayKey == router.today
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 HStack {
                     Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.accessibilityLabel("Poprzedni dzień")
                     Spacer()
-                    Text(Calendar.current.isDateInToday(day) ? "Dzisiaj" : day.formatted(.dateTime.weekday(.wide).day().month())).font(.headline)
+                    Text(isToday ? "Dzisiaj" : day.formatted(.dateTime.weekday(.wide).day().month())).font(.headline)
                     Spacer()
                     Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-                        .disabled(Calendar.current.isDateInToday(day)).opacity(Calendar.current.isDateInToday(day) ? 0.3 : 1).accessibilityLabel("Następny dzień")
+                        .disabled(isToday).opacity(isToday ? 0.3 : 1).accessibilityLabel("Następny dzień")
                 }
                 .tint(Color.forgeAccentText)
-                DayNutrition(day: day).id(day)
+                DayNutrition(dayKey: dayKey).id(dayKey)
                 Button { isAdding = true } label: { Label("Dodaj jedzenie", systemImage: "plus") }.buttonStyle(.forgePrimary)
-                WeekCaloriesCard()
+                WeekCaloriesCard().id(router.today)
                 NavigationLink { NutritionHistoryView() } label: { Label("Historia i wykresy", systemImage: "chart.bar.xaxis") }.buttonStyle(.forgeSecondary)
             }
             .padding(Space.l)
@@ -29,9 +33,10 @@ struct NutritionView: View {
         .navigationTitle("Dieta")
         .toolbar { Button("Dodaj jedzenie", systemImage: "plus") { isAdding = true }.tint(Color.forgeAccentText) }
         .sheet(isPresented: $isAdding) { AddFoodView(day: day) }
+        .onChange(of: router.today) { old, new in if dayKey == old { dayKey = new } }
     }
 
-    private func move(_ days: Int) { day = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day }
+    private func move(_ days: Int) { dayKey = DayKey.key(for: Calendar.current.date(byAdding: .day, value: days, to: day) ?? day) }
 }
 
 private struct DayNutrition: View {
@@ -40,8 +45,8 @@ private struct DayNutrition: View {
     @Environment(\.modelContext) private var context
     @State private var editing: FoodEntry?
 
-    init(day: Date) {
-        _meals = Query(filter: #Predicate { $0.day == day }, sort: \.order)
+    init(dayKey: Int) {
+        _meals = Query(filter: #Predicate { $0.dayKey == dayKey }, sort: \.order)
     }
 
     var body: some View {
@@ -66,7 +71,8 @@ private struct DayNutrition: View {
                 macro("Tłuszcz", total.fat, target.fat, .seriesFat)
             }
             MacroShareBar(macros: total)
-            if total.fiber > 0 { Text("Błonnik: \(NumberText.short(total.fiber)) g").font(.footnote).foregroundStyle(Color.forgeSecondary) }
+            if !meals.isEmpty { Text(fiberText(total.fiber)).font(.footnote).foregroundStyle(Color.forgeSecondary) }
+            if let note = gapNote { Label(note, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Color.seriesFat) }
         }
         .forgeCard()
 
@@ -79,7 +85,7 @@ private struct DayNutrition: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.name).multilineTextAlignment(.leading)
-                                Text("\(entry.amount > 0 ? "\(NumberText.short(entry.amount)) \(entry.unit) · " : "")białko \(NumberText.short(entry.protein)) g")
+                                Text("\(entry.amount > 0 ? "\(NumberText.short(entry.amount)) \(entry.unit) · " : "")białko \(entry.unknown.contains(.protein) ? "nieznane" : "\(NumberText.short(entry.protein)) g")")
                                     .font(.footnote).foregroundStyle(Color.forgeSecondary)
                             }
                             Spacer()
@@ -93,6 +99,20 @@ private struct DayNutrition: View {
             .forgeCard()
         }
         .sheet(item: $editing) { EntryEditor(entry: $0) }
+    }
+
+    private func fiberText(_ total: Double) -> String {
+        let gaps = meals.map { $0.gaps(.fiber) }.reduce(0, +), all = meals.map { $0.entries?.count ?? 0 }.reduce(0, +)
+        if gaps == all { return "Błonnik: brak danych" }
+        return "Błonnik: \(gaps > 0 ? "co najmniej " : "")\(NumberText.short(total)) g"
+    }
+
+    /// Says that a total is too low, because some food has no value for it.
+    private var gapNote: String? {
+        let missing = [Nutrient.kcal, .protein, .carbs, .fat].filter { n in meals.contains { $0.gaps(n) > 0 } }
+        guard !missing.isEmpty else { return nil }
+        let count = meals.flatMap { $0.entries ?? [] }.count { !$0.unknown.isDisjoint(with: missing) }
+        return "Suma jest niepełna: \(Plural.text(count, "wpis", "wpisy", "wpisów")) bez danych (\(missing.map(\.title).joined(separator: ", ")))."
     }
 
     private func macro(_ title: String, _ value: Double, _ target: Double, _ color: Color) -> some View {
@@ -114,15 +134,16 @@ private struct WeekCaloriesCard: View {
     @Query private var meals: [Meal]
     @Query private var profiles: [UserProfile]
     init() {
-        let start = TimeRange.week.start(from: .now) ?? .now
-        _meals = Query(filter: #Predicate { $0.day >= start })
+        let start = DayKey.key(for: TimeRange.week.start(from: .now) ?? .now)
+        _meals = Query(filter: #Predicate { $0.dayKey >= start })
     }
     var body: some View {
         if !meals.isEmpty {
             let calendar = Calendar.current
             let bars = (0..<7).reversed().compactMap { back -> BarSeriesChart.Bar? in
                 guard let day = calendar.date(byAdding: .day, value: -back, to: calendar.startOfDay(for: .now)) else { return nil }
-                return .init(date: day, value: meals.filter { $0.day == day }.map(\.total.kcal).reduce(0, +))
+                let key = DayKey.key(for: day)
+                return .init(date: day, value: meals.filter { $0.dayKey == key }.map(\.total.kcal).reduce(0, +))
             }
             let goal = profiles.first?.targetKcal ?? 0
             VStack(alignment: .leading, spacing: Space.m) {
@@ -145,10 +166,11 @@ private struct EntryEditor: View {
                 if entry.amount > 0 {
                     NumberRow(label: "Ilość", unit: entry.unit, value: amount, maximum: 5000) { amount = $0 }
                 }
-                LabeledContent("Kalorie", value: "\(Int(shown.kcal.rounded())) kcal")
-                LabeledContent("Białko", value: "\(NumberText.short(shown.protein)) g")
-                LabeledContent("Węglowodany", value: "\(NumberText.short(shown.carbs)) g")
-                LabeledContent("Tłuszcz", value: "\(NumberText.short(shown.fat)) g")
+                LabeledContent("Kalorie", value: text(.kcal, shown.kcal))
+                LabeledContent("Białko", value: text(.protein, shown.protein))
+                LabeledContent("Węglowodany", value: text(.carbs, shown.carbs))
+                LabeledContent("Tłuszcz", value: text(.fat, shown.fat))
+                LabeledContent("Błonnik", value: text(.fiber, shown.fiber))
                 Button("Usuń wpis", role: .destructive) {
                     dismiss()
                     NutritionStore(context: context).delete(entry)
@@ -172,6 +194,9 @@ private struct EntryEditor: View {
         }
         .tint(Color.forgeAccentText)
         .presentationDetents([.medium])
+    }
+    private func text(_ nutrient: Nutrient, _ value: Double) -> String {
+        entry.unknown.contains(nutrient) ? "brak danych" : nutrient == .kcal ? "\(Int(value.rounded())) kcal" : "\(NumberText.short(value)) g"
     }
     private var shown: Macros { entry.amount > 0 && amount > 0 ? entry.macros.scaled(toAmount: 100 * amount / entry.amount) : entry.macros }
 }

@@ -74,6 +74,7 @@ final class HealthSync {
         let year = calendar.date(byAdding: .year, value: -1, to: today) ?? today
         let twoWeeks = calendar.date(byAdding: .day, value: -14, to: today) ?? today
         let recent = full ? year : lastSync.map { max(year, min(twoWeeks, calendar.startOfDay(for: $0))) } ?? year
+        var isStoring = false
         do {
             // An anchor taken while access was refused would hide older workouts, so it only counts once something was imported.
             let hasWorkouts = try context.fetchCount(FetchDescriptor<HealthWorkout>()) > 0
@@ -85,6 +86,9 @@ final class HealthSync {
             for kind in [MeasurementKind.weight, .bodyFat, .waist] { body[kind] = try await reader.body(kind, from: recent) }
             // Disconnected while reading.
             guard isConnected else { return }
+            // What the user typed meanwhile must survive a rollback.
+            try context.save()
+            isStoring = true
 
             try store(changes, isComplete: anchor == nil, from: year)
             for (kind, samples) in days { try store(samples, kind: kind, from: recent) }
@@ -102,7 +106,7 @@ final class HealthSync {
             if weightChanged { workouts.rebuildHistory() }
             reconcile()
         } catch {
-            context.rollback()
+            if isStoring { context.rollback() }
             errorMessage = Self.text(for: error)
         }
     }

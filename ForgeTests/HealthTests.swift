@@ -57,6 +57,21 @@ struct HealthTests {
     }
     private func all<T: PersistentModel>(_ type: T.Type, _ s: AppServices) throws -> [T] { try s.container.mainContext.fetch(FetchDescriptor<T>()) }
 
+    @Test func aFailedSyncKeepsWhatWasTyped() async throws {
+        let s = try services()
+        await s.health.connect()
+        let workout = s.workouts.start(name: "Nogi", exercises: [try #require(try all(Exercise.self, s).first)])
+        let set = try #require(workout.orderedItems.first?.orderedSets.first)
+        set.reps = 11
+        fake.error = CocoaError(.fileReadUnknown)
+        await s.health.sync()
+        #expect(s.health.errorMessage != nil && set.reps == 11 && s.workouts.active?.id == workout.id)
+        // Until there is data again, the next try works as usual.
+        fake.error = nil
+        await s.health.sync()
+        #expect(s.health.errorMessage == nil && set.reps == 11)
+    }
+
     @Test func watchRecordingIsLinkedNotListedTwice() async throws {
         let s = try services()
         let start = day(2).addingTimeInterval(36_000)

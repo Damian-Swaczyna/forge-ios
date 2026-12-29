@@ -27,6 +27,16 @@ final class WorkoutStore {
         self.settings = settings
         self.notifications = notifications
         reload()
+        resumeRest()
+    }
+
+    /// The countdown goes on after iOS closed the app during a break.
+    private func resumeRest() {
+        guard settings.values.autoRest, let active,
+              let last = active.orderedItems.flatMap(\.orderedSets).filter({ $0.isCompleted && $0.completedAt != nil }).max(by: { $0.completedAt! < $1.completedAt! }),
+              let start = last.completedAt, let seconds = last.item?.restSeconds, seconds > 0 else { return }
+        let end = start.addingTimeInterval(Double(seconds))
+        if end > .now { rest = Rest(startedAt: start, endsAt: end) }
     }
 
     /// Picks up an unfinished workout after the app was closed and refreshes the snapshots.
@@ -93,7 +103,7 @@ final class WorkoutStore {
             let item = WorkoutExercise(exercise: exercise, order: order, restSeconds: settings.values.defaultRest)
             context.insert(item)
             item.workout = workout
-            let previous = previousPerformance(of: exercise.slug, before: workout)?.sets ?? []
+            let previous = previousPerformance(of: exercise.slug, kind: exercise.kind, before: workout)?.sets ?? []
             let count = previous.isEmpty ? 3 : previous.count
             for n in 0..<count {
                 // Weight is prefilled from last time. Reps are left to the user, with last time shown as a hint.
@@ -177,11 +187,16 @@ final class WorkoutStore {
         notifications.scheduleRest(at: rest.endsAt)
     }
 
+    /// After this long without a set, a workout counts as forgotten and ends at its last set.
+    static let forgottenAfter: TimeInterval = 3 * 3600
+
     /// Ends the running workout. Unticked sets and exercises without a completed set are dropped.
     @discardableResult
     func finish() -> Workout? {
         guard let workout = active, workout.hasCompletedSets else { return nil }
-        workout.endedAt = max(.now, workout.startedAt)
+        let last = workout.orderedItems.flatMap(\.orderedSets).compactMap { $0.isCompleted ? $0.completedAt : nil }.max()
+        let end = last.map { Date.now.timeIntervalSince($0) > Self.forgottenAfter ? $0 : .now } ?? .now
+        workout.endedAt = max(end, workout.startedAt)
         workout.bodyweightKg = (try? weightHistory()).flatMap { Self.weight(on: .now, in: $0) }
         stopRest()
         commitEdits(workout)
@@ -190,6 +205,16 @@ final class WorkoutStore {
 
     /// Cleans up a finished workout after it was edited, then refreshes records.
     func commitEdits(_ workout: Workout) {
+        // Unticking everything must not erase the workout. Deleting it is a separate, confirmed step.
+        guard workout.hasCompletedSets else {
+            for set in workout.orderedItems.flatMap(\.orderedSets) where (set.reps > 0 || set.seconds > 0) { set.isCompleted = true }
+            save()
+            rebuildHistory()
+            errorMessage = workout.hasCompletedSets
+                ? "Trening musi mieć co najmniej jedną zaliczoną serię, więc serie znów są odhaczone. Cały trening usuniesz w menu treningu."
+                : "Ten trening nie ma już żadnej serii. Dodaj ją albo usuń trening w menu treningu."
+            return
+        }
         for item in workout.orderedItems {
             for set in item.orderedSets where !set.isCompleted { context.delete(set) }
             if !item.orderedSets.contains(where: \.isCompleted) { context.delete(item) }
@@ -228,22 +253,25 @@ final class WorkoutStore {
 
     // MARK: Lookups
 
-    /// The latest earlier workout with completed sets of this exercise.
-    func previousPerformance(of slug: String, before workout: Workout? = nil) -> (date: Date, sets: [SetRecord], kind: ExerciseKind)? {
+    /// The snapshot all screens show, with the body weight of that day.
+    func record(for workout: Workout) -> SessionRecord { sessions.first { $0.id == workout.id } ?? workout.record }
+
+    /// The latest earlier workout with completed sets of this exercise, logged in the same way.
+    func previousPerformance(of slug: String, kind: ExerciseKind? = nil, before workout: Workout? = nil) -> (date: Date, sets: [SetRecord], kind: ExerciseKind)? {
         let limit = workout?.startedAt ?? .distantFuture
         for session in sessions where session.date < limit && session.id != workout?.id {
-            guard let match = session.exercises.first(where: { $0.exerciseID == slug && !$0.workingSets.isEmpty }) else { continue }
+            guard let match = session.performance(of: slug, kind: kind) else { continue }
             return (session.date, match.workingSets, match.kind)
         }
         return nil
     }
 
     /// What to use for an exercise in the workout that follows `session`, or in the next one of all.
-    func nextStep(for slug: String, after session: SessionRecord? = nil, before workout: Workout? = nil) -> NextStep? {
+    func nextStep(for slug: String, kind: ExerciseKind? = nil, after session: SessionRecord? = nil, before workout: Workout? = nil) -> NextStep? {
         let limit = session?.date ?? workout?.startedAt ?? .distantFuture
         let past = sessions.filter { (session == nil ? $0.date < limit : $0.date <= limit) && $0.id != workout?.id }
-            .lazy.compactMap { $0.exercises.first { $0.exerciseID == slug && !$0.workingSets.isEmpty } }.prefix(2)
-        return past.first.flatMap { Coach.nextStep(for: $0, previous: past.dropFirst().first, unit: settings.values.weightUnit) }
+            .lazy.compactMap { $0.performance(of: slug, kind: kind) }.prefix(2)
+        return past.first.flatMap { last in Coach.nextStep(for: last, previous: past.dropFirst().first.flatMap { $0.kind == last.kind ? $0 : nil }, unit: settings.values.weightUnit) }
     }
 
     /// Puts the suggested weight into the sets that are not done yet.

@@ -22,6 +22,12 @@ enum SeedService {
             if Set(exercise.involvements) != Set(d.muscles) { exercise.setInvolvements(d.muscles, in: context) }
         }
         if try context.fetchCount(FetchDescriptor<UserProfile>()) == 0 { context.insert(UserProfile()) }
+        try fillDayKeys(context)
         try context.save()
+    }
+
+    /// Meals from before database version 3 only have the moment of midnight.
+    private static func fillDayKeys(_ context: ModelContext) throws {
+        for meal in try context.fetch(FetchDescriptor<Meal>(predicate: #Predicate { $0.dayKey == 0 })) { meal.dayKey = DayKey.key(forStoredMidnight: meal.day) }
     }
 }

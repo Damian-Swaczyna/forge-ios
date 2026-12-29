@@ -75,6 +75,8 @@ final class AppSettings {
         var healthLastSync: Date?
         /// Where the last Apple Health workout import ended.
         var healthAnchor: Data?
+        /// When an encrypted backup was last saved.
+        var lastBackup: Date?
     }
 
     private(set) var values: Values
@@ -101,6 +103,32 @@ final class AppSettings {
     func update(_ change: (inout Values) -> Void) {
         change(&values)
         if let data = try? JSONEncoder().encode(values) { defaults.set(data, forKey: Self.key) }
+    }
+
+    /// Preferences for a backup, without what belongs to this phone only.
+    func backupData() -> Data? {
+        var copy = values
+        copy.healthConnected = false
+        copy.healthAskedForSleep = false
+        copy.healthLastSync = nil
+        copy.healthAnchor = nil
+        copy.lastBackup = nil
+        return try? JSONEncoder().encode(copy)
+    }
+
+    /// Takes over the preferences of a backup. The link to Apple Health stays as it is on this phone.
+    func restore(_ data: Data) {
+        guard let new = Self.decode(data) else { return }
+        update {
+            let old = $0
+            $0 = new
+            $0.didOnboard = true
+            $0.healthConnected = old.healthConnected
+            $0.healthAskedForSleep = old.healthAskedForSleep
+            $0.healthLastSync = old.healthLastSync
+            $0.healthAnchor = old.healthAnchor
+            $0.lastBackup = old.lastBackup
+        }
     }
 
     func binding<T>(_ path: WritableKeyPath<Values, T>) -> Binding<T> {

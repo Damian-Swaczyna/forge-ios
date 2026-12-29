@@ -147,8 +147,12 @@ struct ExerciseEditor: View {
     @State private var difficulty = Difficulty.beginner
     @State private var isPerSide = false
     @State private var liftsBody = true
+    /// Share of the body weight that is lifted, for example 0.64 in a push-up.
+    @State private var bodyFraction = 1.0
     @State private var instructions = ""
     @State private var roles: [MuscleGroup: MuscleRole] = [:]
+    /// How strongly a muscle works in its role. Kept as long as the role stays the same.
+    @State private var shares: [MuscleInvolvement] = []
     @State private var photo: PhotosPickerItem?
     @State private var imageData: Data?
     @State private var error: String?
@@ -236,11 +240,13 @@ struct ExerciseEditor: View {
         applied = suggestion
         category = suggestion.category
         roles = Dictionary(suggestion.muscles.map { ($0.muscle, $0.role) }, uniquingKeysWith: { a, _ in a })
+        shares = suggestion.muscles
         guard let model = suggestion.model else { return }
         equipment = model.equipment
         kind = model.kind
         isPerSide = model.isPerSide
         liftsBody = model.bodyweightFraction > 0
+        bodyFraction = liftsBody ? model.bodyweightFraction : 1
     }
 
     private func load() {
@@ -253,8 +259,10 @@ struct ExerciseEditor: View {
         difficulty = exercise.difficulty
         isPerSide = exercise.isPerSide
         liftsBody = exercise.bodyweightFraction > 0
+        bodyFraction = liftsBody ? exercise.bodyweightFraction : 1
         instructions = exercise.instructions.joined(separator: "\n")
-        roles = Dictionary(exercise.involvements.map { ($0.muscle, $0.role) }, uniquingKeysWith: { a, _ in a })
+        shares = exercise.involvements
+        roles = Dictionary(shares.map { ($0.muscle, $0.role) }, uniquingKeysWith: { a, _ in a })
         imageData = exercise.imageData
     }
 
@@ -268,10 +276,12 @@ struct ExerciseEditor: View {
         target.kind = kind
         target.difficulty = difficulty
         target.isPerSide = kind == .weighted && isPerSide
-        target.bodyweightFraction = kind == .assisted || (kind == .bodyweight && liftsBody) ? 1 : 0
+        target.bodyweightFraction = kind == .assisted || (kind == .bodyweight && liftsBody) ? bodyFraction : 0
         target.instructions = instructions.split(separator: "\n").map(String.init)
         target.imageData = imageData
-        target.setInvolvements(MuscleGroup.allCases.compactMap { m in roles[m].map { MuscleInvolvement(m, $0) } }, in: context)
+        target.setInvolvements(MuscleGroup.allCases.compactMap { m in roles[m].map { role in
+            MuscleInvolvement(m, role, contribution: shares.first { $0.muscle == m && $0.role == role }?.contribution ?? 1)
+        } }, in: context)
         do {
             try context.save()
             onSave(target)

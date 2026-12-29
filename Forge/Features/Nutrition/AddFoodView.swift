@@ -42,14 +42,17 @@ struct AddFoodView: View {
                     }
                     ForEach(results) { product in
                         Button { route = .amount(product) } label: {
-                            ProductRow(name: product.name, brand: product.brand, per100: product.per100, unit: product.unit, isFavorite: product.isFavorite)
+                            ProductRow(name: product.name, brand: product.brand, per100: product.per100, unknown: product.unknown, unit: product.unit, isFavorite: product.isFavorite)
                         }
                         .swipeActions {
                             Button("Usuń", role: .destructive) { store.delete(product) }
                             Button("Edytuj") { route = .edit(product) }
                         }
                         .swipeActions(edge: .leading) {
-                            Button(product.isFavorite ? "Zwykły" : "Ulubiony") { product.isFavorite.toggle() }.tint(.seriesProtein)
+                            Button(product.isFavorite ? "Zwykły" : "Ulubiony") {
+                                product.isFavorite.toggle()
+                                context.commit()
+                            }.tint(.seriesProtein)
                         }
                     }
                 }
@@ -88,7 +91,7 @@ struct AddFoodView: View {
                 }
                 ForEach(found) { product in
                     Button { route = .picked(product, store: store) } label: {
-                        ProductRow(name: product.name, brand: product.brand, per100: product.per100, unit: product.isLiquid ? "ml" : "g", needsReview: product.needsReview)
+                        ProductRow(name: product.name, brand: product.brand, per100: product.per100, unknown: Set(product.missing), unit: product.isLiquid ? "ml" : "g", needsReview: product.needsReview)
                     }
                 }
             }
@@ -108,8 +111,8 @@ struct AddFoodView: View {
         case .edit(let product): ProductEditor(seed: .edit(product)) { _ in self.route = nil }
         case .scan: BarcodeView { self.route = $0 }
         case .quick:
-            QuickEntryView { name, macros in
-                store.logQuick(name: name, macros: macros, in: meal())
+            QuickEntryView { name, macros, unknown in
+                store.logQuick(name: name, macros: macros, unknown: unknown, in: meal())
                 dismiss()
             }
         }
@@ -158,6 +161,7 @@ private struct ProductRow: View {
     let name: String
     let brand: String
     let per100: Macros
+    let unknown: Set<Nutrient>
     let unit: String
     var isFavorite = false
     var needsReview = false
@@ -166,7 +170,7 @@ private struct ProductRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).multilineTextAlignment(.leading)
                 if !brand.isEmpty { Text(brand).font(.footnote).foregroundStyle(Color.forgeSecondary) }
-                Text(needsReview ? "Niepełne wartości, uzupełnij z etykiety" : "\(Int(per100.kcal.rounded())) kcal, białko \(NumberText.short(per100.protein)) g / 100 \(unit)")
+                Text(needsReview ? "Niepełne wartości, uzupełnij z etykiety" : "\(Int(per100.kcal.rounded())) kcal, białko \(unknown.contains(.protein) ? "nieznane" : "\(NumberText.short(per100.protein)) g") / 100 \(unit)")
                     .font(.footnote).foregroundStyle(needsReview ? Color.seriesFat : Color.forgeSecondary)
             }
             Spacer()
@@ -178,14 +182,19 @@ private struct ProductRow: View {
 }
 
 private struct QuickEntryView: View {
-    let onLog: (String, Macros) -> Void
+    let onLog: (String, Macros, Set<Nutrient>) -> Void
     @State private var name = ""
     @State private var macros = Macros()
+    @State private var unknown = Set(Nutrient.allCases)
     var body: some View {
         Form {
             TextField("Nazwa (opcjonalnie)", text: $name)
-            MacroSection(title: "Wartości całej porcji", macros: $macros, limitsToWeight: false)
-            Button("Dodaj") { onLog(name.isEmpty ? "Szybki wpis" : name, macros) }.buttonStyle(.forgePrimary).disabled(macros.kcal <= 0)
+            MacroSection(title: "Wartości całej porcji", macros: $macros, unknown: $unknown, limitsToWeight: false)
+            Button("Dodaj") {
+                let (values, gaps) = EnteredMacros.completed(macros, unknown: unknown)
+                onLog(name.isEmpty ? "Szybki wpis" : name, values, gaps)
+            }
+            .buttonStyle(.forgePrimary).disabled(!EnteredMacros.isEnough(macros, unknown: unknown))
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         }
         .forgeScreen()
@@ -194,23 +203,54 @@ private struct QuickEntryView: View {
     }
 }
 
+/// Rules for values typed in by hand. An empty field is unknown, a typed 0 is a real zero.
+enum EnteredMacros {
+    /// Calories are needed, or all three macros to work them out.
+    static func isEnough(_ macros: Macros, unknown: Set<Nutrient>) -> Bool {
+        !unknown.contains(.kcal) || (unknown.isDisjoint(with: [.protein, .carbs, .fat]) && macros.energyFromMacros > 0)
+    }
+    static func completed(_ macros: Macros, unknown: Set<Nutrient>) -> (Macros, Set<Nutrient>) {
+        guard unknown.contains(.kcal), unknown.isDisjoint(with: [.protein, .carbs, .fat]) else { return (macros, unknown) }
+        var out = macros
+        out.kcal = macros.energyFromMacros.rounded()
+        return (out, unknown.subtracting([.kcal]))
+    }
+}
+
 struct MacroSection: View {
     let title: String
     @Binding var macros: Macros
+    @Binding var unknown: Set<Nutrient>
     let limitsToWeight: Bool
     var body: some View {
         Section {
-            NumberRow(label: "Kalorie", unit: "kcal", value: macros.kcal) { macros.kcal = $0 }
-            NumberRow(label: "Białko", unit: "g", value: macros.protein) { macros.protein = $0 }
-            NumberRow(label: "Węglowodany", unit: "g", value: macros.carbs) { macros.carbs = $0 }
-            NumberRow(label: "Tłuszcz", unit: "g", value: macros.fat) { macros.fat = $0 }
-            NumberRow(label: "Błonnik", unit: "g", value: macros.fiber) { macros.fiber = $0 }
+            row("Kalorie", "kcal", .kcal, \.kcal)
+            row("Białko", "g", .protein, \.protein)
+            row("Węglowodany", "g", .carbs, \.carbs)
+            row("Tłuszcz", "g", .fat, \.fat)
+            row("Błonnik", "g", .fiber, \.fiber)
         } header: { Text(title) } footer: {
             if limitsToWeight, macros.protein + macros.carbs + macros.fat > 101 {
                 Text("Suma białka, węglowodanów i tłuszczu nie może przekraczać 100 g.").foregroundStyle(Color.forgeDanger)
-            } else if macros.looksInconsistent {
+            } else if unknown.isDisjoint(with: Nutrient.main), macros.looksInconsistent {
                 Text("Z makro wychodzi około \(Int(macros.energyFromMacros)) kcal. Sprawdź, czy wartości są dobrze przepisane.").foregroundStyle(Color.seriesFat)
+            } else {
+                Text("Puste pole znaczy „nie wiem”. Jeśli czegoś nie ma, wpisz 0.")
             }
         }
     }
+
+    private func row(_ label: String, _ unit: String, _ nutrient: Nutrient, _ path: WritableKeyPath<Macros, Double>) -> some View {
+        NumberRow(label: label, unit: unit, value: macros[keyPath: path], isEmpty: unknown.contains(nutrient), onClear: {
+            macros[keyPath: path] = 0
+            unknown.insert(nutrient)
+        }) {
+            macros[keyPath: path] = $0
+            unknown.remove(nutrient)
+        }
+    }
+}
+
+extension Nutrient {
+    static let main: Set<Nutrient> = [.kcal, .protein, .carbs, .fat]
 }

@@ -1,18 +1,24 @@
 import Foundation
 
-/// A product as described by an outside database. The values were typed in by volunteers, so nothing here is taken for granted.
-public struct RemoteProduct: Hashable, Sendable, Identifiable {
-    public enum Nutrient: String, CaseIterable, Sendable {
-        case kcal, protein, carbs, fat
-        public var title: String {
-            switch self {
-            case .kcal: "kalorie"
-            case .protein: "białko"
-            case .carbs: "węglowodany"
-            case .fat: "tłuszcz"
-            }
+public enum Nutrient: String, Codable, CaseIterable, Sendable {
+    case kcal, protein, carbs, fat, fiber
+    public var title: String {
+        switch self {
+        case .kcal: "kalorie"
+        case .protein: "białko"
+        case .carbs: "węglowodany"
+        case .fat: "tłuszcz"
+        case .fiber: "błonnik"
         }
     }
+
+    /// "protein,fiber", for the database.
+    public static func text(_ list: Set<Nutrient>) -> String { allCases.filter(list.contains).map(\.rawValue).joined(separator: ",") }
+    public static func list(_ text: String) -> Set<Nutrient> { Set(text.split(separator: ",").compactMap { Nutrient(rawValue: String($0)) }) }
+}
+
+/// A product as described by an outside database. The values were typed in by volunteers, so nothing here is taken for granted.
+public struct RemoteProduct: Hashable, Sendable, Identifiable {
 
     public var barcode: String
     public var name: String
@@ -40,8 +46,10 @@ public struct RemoteProduct: Hashable, Sendable, Identifiable {
         let grams = [per100.protein, per100.carbs, per100.fat, per100.fiber]
         return per100.kcal < 0 || per100.kcal > 905 || grams.contains { $0 < 0 || $0 > 100 } || per100.protein + per100.carbs + per100.fat > 101
     }
+    /// Labels often leave out fibre, so a product without it is still complete.
+    public var missingFromLabel: [Nutrient] { missing.filter { $0 != .fiber } }
     /// The user has to look at the values before they can be logged.
-    public var needsReview: Bool { !missing.isEmpty || isImpossible || name.isEmpty }
+    public var needsReview: Bool { !missingFromLabel.isEmpty || isImpossible || name.isEmpty }
 }
 
 enum OpenFoodFactsParser {
@@ -52,11 +60,11 @@ enum OpenFoodFactsParser {
         let nutriments = json["nutriments"] as? [String: Any] ?? [:]
         func value(_ key: String) -> Double? { number(nutriments["\(key)_100g"]) }
         let kcal = value("energy-kcal") ?? (value("energy-kj") ?? value("energy")).map { $0 / 4.184 }
-        let known: [(RemoteProduct.Nutrient, Double?)] = [(.kcal, kcal), (.protein, value("proteins")), (.carbs, value("carbohydrates")), (.fat, value("fat"))]
+        let known: [(Nutrient, Double?)] = [(.kcal, kcal), (.protein, value("proteins")), (.carbs, value("carbohydrates")), (.fat, value("fat")), (.fiber, value("fiber"))]
         let serving = number(json["serving_quantity"])
         return RemoteProduct(
             barcode: barcode, name: name, brand: brand(json["brands"]), isLiquid: isLiquid(json),
-            per100: Macros(kcal: rounded(kcal), protein: rounded(known[1].1), carbs: rounded(known[2].1), fat: rounded(known[3].1), fiber: rounded(value("fiber"))),
+            per100: Macros(kcal: rounded(kcal), protein: rounded(known[1].1), carbs: rounded(known[2].1), fat: rounded(known[3].1), fiber: rounded(known[4].1)),
             missing: known.filter { $0.1 == nil }.map(\.0),
             serving: serving.flatMap { (1...2000).contains($0) ? $0 : nil })
     }

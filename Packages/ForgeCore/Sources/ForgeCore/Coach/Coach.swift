@@ -44,6 +44,8 @@ public enum Coach {
         public var history: [SessionRecord]
         /// Logged today. Nil when nothing was logged.
         public var eaten: Macros?
+        /// Some of the food has no protein value, so the total is too low.
+        public var isProteinIncomplete = false
         public var target: Macros
         /// Hours asleep in the last night. Nil without data.
         public var sleepHours: Double?
@@ -77,7 +79,7 @@ public enum Coach {
     }
 
     private static func protein(_ c: Context) -> Advice? {
-        guard let eaten = c.eaten, eaten.kcal > 0, c.target.protein > 0 else { return nil }
+        guard let eaten = c.eaten, eaten.kcal > 0, !c.isProteinIncomplete, c.target.protein > 0 else { return nil }
         let left = c.target.protein - eaten.protein
         guard left >= max(10, c.target.protein * 0.1) else { return nil }
         return Advice(id: "protein", topic: .protein, title: "Zjedz jeszcze około \(Int((left / 5).rounded() * 5)) g białka",

@@ -6,12 +6,14 @@ import ForgeCore
 /// Nutrition over time. Only days with something logged count, because an empty day is unknown and not zero.
 struct NutritionProgress: View {
     let range: TimeRange
-    @Query(sort: \Meal.day) private var meals: [Meal]
+    @Query(sort: \Meal.dayKey) private var meals: [Meal]
     @Query private var profiles: [UserProfile]
 
     struct Day: Hashable {
         var date: Date
         var macros: Macros
+        /// Some food of the day has no protein value.
+        var hasGaps = false
     }
 
     var body: some View {
@@ -37,6 +39,11 @@ struct NutritionProgress: View {
                     }
                     .font(.footnote).foregroundStyle(Color.forgeSecondary)
                 }
+                let incomplete = days.count(where: \.hasGaps)
+                if incomplete > 0 {
+                    Text("Białko może być zaniżone: \(Plural.text(incomplete, "dzień", "dni", "dni")) z produktami bez tej wartości.")
+                        .font(.footnote).foregroundStyle(Color.seriesFat)
+                }
             }
             .forgeCard()
             chart("Kalorie", days, \.kcal, target.kcal, "kcal", isDaily)
@@ -51,9 +58,9 @@ struct NutritionProgress: View {
     }
 
     private var logged: [Day] {
-        let start = range.start(from: .now) ?? .distantPast
-        return Dictionary(grouping: meals.filter { $0.day >= start }, by: \.day)
-            .map { Day(date: $0.key, macros: $0.value.map(\.total).reduce(Macros(), +)) }
+        let start = range.start(from: .now).map { DayKey.key(for: $0) } ?? 0
+        return Dictionary(grouping: meals.filter { $0.dayKey >= start }, by: \.dayKey)
+            .map { Day(date: $0.value[0].localDay, macros: $0.value.map(\.total).reduce(Macros(), +), hasGaps: $0.value.contains { $0.gaps(.protein) > 0 }) }
             .filter { $0.macros.kcal > 0 }
             .sorted { $0.date < $1.date }
     }

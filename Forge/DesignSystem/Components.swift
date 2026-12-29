@@ -141,13 +141,17 @@ struct ProgressBar: View {
     }
 }
 
-/// Number input that accepts a comma or a dot, ignores anything invalid and never shows "0".
+/// Number input that accepts a comma or a dot and ignores anything invalid.
+/// It doesn't show "0", unless `isEmpty` says apart whether there is a value.
 struct NumberField: View {
     let label: String
     let value: Double
     var placeholder = "0"
     var decimals = 2
     var maximum = 9999.0
+    /// Set where an empty field means something else than 0.
+    var isEmpty: Bool?
+    var onClear: (() -> Void)?
     let onChange: (Double) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -158,16 +162,17 @@ struct NumberField: View {
             .focused($focused)
             .onAppear { text = format(value) }
             .onChange(of: value) { _, new in if !focused { text = format(new) } }
+            .onChange(of: isEmpty) { if !focused { text = format(value) } }
             .onChange(of: text) { _, new in
                 guard focused else { return }
-                if new.isEmpty { onChange(0) } else if let number = NumberText.parse(new) { onChange(min(number, maximum)) }
+                if new.isEmpty { if let onClear { onClear() } else { onChange(0) } } else if let number = NumberText.parse(new) { onChange(min(number, maximum)) }
             }
             .onChange(of: focused) { _, now in if !now { text = format(value) } }
             .accessibilityLabel(label)
     }
 
     private func format(_ v: Double) -> String {
-        v == 0 ? "" : v.formatted(.number.precision(.fractionLength(0...decimals)).grouping(.never))
+        (isEmpty ?? (v == 0)) ? "" : v.formatted(.number.precision(.fractionLength(0...decimals)).grouping(.never))
     }
 }
 
@@ -178,12 +183,14 @@ struct NumberRow: View {
     let value: Double
     var decimals = 1
     var maximum = 9999.0
+    var isEmpty: Bool?
+    var onClear: (() -> Void)?
     let onChange: (Double) -> Void
     var body: some View {
         HStack {
             Text(label)
             Spacer()
-            NumberField(label: label, value: value, decimals: decimals, maximum: maximum, onChange: onChange)
+            NumberField(label: label, value: value, placeholder: isEmpty == nil ? "0" : "–", decimals: decimals, maximum: maximum, isEmpty: isEmpty, onClear: onClear, onChange: onChange)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 110)
             Text(unit).foregroundStyle(Color.forgeSecondary)

@@ -13,6 +13,8 @@ final class WatchLink {
     private let settings: AppSettings
     private var channel: Channel?
     private var sent: WatchState?
+    /// Only the newest observer goes on. Each change of the connection starts a new one.
+    @ObservationIgnored private var generation = 0
 
     init(workouts: WorkoutStore, settings: AppSettings) {
         self.workouts = workouts
@@ -33,13 +35,15 @@ final class WatchLink {
         self.status = status
         guard status == .ready else { return }
         sent = nil
-        follow()
+        generation += 1
+        follow(generation)
     }
 
     /// Sends the state now and again after every change of anything it was made from.
-    private func follow() {
+    private func follow(_ number: Int) {
+        guard number == generation else { return }
         let state = withObservationTracking { currentState() } onChange: { [weak self] in
-            Task { @MainActor in self?.follow() }
+            Task { @MainActor in self?.follow(number) }
         }
         guard status == .ready, state != sent else { return }
         do {
@@ -61,8 +65,8 @@ final class WatchLink {
         let open = ([latest].compactMap { $0 } + items).first { $0.orderedSets.contains { !$0.isCompleted } }
         guard let open, let set = open.orderedSets.first(where: { !$0.isCompleted }) else { return state }
         let sets = open.orderedSets
-        let previous = workouts.previousPerformance(of: open.exerciseSlug, before: workout)?.sets ?? []
-        let step = workouts.nextStep(for: open.exerciseSlug, before: workout)
+        let previous = workouts.previousPerformance(of: open.exerciseSlug, kind: open.kind, before: workout)?.sets ?? []
+        let step = workouts.nextStep(for: open.exerciseSlug, kind: open.kind, before: workout)
         let isTimed = open.kind == .timed
         let own = isTimed ? set.seconds : set.reps
         let earlier = sets.last { $0.isCompleted && $0.isWarmup == set.isWarmup }.map { isTimed ? $0.seconds : $0.reps }

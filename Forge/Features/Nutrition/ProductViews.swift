@@ -7,6 +7,7 @@ struct AmountView: View {
     private let name: String
     private let brand: String
     private let per100: Macros
+    private let unknown: Set<Nutrient>
     private let unit: String
     private let serving: Double?
     private let isFromWeb: Bool
@@ -18,6 +19,7 @@ struct AmountView: View {
         name = product.name
         brand = product.brand
         per100 = product.per100
+        unknown = product.unknown
         unit = product.unit
         serving = nil
         isFromWeb = product.sourceRaw == NutritionStore.webSource
@@ -30,6 +32,7 @@ struct AmountView: View {
         name = remote.name
         brand = remote.brand
         per100 = remote.per100
+        unknown = Set(remote.missing)
         unit = remote.isLiquid ? "ml" : "g"
         serving = remote.serving
         isFromWeb = true
@@ -52,11 +55,11 @@ struct AmountView: View {
                 }
             }
             Section {
-                row("Kalorie", macros.kcal, per100.kcal, "kcal", decimals: 0)
-                row("Białko", macros.protein, per100.protein, "g")
-                row("Węglowodany", macros.carbs, per100.carbs, "g")
-                row("Tłuszcz", macros.fat, per100.fat, "g")
-                if per100.fiber > 0 { row("Błonnik", macros.fiber, per100.fiber, "g") }
+                row("Kalorie", .kcal, macros.kcal, per100.kcal, "kcal", decimals: 0)
+                row("Białko", .protein, macros.protein, per100.protein, "g")
+                row("Węglowodany", .carbs, macros.carbs, per100.carbs, "g")
+                row("Tłuszcz", .fat, macros.fat, per100.fat, "g")
+                row("Błonnik", .fiber, macros.fiber, per100.fiber, "g")
             } header: {
                 HStack {
                     Text("W tej porcji")
@@ -65,7 +68,7 @@ struct AmountView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    if per100.looksInconsistent { Text("Kalorie nie zgadzają się z makro. Porównaj wartości z etykietą.").foregroundStyle(Color.seriesFat) }
+                    if unknown.isDisjoint(with: Nutrient.main), per100.looksInconsistent { Text("Kalorie nie zgadzają się z makro. Porównaj wartości z etykietą.").foregroundStyle(Color.seriesFat) }
                     if isFromWeb { Text("Dane z Open Food Facts, wpisane przez wolontariuszy.") }
                 }
             }
@@ -79,12 +82,16 @@ struct AmountView: View {
         .keyboardDoneButton()
     }
 
-    private func row(_ title: String, _ value: Double, _ base: Double, _ unit: String, decimals: Int = 1) -> some View {
+    private func row(_ title: String, _ nutrient: Nutrient, _ value: Double, _ base: Double, _ unit: String, decimals: Int = 1) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text("\(NumberText.short(value, decimals: decimals)) \(unit)").fontWeight(.semibold).monospacedDigit()
-            Text(NumberText.short(base, decimals: decimals)).monospacedDigit().foregroundStyle(Color.forgeSecondary).frame(minWidth: 56, alignment: .trailing)
+            if unknown.contains(nutrient) {
+                Text("brak danych").foregroundStyle(Color.forgeSecondary)
+            } else {
+                Text("\(NumberText.short(value, decimals: decimals)) \(unit)").fontWeight(.semibold).monospacedDigit()
+                Text(NumberText.short(base, decimals: decimals)).monospacedDigit().foregroundStyle(Color.forgeSecondary).frame(minWidth: 56, alignment: .trailing)
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -102,13 +109,14 @@ struct ProductEditor: View {
     @State private var brand = ""
     @State private var isLiquid = false
     @State private var macros = Macros()
+    @State private var unknown = Set(Nutrient.allCases)
     @State private var barcode = ""
     @State private var isLoaded = false
 
     private var hasBadBarcode: Bool { !barcode.isEmpty && Barcode.normalized(barcode) == nil }
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty && !hasBadBarcode
-            && macros.kcal + macros.energyFromMacros > 0 && macros.protein + macros.carbs + macros.fat <= 101
+            && EnteredMacros.isEnough(macros, unknown: unknown) && macros.protein + macros.carbs + macros.fat <= 101
     }
 
     var body: some View {
@@ -121,7 +129,7 @@ struct ProductEditor: View {
                 TextField("Marka (opcjonalnie)", text: $brand)
                 Toggle("Napój, podaję w ml", isOn: $isLiquid)
             }
-            MacroSection(title: "Wartości w 100 \(isLiquid ? "ml" : "g")", macros: $macros, limitsToWeight: true)
+            MacroSection(title: "Wartości w 100 \(isLiquid ? "ml" : "g")", macros: $macros, unknown: $unknown, limitsToWeight: true)
             Section {
                 TextField("Kod kreskowy (opcjonalnie)", text: $barcode).keyboardType(.numberPad)
             } footer: {
@@ -148,8 +156,8 @@ struct ProductEditor: View {
 
     private func note(for remote: RemoteProduct) -> String {
         if remote.isImpossible { return "Wartości w Open Food Facts są błędne. Przepisz je z etykiety." }
-        if remote.missing.isEmpty { return "Open Food Facts nie zna nazwy tego produktu. Uzupełnij ją." }
-        return "W Open Food Facts brakuje: \(remote.missing.map(\.title).joined(separator: ", ")). Uzupełnij z etykiety."
+        if remote.missingFromLabel.isEmpty { return "Open Food Facts nie zna nazwy tego produktu. Uzupełnij ją." }
+        return "W Open Food Facts brakuje: \(remote.missingFromLabel.map(\.title).joined(separator: ", ")). Uzupełnij z etykiety."
     }
 
     private func load() {
@@ -157,8 +165,12 @@ struct ProductEditor: View {
         isLoaded = true
         switch seed {
         case .new(let code): barcode = code ?? ""
-        case .edit(let product): (name, brand, isLiquid, macros, barcode) = (product.name, product.brand, product.isLiquid, product.per100, product.barcode ?? "")
-        case .remote(let remote): (name, brand, isLiquid, macros, barcode) = (remote.name, remote.brand, remote.isLiquid, remote.per100, remote.barcode)
+        case .edit(let product):
+            (name, brand, isLiquid, macros, barcode) = (product.name, product.brand, product.isLiquid, product.per100, product.barcode ?? "")
+            unknown = product.unknown
+        case .remote(let remote):
+            (name, brand, isLiquid, macros, barcode) = (remote.name, remote.brand, remote.isLiquid, remote.per100, remote.barcode)
+            unknown = Set(remote.missing)
         }
     }
 
@@ -183,9 +195,9 @@ struct ProductEditor: View {
         target.name = name.trimmingCharacters(in: .whitespaces)
         target.brand = brand.trimmingCharacters(in: .whitespaces)
         target.isLiquid = isLiquid
-        target.per100 = macros
+        (target.per100, target.unknown) = EnteredMacros.completed(macros, unknown: unknown)
         target.barcode = code
-        try? context.save()
+        context.commit()
         onSave(target)
     }
 }

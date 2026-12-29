@@ -65,8 +65,9 @@ struct TrainingView: View {
 struct WorkoutRow: View {
     let workout: Workout
     @Environment(AppSettings.self) private var settings
+    @Environment(WorkoutStore.self) private var store
     var body: some View {
-        let record = workout.record
+        let record = store.record(for: workout)
         let totals = StrengthAnalytics.totals(record)
         let map = settings.highlighter.byRole(MuscleAnalytics.loads([record]))
         HStack(spacing: Space.m) {

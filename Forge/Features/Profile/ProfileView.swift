@@ -100,7 +100,7 @@ private struct ProfileForm: View {
         .navigationBarTitleDisplayMode(.inline)
         .keyboardDoneButton()
         .sheet(isPresented: $isAddingWeight) { AddMeasurementView(kind: .weight) }
-        .onDisappear { try? context.save() }
+        .onDisappear { context.commit() }
     }
 }
 
@@ -182,55 +182,6 @@ struct NotificationSettingsView: View {
     }
 }
 
-struct DataView: View {
-    @Environment(\.modelContext) private var context
-    @Environment(\.notifications) private var notifications
-    @Environment(WorkoutStore.self) private var store
-    @State private var isImporting = false
-    @State private var message: String?
-    @State private var backup: ExportFile?
-    @State private var csv: ExportFile?
-
-    var body: some View {
-        Form {
-            Section {
-                if let backup { ShareLink(item: backup, preview: SharePreview(backup.name)) { Label("Zapisz kopię danych", systemImage: "square.and.arrow.up") } }
-                Button { isImporting = true } label: { Label("Przywróć z kopii", systemImage: "square.and.arrow.down") }
-            } header: { Text("Kopia") } footer: {
-                Text("Kopia zawiera profil, treningi, pomiary, suplementy i dietę. Nie zawiera zdjęć ćwiczeń ani sylwetki, ani danych z Apple Zdrowie, które wrócą po ponownym połączeniu. Przywracanie dodaje tylko brakujące dane. Plik nie jest szyfrowany, więc trzymaj go w bezpiecznym miejscu.")
-            }
-            Section {
-                if let csv { ShareLink(item: csv, preview: SharePreview(csv.name)) { Label("Eksportuj treningi do CSV", systemImage: "tablecells") } }
-            } footer: { Text("Plik CSV otworzysz w Excelu lub Arkuszach Google.") }
-        }
-        .forgeScreen()
-        .navigationTitle("Dane")
-        .onAppear(perform: prepare)
-        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json]) { restore($0) }
-        .alert("Kopia danych", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} } message: { Text(message ?? "") }
-    }
-
-    private func prepare() {
-        do {
-            backup = try BackupService(context: context).json()
-            csv = try BackupService(context: context).csv()
-        } catch { message = "Nie udało się przygotować plików. \(error.localizedDescription)" }
-    }
-
-    private func restore(_ result: Result<URL, any Error>) {
-        do {
-            let url = try result.get()
-            let isScoped = url.startAccessingSecurityScopedResource()
-            defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-            let count = try BackupService(context: context).restore(Data(contentsOf: url))
-            store.rebuildHistory()
-            if let notifications { SupplementStore(context: context, notifications: notifications).syncReminders() }
-            prepare()
-            message = count == 0 ? "Gotowe. Wszystkie treningi z kopii już tu były." : "Gotowe. Dodano: \(Plural.workouts(count))."
-        } catch { message = error.localizedDescription }
-    }
-}
-
 struct PrivacyView: View {
     var body: some View {
         Form {
@@ -241,10 +192,10 @@ struct PrivacyView: View {
                 Text("FORGE łączy się z internetem tylko wtedy, gdy szukasz produktu lub skanujesz kod. Do Open Food Facts trafia wtedy sam kod albo szukany tekst. Posiłki, treningi i dane o zdrowiu nie są nigdzie wysyłane.")
             }
             Section("Zdjęcia sylwetki") {
-                Text("FORGE trzyma własną kopię bez danych o miejscu. Nie ma jej w aplikacji Zdjęcia ani w pliku z kopią danych, a po usunięciu nie da się jej odzyskać.")
+                Text("FORGE trzyma własną kopię bez danych o miejscu. Nie ma jej w aplikacji Zdjęcia. Jest za to w zaszyfrowanej kopii danych, którą sam robisz. Usunięte zdjęcie odzyskasz tylko z takiej kopii.")
             }
             Section("Kopie") {
-                Text("Dane mogą trafić do kopii zapasowej iPhone'a, jeśli masz ją włączoną. Plik z ekranu „Eksport i kopia danych” trafia tylko tam, gdzie go zapiszesz.")
+                Text("Dane mogą trafić do kopii zapasowej iPhone'a, jeśli masz ją włączoną. Plik z ekranu „Eksport i kopia danych” jest zaszyfrowany Twoim hasłem i trafia tylko tam, gdzie go zapiszesz. Eksport CSV nie jest szyfrowany.")
             }
             Section("Apple Zdrowie") {
                 Text("Jeśli połączysz Apple Zdrowie, FORGE odczytuje dane i trzyma ich kopię na tym iPhonie. Nigdzie ich nie wysyła. Zapisuje tam tylko trening nagrany aplikacją na Apple Watch.")
@@ -261,7 +212,7 @@ struct PrivacyView: View {
 struct AboutView: View {
     var body: some View {
         Form {
-            Section { LabeledContent("Wersja", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") }
+            Section { LabeledContent("Wersja", value: ["CFBundleShortVersionString", "CFBundleVersion"].compactMap { Bundle.main.object(forInfoDictionaryKey: $0) as? String }.joined(separator: ", kompilacja ")) }
             Section("Model anatomiczny") {
                 Text("BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International")
                 Text("Zmiany: modele mięśni zostały zrenderowane jako ilustracja, a fragmenty osłaniające głębsze mięśnie zostały przycięte.")

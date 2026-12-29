@@ -46,6 +46,8 @@ struct HomeView: View {
                 Button { isCustomizing = true } label: { Label("Dostosuj ekran", systemImage: "slider.horizontal.3") }.buttonStyle(.forgeSecondary)
             }
             .padding(Space.l)
+            // The date and today's cards are made for one day.
+            .id(router.today)
         }
         .forgeScreen()
         .toolbar(.hidden, for: .navigationBar)
@@ -153,8 +155,8 @@ private struct NutritionCard: View {
 
     init(targets: Macros) {
         self.targets = targets
-        let today = Calendar.current.startOfDay(for: .now)
-        _meals = Query(filter: #Predicate { $0.day == today })
+        let today = DayKey.key(for: .now)
+        _meals = Query(filter: #Predicate { $0.dayKey == today })
     }
 
     var body: some View {

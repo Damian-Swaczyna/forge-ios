@@ -53,6 +53,7 @@ struct AppServices {
             #if DEBUG
             if let test = try UITestSupport.services() { return test }
             #endif
+            ExportFolder.empty()
             let services = try AppServices(container: Database.container(), settings: AppSettings())
             services.watch.start()
             return services

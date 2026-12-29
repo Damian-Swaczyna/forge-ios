@@ -59,4 +59,13 @@ public struct SessionRecord: Hashable, Sendable, Identifiable {
         self.bodyweightKg = bodyweightKg
         self.exercises = exercises
     }
+
+    /// Everything done of one exercise, also when it appears more than once in the workout. Nil without working sets.
+    /// Results are only comparable within one kind: 30 kg lifted, added to the body or taken off by a machine are different things.
+    public func performance(of exerciseID: String, kind: ExerciseKind? = nil) -> ExerciseRecord? {
+        let found = exercises.filter { $0.exerciseID == exerciseID && (kind == nil || $0.kind == kind) && !$0.workingSets.isEmpty }
+        guard var first = found.first else { return nil }
+        first.sets = found.filter { $0.kind == first.kind }.flatMap(\.sets)
+        return first
+    }
 }

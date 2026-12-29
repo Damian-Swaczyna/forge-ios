@@ -173,7 +173,7 @@ struct SupplementEditor: View {
     }
 
     private func finish() {
-        try? context.save()
+        guard context.commit() else { return dismiss() }
         if let notifications { SupplementStore(context: context, notifications: notifications).syncReminders() }
         dismiss()
     }

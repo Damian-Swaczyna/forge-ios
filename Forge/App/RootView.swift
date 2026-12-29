@@ -10,6 +10,12 @@ final class AppRouter {
     var tab: AppTab = .home
     var isWorkoutOpen = false
     var isAddingFood = false
+    /// Changes at midnight and after a journey, so that screens left open move on to the new day.
+    private(set) var today = DayKey.key(for: .now)
+    func refreshDay() {
+        let key = DayKey.key(for: .now)
+        if key != today { today = key }
+    }
 }
 
 struct RootView: View {
@@ -41,8 +47,11 @@ struct RootView: View {
         .alert("Coś poszło nie tak", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK") {}
         } message: { Text(store.errorMessage ?? "") }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in router.refreshDay() }
+        .onReceive(NotificationCenter.default.publisher(for: .forgeSaveFailed)) { store.errorMessage = $0.object as? String }
         .onChange(of: phase, initial: true) { _, new in
             guard new == .active else { return }
+            router.refreshDay()
             Task { await health.sync() }
             guard let notifications else { return }
             SupplementStore(context: context, notifications: notifications).syncReminders()

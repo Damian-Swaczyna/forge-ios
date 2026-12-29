@@ -386,6 +386,36 @@ final class ForgeUITests: XCTestCase {
         shot("48-health-activity-month")
     }
 
+    /// A password typed twice, encryption, and the system's save dialog.
+    func testBackup() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        app.tabBars.buttons["Profil"].tap()
+        let row = app.staticTexts["Eksport i kopia danych"].firstMatch
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.buttons["createBackup"].waitForExistence(timeout: 5))
+        shot("24-data")
+        app.buttons["createBackup"].tap()
+        let encrypt = app.buttons["encryptBackup"]
+        XCTAssertTrue(encrypt.waitForExistence(timeout: 5))
+        app.switches["Pokaż hasło"].switches.firstMatch.tap()
+        let first = app.textFields["backupPassword"], second = app.textFields["backupPasswordAgain"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        first.tap()
+        first.typeText("tajne haslo 1")
+        second.tap()
+        second.typeText("tajne haslo 2")
+        XCTAssertFalse(encrypt.isEnabled, "Two different passwords must not be accepted")
+        shot("25-backup-mismatch")
+        second.typeText(XCUIKeyboardKey.delete.rawValue + "1")
+        XCTAssertTrue(encrypt.isEnabled)
+        encrypt.tap()
+        let ready = app.staticTexts["Kopia jest gotowa, ale jeszcze nie jest zapisana."]
+        XCTAssertTrue(ready.waitForExistence(timeout: 60), app.debugDescription)
+        sleep(3)
+        shot("26-backup-save")
+    }
+
     /// The permission sheet belongs to iOS, and its language and identifiers depend on the version.
     private func allowHealth(_ app: XCUIApplication) {
         let all = app.descendants(matching: .any).matching(NSPredicate(format:

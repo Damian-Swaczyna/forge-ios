@@ -66,7 +66,7 @@ struct ProgressPhotosView: View {
                 }
                 Button { isAdding = true } label: { Label("Dodaj zdjęcie", systemImage: "plus") }.buttonStyle(.forgePrimary).accessibilityIdentifier("addPhoto")
                 if shown.count > 1 { Button { isComparing = true } label: { Label("Porównaj", systemImage: "rectangle.split.2x1") }.buttonStyle(.forgeSecondary) }
-                Label("Zdjęcia są tylko w FORGE na tym iPhonie. Nie trafiają do aplikacji Zdjęcia ani do kopii danych FORGE.", systemImage: "lock")
+                Label("Zdjęcia są tylko w FORGE na tym iPhonie. Nie trafiają do aplikacji Zdjęcia. Są w zaszyfrowanej kopii danych, którą zrobisz w profilu.", systemImage: "lock")
                     .font(.footnote).foregroundStyle(Color.forgeSecondary)
             }
             .padding(Space.l)
@@ -147,9 +147,9 @@ private struct PhotoDetailView: View {
                 Button("Usuń", role: .destructive) {
                     dismiss()
                     context.delete(photo)
-                    try? context.save()
+                    context.commit()
                 }
-            } message: { Text("FORGE nie ma jego kopii, więc nie da się go odzyskać.") }
+            } message: { Text("Odzyskasz je tylko z kopii danych, jeśli była zrobiona z tym zdjęciem.") }
         }
         .tint(Color.forgeAccentText)
     }

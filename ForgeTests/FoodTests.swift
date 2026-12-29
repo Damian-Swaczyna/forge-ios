@@ -39,11 +39,11 @@ final class FoodLibraryTests {
         let old = try newContext()
         let oldStore = NutritionStore(context: old)
         oldStore.log(oldStore.save(remote), amount: 30, in: oldStore.meal(named: "Obiad", order: 0, on: .now))
-        let file = try BackupService(context: old).json()
+        let file = try backupFile(old)
 
         let new = try newContext()
         let mine = NutritionStore(context: new).save(remote)
-        try BackupService(context: new).restore(file.data)
+        try BackupService(context: new).restore(BackupService.open(file, password: testPassword), replacingProfile: true)
         #expect(try new.fetchCount(FetchDescriptor<FoodProduct>()) == 1)
         #expect(try new.fetch(FetchDescriptor<FoodEntry>()).first?.product?.id == mine.id)
     }

@@ -177,19 +177,20 @@ struct ForgeTests {
         let source = try services()
         try log("pull-up", [(0, 8)], source, daysAgo: 1)
         source.container.mainContext.insert(BodyMeasurement(kind: .weight, value: 80))
-        let data = try BackupService(context: source.container.mainContext).json().data
+        let data = try backupFile(source.container.mainContext)
 
         let target = try services()
         let backup = BackupService(context: target.container.mainContext)
-        #expect(try backup.restore(data) == 1)
-        #expect(try backup.restore(data) == 0)
+        let opened = try BackupService.open(data, password: testPassword)
+        #expect(try backup.restore(opened, replacingProfile: true).workouts == 1)
+        #expect(try backup.restore(opened, replacingProfile: true) == RestoreSummary())
         target.workouts.rebuildHistory()
         #expect(target.workouts.sessions.count == 1)
         #expect(StrengthAnalytics.totals(target.workouts.sessions[0]).volumeKg == 640)
         #expect(MuscleAnalytics.loads(target.workouts.sessions)[.lats]?.strongestRole == .primary)
         #expect(try target.container.mainContext.fetchCount(FetchDescriptor<BodyMeasurement>()) == 1)
-        #expect(throws: BackupError.self) { try backup.restore(Data("nope".utf8)) }
-        #expect(try BackupService(context: source.container.mainContext).csv().data.count > 60)
+        #expect(throws: BackupError.self) { try BackupService.open(Data("nope".utf8), password: "") }
+        #expect(try BackupService(context: source.container.mainContext).csv().count > 60)
     }
 
     @Test func supplementTicksOncePerDay() throws {

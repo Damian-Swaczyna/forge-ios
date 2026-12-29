@@ -124,6 +124,7 @@ struct AddMeasurementView: View {
     @Environment(WorkoutStore.self) private var store
     @State private var value = 0.0
     @State private var date = Date.now
+    @State private var error: String?
     @FocusState private var focused: Bool
 
     private var stored: Double { settings.stored(value, for: kind) }
@@ -138,6 +139,7 @@ struct AddMeasurementView: View {
                     Text(settings.unit(for: kind)).font(.forgeNumber).foregroundStyle(Color.forgeSecondary)
                 }
                 DatePicker("Data", selection: $date, in: ...Date.now, displayedComponents: .date)
+                if let error { Text(error).font(.footnote).foregroundStyle(Color.forgeDanger) }
                 if value > 0, !isValid {
                     Text("Podaj wartość od \(limit(kind.validRange.lowerBound)) do \(limit(kind.validRange.upperBound)) \(settings.unit(for: kind)).")
                         .font(.footnote).foregroundStyle(Color.forgeDanger)
@@ -158,20 +160,12 @@ struct AddMeasurementView: View {
 
     private func limit(_ v: Double) -> String { NumberText.short(settings.display(v, for: kind), decimals: 0) }
 
-    /// One value per day and kind: a second entry on the same day replaces the first, also one from Apple Health.
     private func save() {
-        let raw = kind.rawValue
-        let same = (try? context.fetch(FetchDescriptor<BodyMeasurement>(predicate: #Predicate { $0.kindRaw == raw }))) ?? []
-            .filter { Calendar.current.isDate($0.date, inSameDayAs: date) }
-        for imported in same where imported.healthUUID != nil { context.delete(imported) }
-        if let existing = same.first(where: { $0.healthUUID == nil }) {
-            existing.value = stored
-        } else {
-            context.insert(BodyMeasurement(kind: kind, value: stored, date: date))
-        }
-        store.save()
-        if kind == .weight { store.rebuildHistory() }
-        dismiss()
+        do {
+            try MeasurementStore(context: context).save(stored, kind: kind, date: date)
+            if kind == .weight { store.rebuildHistory() }
+            dismiss()
+        } catch { self.error = "Nie udało się zapisać pomiaru. \(error.localizedDescription)" }
     }
 }
 

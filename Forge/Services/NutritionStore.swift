@@ -21,18 +21,19 @@ struct NutritionStore {
         product.barcode = remote.barcode
         product.sourceRaw = Self.webSource
         product.lastAmount = remote.serving ?? 100
-        try? context.save()
+        product.unknown = Set(remote.missing)
+        context.commit()
         return product
     }
 
     func delete(_ product: FoodProduct) {
         context.delete(product)
-        try? context.save()
+        context.commit()
     }
 
     func meals(on day: Date) -> [Meal] {
-        let start = Calendar.current.startOfDay(for: day)
-        return (try? context.fetch(FetchDescriptor<Meal>(predicate: #Predicate { $0.day == start }, sortBy: [SortDescriptor(\.order)]))) ?? []
+        let key = DayKey.key(for: day)
+        return (try? context.fetch(FetchDescriptor<Meal>(predicate: #Predicate { $0.dayKey == key }, sortBy: [SortDescriptor(\.order)]))) ?? []
     }
 
     /// Finds or creates the meal, so that a day never has the same meal twice.
@@ -44,21 +45,21 @@ struct NutritionStore {
     }
 
     func log(_ product: FoodProduct, amount: Double, in meal: Meal) {
-        let entry = FoodEntry(name: product.name, amount: amount, unit: product.unit, macros: product.per100.scaled(toAmount: amount))
+        let entry = FoodEntry(name: product.name, amount: amount, unit: product.unit, macros: product.per100.scaled(toAmount: amount), unknown: product.unknown)
         context.insert(entry)
         entry.product = product
         entry.meal = meal
         product.useCount += 1
         product.lastUsedAt = .now
         product.lastAmount = amount
-        try? context.save()
+        context.commit()
     }
 
-    func logQuick(name: String, macros: Macros, in meal: Meal) {
-        let entry = FoodEntry(name: name, amount: 0, unit: "", macros: macros)
+    func logQuick(name: String, macros: Macros, unknown: Set<Nutrient> = [], in meal: Meal) {
+        let entry = FoodEntry(name: name, amount: 0, unit: "", macros: macros, unknown: unknown)
         context.insert(entry)
         entry.meal = meal
-        try? context.save()
+        context.commit()
     }
 
     /// Changes the amount and rescales what was stored at the time.
@@ -66,13 +67,13 @@ struct NutritionStore {
         guard entry.amount > 0, amount > 0 else { return }
         entry.set(entry.macros.scaled(toAmount: 100 * amount / entry.amount))
         entry.amount = amount
-        try? context.save()
+        context.commit()
     }
 
     func delete(_ entry: FoodEntry) {
         let meal = entry.meal
         context.delete(entry)
         if let meal, (meal.entries ?? []).filter({ $0.id != entry.id }).isEmpty { context.delete(meal) }
-        try? context.save()
+        context.commit()
     }
 }

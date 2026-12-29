@@ -19,7 +19,7 @@ struct WorkoutDetailView: View {
 
     var body: some View {
         // Same snapshot as the analytics use, so the numbers always agree with the charts.
-        let record = store.sessions.first { $0.id == workout.id } ?? workout.record
+        let record = store.record(for: workout)
         let loads = MuscleAnalytics.loads([record], weighting: settings.values.weighting)
         let totals = StrengthAnalytics.totals(record)
         let records = allRecords.filter { $0.workoutID == workout.id }
@@ -67,7 +67,7 @@ struct WorkoutDetailView: View {
                         Text(exercise.name).font(.headline)
                         ForEach(Array(exercise.sets.enumerated()), id: \.offset) { n, set in
                             HStack {
-                                Text(set.isWarmup ? "Rozgrzewka" : "Seria \(n + 1)").foregroundStyle(Color.forgeSecondary)
+                                Text(set.isWarmup ? "Rozgrzewka" : "Seria \(exercise.sets.prefix(n).count { !$0.isWarmup } + 1)").foregroundStyle(Color.forgeSecondary)
                                 Spacer()
                                 if let rpe = set.rpe { Text("RPE \(NumberText.short(rpe))").foregroundStyle(Color.forgeSecondary) }
                                 Text(settings.describe(set, kind: exercise.kind)).fontWeight(.medium).monospacedDigit()

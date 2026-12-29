@@ -17,7 +17,7 @@ struct SupplementStore {
             context.insert(log)
             log.supplement = supplement
         }
-        try? context.save()
+        context.commit()
         syncReminders()
     }
 

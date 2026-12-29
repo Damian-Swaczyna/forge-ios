@@ -18,13 +18,13 @@ import Testing
     @Test func aCompleteProduct() throws {
         let data = json(#"{"code":"3017620422003","status":1,"product":{"product_name":"Nutella","product_name_pl":"Krem orzechowy","brands":"Ferrero, Nutella","quantity":"400 g","serving_quantity":"15","nutriments":{"energy-kcal_100g":539,"proteins_100g":6.3,"carbohydrates_100g":"57.5","fat_100g":30.9}}}"#)
         let p = try #require(try OpenFoodFacts.readProduct(data, status: 200))
-        #expect(p == RemoteProduct(barcode: "3017620422003", name: "Krem orzechowy", brand: "Ferrero", per100: Macros(kcal: 539, protein: 6.3, carbs: 57.5, fat: 30.9), serving: 15))
+        #expect(p == RemoteProduct(barcode: "3017620422003", name: "Krem orzechowy", brand: "Ferrero", per100: Macros(kcal: 539, protein: 6.3, carbs: 57.5, fat: 30.9), missing: [.fiber], serving: 15))
         #expect(!p.needsReview)
     }
 
     @Test func missingAndWrongValuesAskForReview() throws {
         let missing = try #require(try OpenFoodFacts.readProduct(json(#"{"code":"3017620422003","product":{"product_name":"X","quantity":"0,5 l","nutriments":{"energy_100g":180}}}"#), status: 200))
-        #expect(missing.missing == [.protein, .carbs, .fat] && missing.per100.kcal == 43.02 && missing.isLiquid && missing.needsReview)
+        #expect(missing.missing == [.protein, .carbs, .fat, .fiber] && missing.missingFromLabel == [.protein, .carbs, .fat] && missing.per100.kcal == 43.02 && missing.isLiquid && missing.needsReview)
         let wrong = try #require(try OpenFoodFacts.readProduct(json(#"{"code":"3017620422003","product":{"product_name":"X","nutriments":{"energy-kcal_100g":100,"proteins_100g":6000,"carbohydrates_100g":1,"fat_100g":1}}}"#), status: 200))
         #expect(wrong.isImpossible && wrong.needsReview)
     }

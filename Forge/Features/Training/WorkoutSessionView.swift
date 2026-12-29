@@ -107,9 +107,10 @@ struct ExerciseCard: View {
     @Environment(AppSettings.self) private var settings
     @State private var showsNotes = false
     @State private var showsInfo = false
+    @State private var confirmsRemoval = false
 
     var body: some View {
-        let previous = store.previousPerformance(of: item.exerciseSlug, before: workout)
+        let previous = store.previousPerformance(of: item.exerciseSlug, kind: item.kind, before: workout)
         VStack(alignment: .leading, spacing: Space.m) {
             HStack(alignment: .top) {
                 Button { showsInfo = true } label: {
@@ -142,7 +143,7 @@ struct ExerciseCard: View {
                 .accessibilityElement(children: .combine)
             }
 
-            if workout.endedAt == nil, let step = store.nextStep(for: item.exerciseSlug, before: workout), step.kind == item.kind {
+            if workout.endedAt == nil, let step = store.nextStep(for: item.exerciseSlug, kind: item.kind, before: workout) {
                 HStack {
                     Label("Cel: \(settings.describe(step))", systemImage: "target").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.forgeAccentText)
                     Spacer()
@@ -162,13 +163,16 @@ struct ExerciseCard: View {
                 ForEach(sets) { set in
                     let index = sets.prefix { $0.id != set.id }.filter { !$0.isWarmup }.count
                     SetRow(set: set, kind: item.kind, number: index + 1, isPerSide: item.isPerSide,
-                           hint: previous.flatMap { $0.sets.indices.contains(index) && $0.kind == item.kind ? $0.sets[index] : nil })
+                           hint: previous.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil })
                 }
             }
 
             Button { withAnimation(.snappy) { store.addSet(to: item) } } label: { Label("Dodaj serię", systemImage: "plus") }.buttonStyle(.forgeSecondary)
         }
         .forgeCard()
+        .confirmationDialog("Usunąć ćwiczenie z treningu?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
+            Button("Usuń", role: .destructive) { withAnimation(.snappy) { store.remove(item) } }
+        } message: { Text("Odhaczone serie tego ćwiczenia też znikną.") }
         .sheet(isPresented: $showsInfo) {
             if let exercise = item.exercise {
                 NavigationStack {
@@ -187,7 +191,9 @@ struct ExerciseCard: View {
                 ForEach([30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { Text(NumberText.duration($0)).tag($0) }
             }
             .pickerStyle(.menu)
-            Button("Usuń ćwiczenie", systemImage: "trash", role: .destructive) { withAnimation(.snappy) { store.remove(item) } }
+            Button("Usuń ćwiczenie", systemImage: "trash", role: .destructive) {
+                if item.orderedSets.contains(where: \.isCompleted) { confirmsRemoval = true } else { withAnimation(.snappy) { store.remove(item) } }
+            }
         } label: { Image(systemName: "ellipsis").frame(width: 44, height: 36).contentShape(Rectangle()) }
             .accessibilityLabel("Opcje ćwiczenia \(item.exerciseName)")
     }
