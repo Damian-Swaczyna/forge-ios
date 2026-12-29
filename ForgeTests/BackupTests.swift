@@ -56,7 +56,10 @@ final class BackupTests {
         #expect(BackupFile.isEncrypted(file))
         for secret in ["Notatka", "Fixture", "Maszyna testowa", "Skyr", "workouts", testPassword] { #expect(file.range(of: Data(secret.utf8)) == nil, "\(secret)") }
         let a = try BackupReader(data: file, password: testPassword).header, b = try BackupReader(data: again, password: testPassword).header
-        #expect(a.salt != b.salt && a.salt.count == 16 && a.iterations >= 600_000 && a.version == 2)
+        #expect(a.salt != b.salt)
+        #expect(a.salt.count == 16)
+        #expect(a.iterations >= 600_000)
+        #expect(a.version == 2)
         #expect(file.suffix(200) != again.suffix(200))
     }
 
@@ -71,9 +74,12 @@ final class BackupTests {
         #expect(try text(source.container.mainContext) == text(target.container.mainContext))
 
         target.settings.restore(try #require(opened.content.settings))
-        #expect(target.settings.values.weightUnit == .lb && target.settings.values.mealNames == ["Jedzenie"] && !target.settings.values.healthConnected)
+        #expect(target.settings.values.weightUnit == .lb)
+        #expect(target.settings.values.mealNames == ["Jedzenie"])
+        #expect(!target.settings.values.healthConnected)
         target.workouts.rebuildHistory()
-        #expect(target.workouts.sessions.count == 2 && target.workouts.active?.name == "Trwający")
+        #expect(target.workouts.sessions.count == 2)
+        #expect(target.workouts.active?.name == "Trwający")
         #expect(target.workouts.sessions[0].exercises[1].muscles.map(\.contribution) == [1, 0.7])
         #expect(try count(PersonalRecord.self, target) == count(PersonalRecord.self, source))
 
@@ -95,9 +101,15 @@ final class BackupTests {
 
         let target = try services(), context = target.container.mainContext
         let summary = try BackupService(context: context).restore(BackupService.open(file, password: testPassword), replacingProfile: false)
-        #expect(summary.photos == 2 && summary.photosWithoutPicture == 1)
+        #expect(summary.photos == 2)
+        #expect(summary.photosWithoutPicture == 1)
         let back = try context.fetch(FetchDescriptor<ProgressPhoto>(sortBy: [SortDescriptor(\.date)]))
-        #expect(back.count == 2 && back[0].imageData == picture && back[0].id == photo.id && back[0].date == photo.date && back[0].poseRaw == "back" && back[0].note == "Po urlopie")
+        #expect(back.count == 2)
+        #expect(back[0].imageData == picture)
+        #expect(back[0].id == photo.id)
+        #expect(back[0].date == photo.date)
+        #expect(back[0].poseRaw == "back")
+        #expect(back[0].note == "Po urlopie")
         #expect(back[1].imageData == nil)
 
         // A photo that lost its picture gets it back.
@@ -156,7 +168,8 @@ final class BackupTests {
         let file = try backupFile(try services().container.mainContext)
         let target = try services()
         #expect(try BackupService(context: target.container.mainContext).restore(BackupService.open(file, password: testPassword), replacingProfile: true) == RestoreSummary())
-        #expect(try count(Exercise.self, target) == ExerciseCatalog.all.count && count(UserProfile.self, target) == 1)
+        #expect(try count(Exercise.self, target) == ExerciseCatalog.all.count)
+        #expect(try count(UserProfile.self, target) == 1)
     }
 
     @Test func aLargeBackup() throws {
@@ -186,7 +199,8 @@ final class BackupTests {
         #expect(file.count > sum)
         let target = try services()
         let summary = try BackupService(context: target.container.mainContext).restore(BackupService.open(file, password: testPassword), replacingProfile: true)
-        #expect(summary.workouts == 400 && summary.photos == 40)
+        #expect(summary.workouts == 400)
+        #expect(summary.photos == 40)
         #expect(try count(WorkoutSet.self, target) == 2000)
         #expect(try target.container.mainContext.fetch(FetchDescriptor<ProgressPhoto>()).allSatisfy { $0.imageData?.count == 1_000_000 })
     }
@@ -195,9 +209,15 @@ final class BackupTests {
         let data = try Data(contentsOf: fixtures.appending(path: "v050-backup.json"))
         let target = try services(), context = target.container.mainContext
         let summary = try BackupService(context: context).restore(BackupService.open(data, password: ""), replacingProfile: true)
-        #expect(summary.workouts == 2 && summary.measurements == 5 && summary.supplements == 1 && summary.products == 2 && summary.meals == 6 && summary.exercises == 1)
+        #expect(summary.workouts == 2)
+        #expect(summary.measurements == 5)
+        #expect(summary.supplements == 1)
+        #expect(summary.products == 2)
+        #expect(summary.meals == 6)
+        #expect(summary.exercises == 1)
         let meals = try context.fetch(FetchDescriptor<Meal>())
-        #expect(meals.allSatisfy { DayKey.date(from: $0.dayKey) != nil } && meals.flatMap { $0.entries ?? [] }.count == 9)
+        #expect(meals.allSatisfy { DayKey.date(from: $0.dayKey) != nil })
+        #expect(meals.flatMap { $0.entries ?? [] }.count == 9)
         #expect(try context.fetch(FetchDescriptor<UserProfile>()).first?.heightCm == 181)
         #expect(try BackupService(context: context).restore(BackupService.open(data, password: ""), replacingProfile: true) == RestoreSummary())
         #expect(try count(FoodEntry.self, target) == 9)
@@ -217,7 +237,10 @@ final class BackupTests {
         let mine = Supplement(name: "Magnez", dose: 1, unit: "tabl.")
         context.insert(mine)
         try BackupService(context: context).restore(opened, replacingProfile: false)
-        #expect(try count(SupplementLog.self, s) == 3 && count(FoodEntry.self, s) == 9 && count(Supplement.self, s) == 2 && count(Workout.self, s) == 3)
+        #expect(try count(SupplementLog.self, s) == 3)
+        #expect(try count(FoodEntry.self, s) == 9)
+        #expect(try count(Supplement.self, s) == 2)
+        #expect(try count(Workout.self, s) == 3)
     }
 
     @Test func unknownExercisesAreCreatedOnce() throws {
@@ -232,24 +255,39 @@ final class BackupTests {
         let s = try services()
         try BackupService(context: s.container.mainContext).restore(BackupService.open(Data(contentsOf: url), password: testPassword), replacingProfile: false)
         let made = try s.container.mainContext.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.slug == "future-machine" }))
-        #expect(made.count == 1 && made[0].isArchived && made[0].uses?.count == 6)
+        #expect(made.count == 1)
+        #expect(made[0].isArchived)
+        #expect(made[0].uses?.count == 6)
         #expect(try count(Exercise.self, s) == ExerciseCatalog.all.count + 1)
     }
 
     /// The most important promise of an update: nothing gets lost.
     @Test func theDatabaseOf050OpensWithEverythingInIt() throws {
         let s = try old(), context = s.container.mainContext
-        #expect(s.workouts.sessions.count == 2 && s.workouts.active?.name == "Trwający")
+        #expect(s.workouts.sessions.count == 2)
+        #expect(s.workouts.active?.name == "Trwający")
         let last = s.workouts.sessions[0]
-        #expect(last.exercises.map(\.name) == ["Wyciskanie na maszynie", "Maszyna testowa"] && last.exercises[0].sets.map(\.weightKg) == [77, 77, 77] && last.exercises[0].workingSets.count == 2)
-        #expect(try count(BodyMeasurement.self, s) == 6 && count(ProgressPhoto.self, s) == 1 && count(HealthWorkout.self, s) == 1 && count(HealthMetric.self, s) == 1)
+        #expect(last.exercises.map(\.name) == ["Wyciskanie na maszynie", "Maszyna testowa"])
+        #expect(last.exercises[0].sets.map(\.weightKg) == [77, 77, 77])
+        #expect(last.exercises[0].workingSets.count == 2)
+        #expect(try count(BodyMeasurement.self, s) == 6)
+        #expect(try count(ProgressPhoto.self, s) == 1)
+        #expect(try count(HealthWorkout.self, s) == 1)
+        #expect(try count(HealthMetric.self, s) == 1)
         #expect(try context.fetch(FetchDescriptor<ProgressPhoto>()).first?.imageData != nil)
         #expect(try context.fetch(FetchDescriptor<Supplement>()).first?.logs?.count == 3)
         let meals = try context.fetch(FetchDescriptor<Meal>())
-        #expect(meals.count == 6 && Set(meals.map(\.dayKey)).count == 3 && meals.allSatisfy { DayKey.date(from: $0.dayKey) != nil })
-        #expect(meals.flatMap { $0.entries ?? [] }.allSatisfy { $0.meal != nil } && meals.map(\.total.kcal).reduce(0, +) > 1700)
+        #expect(meals.count == 6)
+        #expect(Set(meals.map(\.dayKey)).count == 3)
+        #expect(meals.allSatisfy { DayKey.date(from: $0.dayKey) != nil })
+        #expect(meals.flatMap { $0.entries ?? [] }.allSatisfy { $0.meal != nil })
+        #expect(meals.map(\.total.kcal).reduce(0, +) > 1700)
         let products = try context.fetch(FetchDescriptor<FoodProduct>(sortBy: [SortDescriptor(\.name)]))
-        #expect(products.map(\.name) == ["Płatki", "Skyr"] && products[0].unknown.isEmpty && products[1].unknown == [.fiber] && products[1].isFavorite && products[1].entries?.count == 3)
+        #expect(products.map(\.name) == ["Płatki", "Skyr"])
+        #expect(products[0].unknown.isEmpty)
+        #expect(products[1].unknown == [.fiber])
+        #expect(products[1].isFavorite)
+        #expect(products[1].entries?.count == 3)
         #expect(try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.isFavorite })).map(\.slug) == ["machine-chest-press"])
         #expect(try context.fetch(FetchDescriptor<UserProfile>()).first?.targets.protein == 160)
     }

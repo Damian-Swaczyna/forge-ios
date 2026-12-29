@@ -58,7 +58,8 @@ final class StabilizationTests {
         // The same day: replaced. The value from Apple Health gives way to the typed one.
         try store.save(78.5, kind: .weight, date: .now)
         try store.save(84, kind: .weight, date: .now.addingTimeInterval(-5 * 86_400))
-        #expect(try values("weight") == [84, 80, 78.5] && values("waist") == [90])
+        #expect(try values("weight") == [84, 80, 78.5])
+        #expect(try values("waist") == [90])
     }
 
     /// Runs without a pause on the main actor, so the changed time zone can't reach other tests.
@@ -87,17 +88,21 @@ final class StabilizationTests {
         let meal = store.meal(named: "Obiad", order: 0, on: .now)
         store.log(bar, amount: 50, in: meal)
         store.logQuick(name: "Woda", macros: Macros(), in: meal)
-        #expect(meal.gaps(.protein) == 1 && meal.gaps(.kcal) == 0 && meal.total.kcal == 190)
+        #expect(meal.gaps(.protein) == 1)
+        #expect(meal.gaps(.kcal) == 0)
+        #expect(meal.total.kcal == 190)
         // An edit of the amount doesn't invent the value.
         store.change(meal.orderedEntries[0], amount: 100)
-        #expect(meal.gaps(.protein) == 1 && meal.total.kcal == 380)
+        #expect(meal.gaps(.protein) == 1)
+        #expect(meal.total.kcal == 380)
 
         // Typed by hand: empty is unknown, 0 is zero, and complete macros give the calories.
         #expect(!EnteredMacros.isEnough(Macros(), unknown: Set(Nutrient.allCases)))
         #expect(EnteredMacros.isEnough(Macros(), unknown: [.fiber]))
         #expect(!EnteredMacros.isEnough(Macros(protein: 10), unknown: [.kcal, .carbs, .fat, .fiber]))
         let (values, gaps) = EnteredMacros.completed(Macros(protein: 10, carbs: 20, fat: 5), unknown: [.kcal, .fiber])
-        #expect(values.kcal == 165 && gaps == [.fiber])
+        #expect(values.kcal == 165)
+        #expect(gaps == [.fiber])
     }
 
     @Test func previousResultMatchesTheKind() throws {
@@ -135,7 +140,8 @@ final class StabilizationTests {
         s.workouts.finish()
         for set in workout.orderedItems[0].orderedSets { s.workouts.toggle(set) }
         s.workouts.commitEdits(workout)
-        #expect(workout.orderedItems[0].orderedSets.count == 2 && s.workouts.errorMessage != nil)
+        #expect(workout.orderedItems[0].orderedSets.count == 2)
+        #expect(s.workouts.errorMessage != nil)
         #expect(s.workouts.sessions[0].exercises[0].workingSets.count == 2)
         // A normal edit still drops what was unticked.
         s.workouts.toggle(workout.orderedItems[0].orderedSets[1])
@@ -175,14 +181,18 @@ final class StabilizationTests {
         fill(old.orderedItems[1], [(40, 12)], s)
         s.workouts.finish()
         let new = s.workouts.repeatWorkout(old)
-        #expect(new.id != old.id && new.orderedItems.map(\.exerciseSlug) == ["leg-press", "leg-curl"] && new.orderedItems[0].restSeconds == 150)
-        #expect(new.orderedItems[0].orderedSets.map(\.weightKg) == [100, 110] && new.orderedItems[0].orderedSets.allSatisfy { !$0.isCompleted })
+        #expect(new.id != old.id)
+        #expect(new.orderedItems.map(\.exerciseSlug) == ["leg-press", "leg-curl"])
+        #expect(new.orderedItems[0].restSeconds == 150)
+        #expect(new.orderedItems[0].orderedSets.map(\.weightKg) == [100, 110])
+        #expect(new.orderedItems[0].orderedSets.allSatisfy { !$0.isCompleted })
         s.workouts.discardActive()
-        #expect(s.workouts.sessions.count == 1 && s.workouts.active == nil)
+        #expect(s.workouts.sessions.count == 1)
+        #expect(s.workouts.active == nil)
         // Correcting history moves the records with it.
         old.orderedItems[0].orderedSets[1].weightKg = 200
         s.workouts.commitEdits(old)
-        #expect(StrengthAnalytics.totals(s.workouts.sessions[0]).volumeKg == 100 * 10 + 200 * 8 + 40 * 12)
+        #expect(StrengthAnalytics.totals(s.workouts.sessions[0]).volumeKg == 3080)
     }
 
     @Test func remindersAreReplacedNotAdded() async throws {
