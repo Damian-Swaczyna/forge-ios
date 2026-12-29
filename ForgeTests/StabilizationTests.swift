@@ -5,7 +5,7 @@ import UserNotifications
 import ForgeCore
 @testable import Forge
 
-private actor FakeQueue: NotificationQueue {
+private actor FakeQueue: ReminderQueue {
     private var ids: [String] = ["forge.rest"]
     func pending() async -> [String] {
         await Task.yield()

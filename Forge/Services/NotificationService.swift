@@ -2,13 +2,13 @@ import Foundation
 import UserNotifications
 
 /// The part of iOS that keeps planned notifications. Tests replace it.
-protocol NotificationQueue: Sendable {
+protocol ReminderQueue: Sendable {
     func pending() async -> [String]
     func remove(_ ids: [String]) async
     func add(_ request: UNNotificationRequest) async throws
 }
 
-struct SystemNotificationQueue: NotificationQueue {
+struct SystemReminderQueue: ReminderQueue {
     func pending() async -> [String] { await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier) }
     func remove(_ ids: [String]) async { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids) }
     func add(_ request: UNNotificationRequest) async throws { try await UNUserNotificationCenter.current().add(request) }
@@ -25,8 +25,8 @@ final class NotificationService {
         var takenToday: Bool
     }
 
-    private let queue: any NotificationQueue
-    init(queue: any NotificationQueue = SystemNotificationQueue()) { self.queue = queue }
+    private let queue: any ReminderQueue
+    init(queue: any ReminderQueue = SystemReminderQueue()) { self.queue = queue }
     private var center: UNUserNotificationCenter { .current() }
     private static let restID = "forge.rest"
     private static let supplementPrefix = "forge.supplement."
