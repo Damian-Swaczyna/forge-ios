@@ -90,3 +90,14 @@ No keys, passwords or personal data were found in the repository or its history.
 ## 5. Tests that were missing
 
 Backup encryption and every failure of it, photos in backups, opening a database of an older version, measurements, days in other time zones, unknown nutrition values, previous results for repeated exercises, repeating and editing workouts, each of the 55 muscle mappings, replacing of reminders. All were added.
+
+## 6. Result of the last run
+
+Commit `66cbb23`, cloud Mac, Xcode 26, iPhone 17 Pro simulator, 2026-12-29. All passed, none was skipped or switched off.
+
+- 72 tests of calculations, days, food values, muscles and the anatomy model
+- 49 tests of the database, backups, Apple Health import, reminders and the workout logic
+- 9 screen tests, among them saving a backup in Files, a refused wrong password and restoring it
+
+**Not covered by any test**, because it needs hardware or a signature from Apple: installation, camera and scanner, delivery and sound of notifications, vibration, Apple Health with a free account, recording on a real watch and its connection with the iPhone, smoothness and battery use. The steps are in `FORGE_DEVICE_TEST_CHECKLIST.md`.
+"Code review" in the tables means that the fix was read again but no test proves it.
