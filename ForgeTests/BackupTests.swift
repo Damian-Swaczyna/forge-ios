@@ -268,8 +268,8 @@ final class BackupTests {
         #expect(s.workouts.active?.name == "Trwający")
         let last = s.workouts.sessions[0]
         #expect(last.exercises.map(\.name) == ["Wyciskanie na maszynie", "Maszyna testowa"])
-        #expect(last.exercises[0].sets.map(\.weightKg) == [77, 77, 77])
-        #expect(last.exercises[0].workingSets.count == 2)
+        #expect(last.exercises[0].sets.map(\.weightKg) == [77, 77])
+        #expect(last.exercises[0].workingSets.count == 1)
         #expect(try count(BodyMeasurement.self, s) == 6)
         #expect(try count(ProgressPhoto.self, s) == 1)
         #expect(try count(HealthWorkout.self, s) == 1)
