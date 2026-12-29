@@ -119,7 +119,7 @@ struct BarSeriesChart: View {
             }
             .chartXSelection(value: $selectedDate)
             .chartXAxis {
-                BarDateAxis(dates: bars.map(\.date), unit: unit)
+                barDateAxis(bars.map(\.date), unit: unit)
             }
             .chartYAxis {
                 AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { _ in
@@ -133,21 +133,17 @@ struct BarSeriesChart: View {
 }
 
 /// Up to four dates, each centred under its bar. The automatic axis puts the first one outside the chart.
-struct BarDateAxis: AxisContent {
-    let dates: [Date]
-    let unit: Calendar.Component
-
-    private func period(_ date: Date) -> DateInterval { Calendar.current.dateInterval(of: unit, for: date) ?? DateInterval(start: date, duration: 86_400) }
-    private var middles: [Date] {
-        let sorted = Set(dates.map { period($0).start }).sorted()
-        let step = max(1, (sorted.count + 3) / 4)
-        return stride(from: 0, to: sorted.count, by: step).map { sorted[$0].addingTimeInterval(period(sorted[$0]).duration / 2) }
+@MainActor @AxisContentBuilder
+func barDateAxis(_ dates: [Date], unit: Calendar.Component) -> some AxisContent {
+    let starts = Set(dates.map { Calendar.current.dateInterval(of: unit, for: $0)?.start ?? $0 }).sorted()
+    let step = max(1, (starts.count + 3) / 4)
+    let middles = stride(from: 0, to: starts.count, by: step).map { n in
+        starts[n].addingTimeInterval((Calendar.current.dateInterval(of: unit, for: starts[n])?.duration ?? 86_400) / 2)
     }
-
-    var body: some AxisContent {
-        AxisMarks(values: middles) { value in
-            AxisValueLabel(anchor: .top, collisionResolution: .disabled) {
-                if let date = value.as(Date.self) { Text(period(date).start.formatted(.dateTime.day().month(.abbreviated))).foregroundStyle(Color.forgeSecondary) }
+    AxisMarks(values: middles) { value in
+        AxisValueLabel(anchor: .top, collisionResolution: .disabled) {
+            if let date = value.as(Date.self) {
+                Text((Calendar.current.dateInterval(of: unit, for: date)?.start ?? date).formatted(.dateTime.day().month(.abbreviated))).foregroundStyle(Color.forgeSecondary)
             }
         }
     }
