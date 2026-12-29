@@ -1,5 +1,5 @@
 name: iOS
-# macOS minutes are limited, so the app is only built when asked for: by hand or by a commit message with [ios].
+# Building takes a Mac runner for several minutes, so the app is only built when asked for: by hand or by a commit message with [ios].
 # [ipa] builds an unsigned Release .ipa for a real iPhone and puts it on the ci-ipa branch. Sideloadly signs it.
 on:
   workflow_dispatch:
