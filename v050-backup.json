@@ -1,0 +1,465 @@
+{
+  "exercises" : [
+    {
+      "bodyweightFraction" : 0,
+      "category" : "chest",
+      "difficulty" : "beginner",
+      "equipment" : "other",
+      "instructions" : [
+
+      ],
+      "isArchived" : false,
+      "isPerSide" : false,
+      "kind" : "weighted",
+      "muscles" : [
+        {
+          "contribution" : 1,
+          "muscle" : "quads",
+          "role" : "primary"
+        },
+        {
+          "contribution" : 0.7,
+          "muscle" : "glutes",
+          "role" : "secondary"
+        }
+      ],
+      "name" : "Maszyna testowa",
+      "slug" : "0F0F0F0F-0000-4000-8000-000000000001"
+    }
+  ],
+  "exportedAt" : "2026-12-29T15:40:29Z",
+  "meals" : [
+    {
+      "day" : "2026-12-21T00:00:00Z",
+      "entries" : [
+        {
+          "amount" : 150,
+          "loggedAt" : "2026-12-29T15:40:29Z",
+          "macros" : {
+            "carbs" : 6.1499999999999995,
+            "fat" : 0,
+            "fiber" : 0,
+            "kcal" : 96,
+            "protein" : 18
+          },
+          "name" : "Skyr",
+          "productID" : "61785A99-1876-4841-8283-60ECBB7F6B38",
+          "unit" : "g"
+        },
+        {
+          "amount" : 80,
+          "loggedAt" : "2026-12-29T15:40:29Z",
+          "macros" : {
+            "carbs" : 46.96000000000001,
+            "fat" : 5.6000000000000005,
+            "fiber" : 8,
+            "kcal" : 297.6,
+            "protein" : 10.8
+          },
+          "name" : "Płatki",
+          "productID" : "4ABBCC21-B518-4B7F-BF7E-B9E624030444",
+          "unit" : "g"
+        }
+      ],
+      "id" : "1FDBF945-11C9-4A04-B472-632169962AC4",
+      "name" : "Śniadanie",
+      "order" : 0
+    },
+    {
+      "day" : "2026-12-21T00:00:00Z",
+      "entries" : [
+        {
+          "amount" : 0,
+          "loggedAt" : "2026-12-29T15:40:29Z",
+          "macros" : {
+            "carbs" : 0,
+            "fat" : 0,
+            "fiber" : 0,
+            "kcal" : 200,
+            "protein" : 0
+          },
+          "name" : "Szybki wpis",
+          "unit" : ""
+        }
+      ],
+      "id" : "CB4B3E52-9D88-4E20-81DF-E4F402739C89",
+      "name" : "Obiad",
+      "order" : 2
+    },
+    {
+      "day" : "2026-12-22T00:00:00Z",
+      "entries" : [
+        {
+          "amount" : 150,
+          "loggedAt" : "2026-12-29T15:40:29Z",
+          "macros" : {
+            "carbs" : 6.1499999999999995,
+            "fat" : 0,
+            "fiber" : 0,
+            "kcal" : 96,
+            "protein" : 18
+          },
+          "name" : "Skyr",
+          "productID" : "61785A99-1876-4841-8283-60ECBB7F6B38",
+          "unit" : "g"
+        },
+        {
+          "amount" : 80,
+          "loggedAt" : "2026-12-29T15:40:29Z",
+          "macros" : {
+            "carbs" : 46.96000000000001,
+            "fat" : 5.6000000000000005,
+            "fiber" : 8,
+            "kcal" : 297.6,
+            "protein" : 10.8
+          },
+          "name" : "Płatki",
+          "productID" : "4ABBCC21-B518-4B7F-BF7E-B9E624030444",
+          "unit" : "g"
+        }
+      ],
+      "id" : "346DF62A-4399-41DA-904C-8DDEDEB2678E",
+      "name" : "Śniadanie",
+      "order" : 0
+    },
+    {
+      "day" : "2026-12-22T00:00:00Z",
+      "entries" : [
+        {
+          "amount" : 0,
+          "loggedAt" : "2026-12-29T15:40:29Z",
+          "macros" : {
+            "carbs" : 0,
+            "fat" : 0,
+            "fiber" : 0,
+            "kcal" : 200,
+            "protein" : 0
+          },
+          "name" : "Szybki wpis",
+          "unit" : ""
+        }
+      ],
+      "id" : "45ED984A-C60F-43C3-A87C-235450E886AB",
+      "name" : "Obiad",
+      "order" : 2
+    },
+    {
+      "day" : "2026-12-23T00:00:00Z",
+      "entries" : [
+        {
+          "amount" : 150,
+          "loggedAt" : "2026-12-29T15:40:29Z",
+          "macros" : {
+            "carbs" : 6.1499999999999995,
+            "fat" : 0,
+            "fiber" : 0,
+            "kcal" : 96,
+            "protein" : 18
+          },
+          "name" : "Skyr",
+          "productID" : "61785A99-1876-4841-8283-60ECBB7F6B38",
+          "unit" : "g"
+        },
+        {
+          "amount" : 80,
+          "loggedAt" : "2026-12-29T15:40:29Z",
+          "macros" : {
+            "carbs" : 46.96000000000001,
+            "fat" : 5.6000000000000005,
+            "fiber" : 8,
+            "kcal" : 297.6,
+            "protein" : 10.8
+          },
+          "name" : "Płatki",
+          "productID" : "4ABBCC21-B518-4B7F-BF7E-B9E624030444",
+          "unit" : "g"
+        }
+      ],
+      "id" : "C7082C9D-3492-4063-A5FF-4CE3AE41C99D",
+      "name" : "Śniadanie",
+      "order" : 0
+    },
+    {
+      "day" : "2026-12-23T00:00:00Z",
+      "entries" : [
+        {
+          "amount" : 0,
+          "loggedAt" : "2026-12-29T15:40:29Z",
+          "macros" : {
+            "carbs" : 0,
+            "fat" : 0,
+            "fiber" : 0,
+            "kcal" : 200,
+            "protein" : 0
+          },
+          "name" : "Szybki wpis",
+          "unit" : ""
+        }
+      ],
+      "id" : "96C32483-3279-4C69-9BCF-58F816E4AC3E",
+      "name" : "Obiad",
+      "order" : 2
+    }
+  ],
+  "measurements" : [
+    {
+      "date" : "2026-12-19T04:26:40Z",
+      "id" : "47D085C9-1FDB-4EA5-B589-4E357403D0CB",
+      "kind" : "weight",
+      "value" : 80.4
+    },
+    {
+      "date" : "2026-12-20T04:26:40Z",
+      "id" : "6E04B18B-C3E6-498D-8BD2-16A83C75B67C",
+      "kind" : "weight",
+      "value" : 80.3
+    },
+    {
+      "date" : "2026-12-21T04:26:40Z",
+      "id" : "E323145B-76D3-431A-8D8B-9B8D08E73CBD",
+      "kind" : "weight",
+      "value" : 80.2
+    },
+    {
+      "date" : "2026-12-22T04:26:40Z",
+      "id" : "A995B981-8ED1-477F-A67A-D5CCC41F6A97",
+      "kind" : "weight",
+      "value" : 80.1
+    },
+    {
+      "date" : "2026-12-23T04:26:40Z",
+      "id" : "51444EC4-97A3-4324-98E7-BF1E9D9B7BB6",
+      "kind" : "weight",
+      "value" : 80
+    }
+  ],
+  "products" : [
+    {
+      "barcode" : "5900000000015",
+      "brand" : "",
+      "id" : "61785A99-1876-4841-8283-60ECBB7F6B38",
+      "isFavorite" : true,
+      "isLiquid" : false,
+      "lastAmount" : 150,
+      "name" : "Skyr",
+      "per100" : {
+        "carbs" : 4.1,
+        "fat" : 0,
+        "fiber" : 0,
+        "kcal" : 64,
+        "protein" : 12
+      }
+    },
+    {
+      "brand" : "",
+      "id" : "4ABBCC21-B518-4B7F-BF7E-B9E624030444",
+      "isFavorite" : false,
+      "isLiquid" : false,
+      "lastAmount" : 80,
+      "name" : "Płatki",
+      "per100" : {
+        "carbs" : 58.7,
+        "fat" : 7,
+        "fiber" : 10,
+        "kcal" : 372,
+        "protein" : 13.5
+      }
+    }
+  ],
+  "profile" : {
+    "activity" : "moderate",
+    "goal" : "muscleGain",
+    "heightCm" : 181,
+    "name" : "Fixture",
+    "sex" : "unspecified",
+    "targets" : {
+      "carbs" : 330,
+      "fat" : 80,
+      "fiber" : 35,
+      "kcal" : 2700,
+      "protein" : 160
+    },
+    "weeklyWorkoutGoal" : 3
+  },
+  "supplements" : [
+    {
+      "createdAt" : "2026-12-29T15:40:29Z",
+      "dose" : 5,
+      "id" : "00405E5A-E486-49BC-9697-10F4EFF37D63",
+      "isArchived" : false,
+      "logs" : [
+        {
+          "dose" : 5,
+          "takenAt" : "2026-12-22T04:26:40Z"
+        },
+        {
+          "dose" : 5,
+          "takenAt" : "2026-12-20T04:26:40Z"
+        },
+        {
+          "dose" : 5,
+          "takenAt" : "2026-12-21T04:26:40Z"
+        }
+      ],
+      "name" : "Kreatyna",
+      "reminderMinute" : 540,
+      "remindersOn" : true,
+      "unit" : "g"
+    }
+  ],
+  "version" : 1,
+  "workouts" : [
+    {
+      "endedAt" : "2026-12-13T05:26:40Z",
+      "id" : "86FFF010-74BE-4F6F-994E-F53AE30AD0D0",
+      "items" : [
+        {
+          "bodyweightFraction" : 0,
+          "isPerSide" : false,
+          "kind" : "weighted",
+          "name" : "Wyciskanie na maszynie",
+          "notes" : "Do ćwiczenia",
+          "restSeconds" : 90,
+          "sets" : [
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : true,
+              "reps" : 10,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 70
+            },
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : false,
+              "reps" : 9,
+              "restedSeconds" : 0,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 70
+            },
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : false,
+              "reps" : 8,
+              "restedSeconds" : 0,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 70
+            }
+          ],
+          "slug" : "machine-chest-press"
+        },
+        {
+          "bodyweightFraction" : 0,
+          "isPerSide" : false,
+          "kind" : "weighted",
+          "name" : "Maszyna testowa",
+          "notes" : "Do ćwiczenia",
+          "restSeconds" : 90,
+          "sets" : [
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : true,
+              "reps" : 10,
+              "restedSeconds" : 0,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 70
+            },
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : false,
+              "reps" : 9,
+              "restedSeconds" : 0,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 70
+            },
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : false,
+              "reps" : 8,
+              "restedSeconds" : 0,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 70
+            }
+          ],
+          "slug" : "0F0F0F0F-0000-4000-8000-000000000001"
+        }
+      ],
+      "name" : "Stary 10",
+      "notes" : "Notatka",
+      "source" : "forge",
+      "startedAt" : "2026-12-13T04:26:40Z"
+    },
+    {
+      "endedAt" : "2026-12-20T05:26:40Z",
+      "id" : "F14467C0-E5D3-4A92-851B-A3DB35B161CC",
+      "items" : [
+        {
+          "bodyweightFraction" : 0,
+          "isPerSide" : false,
+          "kind" : "weighted",
+          "name" : "Wyciskanie na maszynie",
+          "notes" : "Do ćwiczenia",
+          "restSeconds" : 90,
+          "sets" : [
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : true,
+              "reps" : 10,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 77
+            },
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : false,
+              "reps" : 9,
+              "restedSeconds" : 0,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 77
+            }
+          ],
+          "slug" : "machine-chest-press"
+        },
+        {
+          "bodyweightFraction" : 0,
+          "isPerSide" : false,
+          "kind" : "weighted",
+          "name" : "Maszyna testowa",
+          "notes" : "Do ćwiczenia",
+          "restSeconds" : 90,
+          "sets" : [
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : true,
+              "reps" : 10,
+              "restedSeconds" : 0,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 77
+            },
+            {
+              "completedAt" : "2026-12-29T15:40:29Z",
+              "isWarmup" : false,
+              "reps" : 9,
+              "restedSeconds" : 0,
+              "rpe" : 8,
+              "seconds" : 0,
+              "weightKg" : 77
+            }
+          ],
+          "slug" : "0F0F0F0F-0000-4000-8000-000000000001"
+        }
+      ],
+      "name" : "Stary 3",
+      "notes" : "Notatka",
+      "source" : "forge",
+      "startedAt" : "2026-12-20T04:26:40Z"
+    }
+  ]
+}
