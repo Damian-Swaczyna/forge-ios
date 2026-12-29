@@ -39,6 +39,7 @@ enum WatchTestSupport {
         guard let i = arguments.firstIndex(of: "-forgeTestWatch"), arguments.indices.contains(i + 1) else { return false }
         let set = WatchState.NextSet(id: UUID(), exercise: "Wyciskanie na maszynie", number: 2, count: 3, weight: "60 kg", isTimed: false, amount: 11)
         switch arguments[i + 1] {
+        case "apple": phone.preview(WatchState(workoutName: "Trening popołudniowy", completedSets: 4, next: set, startedAt: .now.addingTimeInterval(-1934), totalSets: 12, usesAppleWorkout: true))
         case "metrics": recorder.preview(heartRate: 128, kcal: 214)
         case "set":
             recorder.preview(heartRate: 128, kcal: 214)

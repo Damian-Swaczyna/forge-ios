@@ -254,13 +254,15 @@ final class UpgradeTests {
             var b = try BackupService(context: context).export()
             b.exportedAt = .distantPast
             b.workouts.sort { $0.id.uuidString < $1.id.uuidString }
-            return try JSONEncoder().encode(b.workouts)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            return try encoder.encode(b.workouts)
         }
         let before = try dump()
         await s.agent.refresh()
         let snapshot = try #require(s.agent.snapshot), report = try #require(s.agent.report)
         #expect(snapshot.sessions.count == s.workouts.sessions.count && snapshot.food.count == 7 && snapshot.target.kcal == 2700)
-        #expect(snapshot.weight.last?.source == .appleHealth && snapshot.weight.first?.source == .manual, "The source has to follow the value")
+        #expect(snapshot.weight.first { $0.value == 81 && $0.source == .appleHealth } != nil && snapshot.weight.count { $0.source == .appleHealth } == 1, "The source has to follow the value")
         #expect(report.tips.count <= 3)
         for question in AgentQuestion.allCases { #expect(s.agent.answer(question)?.summary.isEmpty == false) }
         #expect(s.agent.answer(text: "jaka jutro pogoda")?.isAnswered == false)

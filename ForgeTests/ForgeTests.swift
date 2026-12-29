@@ -90,7 +90,7 @@ struct ForgeTests {
         let sets = try #require(workout.orderedItems.first).orderedSets
         #expect(sets[0].isCompleted && sets[0].reps == 9 && !sets[1].isCompleted)
         let state = s.watch.currentState()
-        #expect(state.totalSets == 3 && state.startedAt == workout.startedAt)
+        #expect(state.totalSets == workout.orderedItems.flatMap(\.orderedSets).count && state.startedAt == workout.startedAt)
         #expect(state.completedSets == 1 && state.next?.number == 2 && state.next?.amount == 9 && state.restEndsAt != nil)
         s.watch.complete(WatchSetDone(setID: sets[1].id, amount: 0))
         #expect(!sets[1].isCompleted)

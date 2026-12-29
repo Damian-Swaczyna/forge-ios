@@ -11,6 +11,7 @@ struct TrainingView: View {
 
     @Environment(HealthSync.self) private var health
     @State private var past: Workout?
+    @State private var discarded: Workout?
 
     private enum Entry: Identifiable {
         case forge(Workout), health(HealthWorkout)
@@ -64,8 +65,12 @@ struct TrainingView: View {
         .navigationTitle("Trening")
         .toolbar { Button("Dodaj miniony trening", systemImage: "calendar.badge.plus") { past = store.addPast(at: .now) } }
         // Without a single set it was only a try, so nothing stays behind.
-        .sheet(item: $past, onDismiss: { health.reconcile() }) { workout in
-            WorkoutEditSheet(workout: workout, isNew: true) { past = nil }
+        .sheet(item: $past, onDismiss: {
+            if let discarded { store.delete(discarded) }
+            discarded = nil
+            health.reconcile()
+        }) { workout in
+            WorkoutEditSheet(workout: workout, isNew: true, onDiscard: { discarded = workout }) { past = nil }
         }
         .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
         .navigationDestination(for: HealthWorkout.self) { HealthWorkoutDetailView(workout: $0) }

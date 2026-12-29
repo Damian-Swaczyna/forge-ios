@@ -135,6 +135,8 @@ struct WorkoutEditSheet: View {
     let workout: Workout
     /// A past workout that is being entered. It can still be given up.
     var isNew = false
+    /// Called with the workout still in the database, because the sheet shows it until it has gone.
+    var onDiscard: () -> Void = {}
     let onDone: () -> Void
     @Environment(WorkoutStore.self) private var store
     @State private var asks = false
@@ -172,8 +174,8 @@ struct WorkoutEditSheet: View {
         .interactiveDismissDisabled()
     }
     private func discard() {
+        onDiscard()
         onDone()
-        store.delete(workout)
     }
     private func finish() {
         store.commitEdits(workout)

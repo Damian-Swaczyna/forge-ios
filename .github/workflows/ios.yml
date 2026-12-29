@@ -77,7 +77,7 @@ jobs:
             xcrun simctl bootstatus "$watch" -b
             xcrun simctl install "$watch" ../build/Build/Products/Debug-watchsimulator/ForgeWatch.app
             n=80
-            for screen in start metrics set rest; do
+            for screen in start apple metrics set rest; do
               xcrun simctl launch --terminate-running-process "$watch" app.forge.fitness.watchkitapp -forgeTestWatch $screen
               sleep 6
               xcrun simctl io "$watch" screenshot "$n-watch-$screen.png"

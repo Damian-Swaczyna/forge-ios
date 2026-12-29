@@ -156,7 +156,8 @@ final class ForgeUITests: XCTestCase {
         sleep(1)
         shot("61-answer")
         let question = app.textFields["question"]
-        for _ in 0..<4 where !question.isHittable { app.swipeDown() }
+        // Behind the navigation bar it still counts as hittable.
+        for _ in 0..<4 where question.frame.minY < 110 { app.swipeDown() }
         question.tap()
         question.typeText("jaka jutro pogoda\n")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Na to nie umiem'")).firstMatch.waitForExistence(timeout: 5), "FORGE must say what it can't answer")
@@ -183,6 +184,15 @@ final class ForgeUITests: XCTestCase {
         sleep(1)
         shot("66-map-four-weeks")
         app.navigationBars.buttons.firstMatch.tap()
+
+        // A past workout that is given up leaves nothing behind.
+        app.buttons["Dodaj miniony trening"].tap()
+        XCTAssertTrue(app.buttons["Anuluj"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("68-past-workout")
+        app.buttons["Anuluj"].tap()
+        XCTAssertTrue(app.buttons["Rozpocznij trening"].waitForExistence(timeout: 5))
+        sleep(1)
 
         app.buttons["Rozpocznij trening"].tap()
         app.buttons["Dodaj ćwiczenie"].tap()
@@ -447,6 +457,12 @@ final class ForgeUITests: XCTestCase {
         app.swipeUp()
         sleep(1)
         shot("48-health-activity-month")
+
+        // No watch in the simulator, so the running workout must say that nothing was found.
+        app.tabBars.buttons["Start"].tap()
+        app.buttons["startWorkout"].tap()
+        XCTAssertTrue(app.staticTexts["Nie wykryto aktywnego treningu Apple"].waitForExistence(timeout: 10))
+        shot("49-apple-workout-card")
     }
 
     /// A password typed twice, encryption, and the system's save dialog.
