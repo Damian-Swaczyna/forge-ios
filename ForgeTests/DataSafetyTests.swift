@@ -8,14 +8,16 @@ import UserNotifications
 import ForgeCore
 @testable import Forge
 
-private final class RecordingQueue: ReminderQueue {
-    private let list = Mutex<[UNNotificationRequest]>([])
-    var requests: [UNNotificationRequest] { list.withLock { $0 } }
-    func pending() async -> [String] { requests.map(\.identifier) }
-    func remove(_ ids: [String]) async { list.withLock { $0.removeAll { ids.contains($0.identifier) } } }
+/// The requests are not Sendable, so a lock guards them by hand.
+private final class RecordingQueue: ReminderQueue, @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [UNNotificationRequest] = []
+    var requests: [UNNotificationRequest] { lock.withLock { list } }
+    func pending() async -> [String] { lock.withLock { list.map(\.identifier) } }
+    func remove(_ ids: [String]) async { lock.withLock { list.removeAll { ids.contains($0.identifier) } } }
     func add(_ request: UNNotificationRequest) async throws {
         await Task.yield()
-        list.withLock { $0.append(request) }
+        lock.withLock { list.append(request) }
     }
 }
 
@@ -92,7 +94,11 @@ final class DataSafetyTests {
         }
         // Opened again from the disk, as after a restart.
         let again = try services(url: new)
-        #expect(again.workouts.sessions == source.workouts.sessions && again.workouts.sessions.count == 2)
+        let before = source.workouts.sessions, after = again.workouts.sessions
+        #expect(after.count == 2 && after.map(\.id) == before.map(\.id) && after.map(\.date) == before.map(\.date) && after.map(\.exercises) == before.map(\.exercises))
+        // The body weight of a day isn't part of a workout. One that came from Apple Health stays out of copies on purpose
+        // and returns with the next connection. Until then the nearest weight entered by hand stands in.
+        #expect(before.map(\.bodyweightKg) == [80.3, 85] && after.map(\.bodyweightKg) == [80.3, 80.4])
         #expect(try again.container.mainContext.fetch(FetchDescriptor<ProgressPhoto>()).compactMap(\.imageData) == photos && !photos.isEmpty)
         #expect(try count(Workout.self, again) == count(Workout.self, source) && count(WorkoutSet.self, again) == count(WorkoutSet.self, source))
         #expect(try count(Meal.self, again) == count(Meal.self, source) && count(FoodEntry.self, again) == count(FoodEntry.self, source))
@@ -124,9 +130,11 @@ final class DataSafetyTests {
         // Switched off while the older plan is still being written.
         var off = values
         off.remindsOfBackup = false
-        async let first: Void = service.syncBackup(workouts: dates, settings: values, now: now)
-        async let second: Void = service.syncBackup(workouts: dates, settings: off, now: now)
-        _ = await (first, second)
+        let on = values, switchedOff = off
+        let first = Task { await service.syncBackup(workouts: dates, settings: on, now: now) }
+        let second = Task { await service.syncBackup(workouts: dates, settings: switchedOff, now: now) }
+        await first.value
+        await second.value
         await service.syncBackup(workouts: dates, settings: off, now: now)
         #expect(queue.requests.isEmpty)
         await service.syncBackup(workouts: [], settings: values, now: now)

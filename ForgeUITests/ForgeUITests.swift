@@ -32,7 +32,8 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("Wyciskanie na maszynie")
-        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        // A busy Mac types slowly, and the exercise shows up only with the whole name.
+        XCTAssertTrue(press.waitForExistence(timeout: 30))
         press.tap()
         app.buttons["addPicked"].tap()
 
@@ -189,6 +190,9 @@ final class ForgeUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(3)
         shot("64-countdown-outside")
+        // The first time, a busy simulator needs a while to start the widget that draws it.
+        sleep(20)
+        shot("67-countdown-later")
         let island = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03))
         island.press(forDuration: 1.2)
         sleep(1)
@@ -597,7 +601,8 @@ final class ForgeUITests: XCTestCase {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestLock")
         app.tabBars.buttons["Profil"].tap()
         let row = app.staticTexts["Blokada i podgląd"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Mapa mięśni"].firstMatch.waitForExistence(timeout: 20))
+        // The list makes its lower rows only once they come near the screen.
         for _ in 0..<4 where !row.isHittable { app.swipeUp() }
         row.tap()
         let toggle = app.switches["locksApp"]
@@ -679,6 +684,7 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(keep.waitForExistence(timeout: 5), app.debugDescription)
         sleep(1)
         shot("93-unticked")
+        XCTAssertTrue(app.buttons["Wróć do treningu"].firstMatch.isHittable, "Going back must be a visible choice")
         app.buttons["Usuń nieukończone i zakończ"].firstMatch.tap()
         XCTAssertTrue(app.alerts.buttons["Usuń i zakończ"].waitForExistence(timeout: 5), "Deleting must be confirmed")
         shot("94-confirm")

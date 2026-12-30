@@ -185,6 +185,7 @@ private func record(_ id: String, _ sets: [SetRecord]) -> ExerciseRecord {
 @Suite struct UnitAndNutritionTests {
     @Test func polishPlurals() {
         #expect([1, 2, 5, 12, 22, 25, 101].map(Plural.sets) == ["1 seria", "2 serie", "5 serii", "12 serii", "22 serie", "25 serii", "101 serii"])
+        #expect([1, 2, 5].map(Plural.setsAsObject) == ["1 serię", "2 serie", "5 serii"])
     }
 
     @Test func numbers() {

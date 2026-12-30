@@ -1,3 +1,4 @@
+import ActivityKit
 import Foundation
 import SwiftData
 import Testing
@@ -158,5 +159,26 @@ final class PlanTests {
         #expect(s.restActivity.countdown()?.interval == nil)
         s.workouts.discardActive()
         #expect(s.restActivity.countdown() == nil)
+    }
+
+    /// The real ActivityKit of the simulator, not only our own state.
+    @Test func iOSShowsAndRemovesTheCountdown() async throws {
+        typealias Shown = Activity<RestAttributes>
+        func wait(_ isDone: () -> Bool) async throws { for _ in 0..<50 where !isDone() { try await Task.sleep(for: .milliseconds(100)) } }
+        #expect(ActivityAuthorizationInfo().areActivitiesEnabled)
+        let s = try services()
+        s.restActivity.start()
+        let workout = s.workouts.start(try day("A", [("leg-press", 2)], order: 0, s)), set = workout.orderedItems[0].orderedSets[0]
+        (set.weightKg, set.reps) = (120, 12)
+        s.workouts.toggle(set)
+        try await wait { !Shown.activities.isEmpty }
+        if Shown.activities.isEmpty, let state = s.restActivity.countdown() {
+            // Says why iOS refused.
+            do { _ = try Shown.request(attributes: RestAttributes(workout: "Test"), content: ActivityContent(state: state, staleDate: nil)) } catch { Issue.record(error) }
+        }
+        #expect(Shown.activities.count == 1 && Shown.activities.first?.content.state.isResting(now: .now) == true)
+        s.workouts.discardActive()
+        try await wait { Shown.activities.allSatisfy { $0.activityState == .ended || $0.activityState == .dismissed } }
+        #expect(Shown.activities.allSatisfy { $0.activityState == .ended || $0.activityState == .dismissed })
     }
 }

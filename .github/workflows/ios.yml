@@ -34,10 +34,11 @@ jobs:
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'PY'
           import json, os, re
-          # Every UI test has to be in one of the parts. The first one also runs the unit tests.
-          parts = ["unit testAssistantAndGymHelpers testLogWorkoutAndRelaunch testLightThemeWithLargeText testPlan",
-                   "testScreensWithSampleData testAppleHealth testBackup testAppLock testLightEffects",
-                   "testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos testWorkoutSafety"]
+          # Every UI test has to be in one of the parts. The first one is the unit tests and the watch app.
+          parts = ["unit",
+                   "testAssistantAndGymHelpers testLogWorkoutAndRelaunch testLightThemeWithLargeText testPlan",
+                   "testScreensWithSampleData testAppleHealth testBackup testAppLock",
+                   "testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos testWorkoutSafety testLightEffects"]
           # [only testA testB] in the commit message limits the UI tests to those. The unit tests always run.
           only = re.search(r"\[only ([A-Za-z ]+)\]", os.environ["MESSAGE"] or "")
           if only:
@@ -75,10 +76,17 @@ jobs:
             if [ "$name" = unit ]; then only="$only -only-testing:ForgeTests"; else only="$only -only-testing:ForgeUITests/ForgeUITests/$name"; fi
           done
           code=0
+          # A test that hangs would take the whole job with it, and the log too. This says where it hung and ends it.
+          ( sleep 1000; for p in $(pgrep -x Forge); do sample "$p" 3 -file "hang-$p.txt"; done; pkill -x xcodebuild ) > /dev/null 2>&1 &
+          watchdog=$!
           xcodebuild test-without-building -project Forge.xcodeproj -scheme Forge \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
             -resultBundlePath result.xcresult -test-timeouts-enabled YES -maximum-test-execution-time-allowance 420 $only > test.log 2>&1 || code=$?
-          for report in $(ls -t ~/Library/Logs/DiagnosticReports/Forge-*.ips 2>/dev/null | head -2); do
+          kill $watchdog 2>/dev/null || true
+          # What the widget extension and iOS said about the countdown.
+          case " ${{ matrix.tests }} " in *" testPlan "*) xcrun simctl spawn "iPhone 17 Pro" log show --last 6m --style compact --predicate 'process == "ForgeWidgets" OR (process IN {"chronod", "liveactivitiesd"} AND eventMessage CONTAINS[c] "forge")' 2>/dev/null | cut -c1-260 | grep -iE "error|fail|crash|exceed|ForgeWidgets|archive" | head -60 || true;; esac
+          for f in hang-*.txt; do [ -f "$f" ] && { echo "Hung: $f"; head -80 "$f"; tail -40 test.log; }; done
+          for report in $(ls -t ~/Library/Logs/DiagnosticReports/Forge*.ips 2>/dev/null | head -2); do
             echo "Crash: $report"
             python3 - "$report" <<'PY'
           import json, sys
