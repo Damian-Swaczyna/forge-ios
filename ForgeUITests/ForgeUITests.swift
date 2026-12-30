@@ -86,14 +86,13 @@ final class ForgeUITests: XCTestCase {
 
     /// The light effects of 0.7.0: they must not cover or block anything, and one switch turns them off.
     func testLightEffects() {
-        let app = launch("-forgeTestReset", "-forgeTestSample")
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestGoal")
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
         app.buttons["startWorkout"].tap()
         app.buttons["Dodaj ćwiczenie"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap()
-        search.typeText("Wyciskanie na maszynie")
+        enter("Wyciskanie na maszynie", into: search, app)
         let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
         XCTAssertTrue(press.waitForExistence(timeout: 5))
         press.tap()
@@ -117,11 +116,11 @@ final class ForgeUITests: XCTestCase {
         // Down to a few seconds of rest.
         XCTAssertTrue(app.buttons["Pomiń"].waitForExistence(timeout: 3))
         for _ in 0..<5 { app.buttons["−15 s"].tap() }
+        // Hands off while it runs out: a screenshot on a slow Mac holds the app up for seconds.
         sleep(8)
-        for n in 0..<8 {
-            shot("96-light-rest-\(n)")
-            usleep(600_000)
-        }
+        shot("96-light-rest-0")
+        sleep(12)
+        shot("96-light-rest-1")
 
         app.buttons["Zakończ"].tap()
         let save = app.buttons["Zakończ i zapisz"].firstMatch
@@ -135,7 +134,9 @@ final class ForgeUITests: XCTestCase {
         sleep(3)
         shot("98-light-record")
         app.buttons["Gotowe"].firstMatch.tap()
-        sleep(3)
+        // This workout reaches the weekly goal.
+        sleep(5)
+        shot("98-light-week")
 
         app.tabBars.buttons["Postępy"].tap()
         app.buttons["Siła"].tap()

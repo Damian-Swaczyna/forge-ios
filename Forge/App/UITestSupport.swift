@@ -10,6 +10,7 @@ import ForgeCore
 ///   -forgeTestSample     fill it with ten weeks of sample training
 ///   -forgeTestFood       answer product lookups from the phone instead of the internet
 ///   -forgeTestActivity   show the countdown on the lock screen
+///   -forgeTestGoal       set the weekly goal so that the next workout reaches it
 ///   -forgeTestLock       a stand-in for Face ID: refuses every first try, accepts the second
 ///   -forgeTestHealth     write sample data to the simulator's Apple Health when it is connected
 @MainActor
@@ -45,6 +46,11 @@ enum UITestSupport {
                 $0.theme = arguments.contains("-forgeTestLight") ? .light : .dark
             }
             services.workouts.rebuildHistory()
+        }
+        if arguments.contains("-forgeTestGoal"), let profile = try container.mainContext.fetch(FetchDescriptor<UserProfile>()).first,
+           let week = Calendar.current.dateInterval(of: .weekOfYear, for: .now) {
+            profile.weeklyWorkoutGoal = services.workouts.sessions.filter { week.contains($0.date) }.count + 1
+            try container.mainContext.save()
         }
         return services
     }
