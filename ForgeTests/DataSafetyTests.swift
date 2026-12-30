@@ -39,9 +39,9 @@ private final class FakeOwner: OwnerChecking {
 @Suite(.serialized)
 final class DataSafetyTests {
     private var kept: [AppServices] = []
-    private func settings() throws -> AppSettings { AppSettings(defaults: try #require(UserDefaults(suiteName: "forge.safety.\(UUID().uuidString)"))) }
+    private func freshSettings() throws -> AppSettings { AppSettings(defaults: try #require(UserDefaults(suiteName: "forge.safety.\(UUID().uuidString)"))) }
     private func services(url: URL? = nil) throws -> AppServices {
-        let s = try AppServices(container: Database.container(inMemory: url == nil, url: url), settings: settings(), health: FakeHealth())
+        let s = try AppServices(container: Database.container(inMemory: url == nil, url: url), settings: freshSettings(), health: FakeHealth())
         kept.append(s)
         return s
     }
@@ -123,7 +123,7 @@ final class DataSafetyTests {
     }
 
     @Test func settingsOfThisPhoneStayHere() throws {
-        let a = try settings(), b = try settings()
+        let a = try freshSettings(), b = try freshSettings()
         a.update { ($0.locksApp, $0.lockDelay, $0.lastBackup, $0.lastBackupCheck, $0.backupFrequency, $0.weightSteps) = (true, 300, .now, .verified, .monthly, ["x|A": 5, "y|": 2]) }
         b.update { ($0.coversApp, $0.weightSteps) = (false, ["x|A": 10, "z|": 1]) }
         b.restore(try #require(a.backupData()))
@@ -133,15 +133,15 @@ final class DataSafetyTests {
 
     // MARK: Lock
 
-    private func lock(_ owner: FakeOwner, isOn: Bool = true, delay: Int = 0, covers: Bool = true, clock: @escaping @MainActor () -> ContinuousClock.Instant = { .now }) throws -> (AppLock, AppSettings) {
-        let settings = try settings()
+    private func makeLock(_ owner: FakeOwner, isOn: Bool = true, delay: Int = 0, covers: Bool = true, clock: @escaping @MainActor () -> ContinuousClock.Instant = { .now }) throws -> (AppLock, AppSettings) {
+        let settings = try freshSettings()
         settings.update { ($0.locksApp, $0.lockDelay, $0.coversApp) = (isOn, delay, covers) }
         return (AppLock(settings: settings, owner: owner, now: clock), settings)
     }
 
     @Test func theLockAsksAfterTheChosenTime() async throws {
         var time = ContinuousClock.now
-        let owner = FakeOwner([]), (lock, _) = try lock(owner, delay: 60, clock: { time })
+        let owner = FakeOwner([]), (lock, _) = try makeLock(owner, delay: 60, clock: { time })
         #expect(lock.isLocked && lock.isCovering, "Always locked after a launch")
         await lock.unlock()
         #expect(!lock.isLocked && !lock.isCovering)
@@ -166,7 +166,7 @@ final class DataSafetyTests {
     }
 
     @Test func aRefusalStaysLockedAndDoesNotAskForever() async throws {
-        let owner = FakeOwner([.failed("Nie rozpoznano"), .cancelled]), (lock, _) = try lock(owner)
+        let owner = FakeOwner([.failed("Nie rozpoznano"), .cancelled]), (lock, _) = try makeLock(owner)
         await lock.unlock()
         #expect(lock.isLocked && lock.problem == "Nie rozpoznano" && owner.asked == 1)
         // The system's question itself made the app inactive for a moment.
@@ -181,7 +181,7 @@ final class DataSafetyTests {
     }
 
     @Test func switchingNeedsTheOwner() async throws {
-        let owner = FakeOwner([.cancelled, .confirmed, .failed("x"), .confirmed]), (lock, settings) = try lock(owner, isOn: false)
+        let owner = FakeOwner([.cancelled, .confirmed, .failed("x"), .confirmed]), (lock, settings) = try makeLock(owner, isOn: false)
         await lock.setEnabled(true)
         #expect(!settings.values.locksApp)
         await lock.setEnabled(true)
@@ -197,7 +197,7 @@ final class DataSafetyTests {
     }
 
     @Test func aRemovedPasscodeDoesNotLockTheOwnerOut() async throws {
-        let owner = FakeOwner([], method: .none), (lock, settings) = try lock(owner)
+        let owner = FakeOwner([], method: .none), (lock, settings) = try makeLock(owner)
         await lock.unlock()
         #expect(!lock.isLocked && !settings.values.locksApp && owner.asked == 0)
     }
@@ -211,7 +211,7 @@ final class DataSafetyTests {
     }
 
     @Test func theCoverWorksWithoutTheLock() throws {
-        let (on, _) = try lock(FakeOwner([]), isOn: false), (off, _) = try lock(FakeOwner([]), isOn: false, covers: false)
+        let (on, _) = try makeLock(FakeOwner([]), isOn: false), (off, _) = try makeLock(FakeOwner([]), isOn: false, covers: false)
         for lock in [on, off] { lock.phaseChanged(to: .inactive) }
         #expect(on.isCovering && !off.isCovering)
         on.phaseChanged(to: .active)

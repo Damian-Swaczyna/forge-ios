@@ -187,43 +187,35 @@ public enum StrengthAnalytics {
         return estimates > 0 || series == 0 ? .estimatedOneRepMax : .repsAtWeight
     }
 
-    /// Better means: every set of the old workout is matched by one with at least the same weight and repetitions, and something is more.
-    /// More weight with fewer repetitions can't be judged without a formula, so that is unclear.
-    public static func compare(_ old: ExerciseRecord, _ new: ExerciseRecord) -> SetComparison {
-        guard old.exerciseID == new.exerciseID, old.variant == new.variant, old.kind == new.kind, !old.workingSets.isEmpty, !new.workingSets.isEmpty else { return .unclear }
-        func results(_ e: ExerciseRecord) -> [(weight: Int, count: Int)] {
-            // Less help from the machine is the harder set.
-            e.workingSets.map { e.kind == .timed ? (0, $0.seconds) : (e.kind == .assisted ? -weightKey($0.weightKg) : weightKey($0.weightKg), $0.reps) }
-        }
-        func covers(_ a: [(weight: Int, count: Int)], _ b: [(weight: Int, count: Int)]) -> Bool {
-            b.allSatisfy { set in a.contains { $0.weight >= set.weight && $0.count >= set.count } }
-        }
-        let a = results(old), b = results(new)
-        switch (covers(b, a), covers(a, b)) {
-        case (true, true): return .same
-        case (true, false): return .better
-        case (false, true): return .worse
-        case (false, false): return .unclear
-        }
+    /// Workouts where every set was too long for the estimate, so a chart of it leaves them out.
+    public static func workoutsWithoutEstimate(exerciseID: String, variant: String, sessions: [SessionRecord]) -> Int {
+        sessions.count { $0.performance(of: exerciseID, variant: variant)?.workingSets.allSatisfy { $0.reps > maxRepsForOneRepMax } == true }
     }
 
-    /// The last two workouts with this exercise on this machine, each with its hardest set.
+    /// The hardest set of a workout against the hardest one of the next. Nil for different exercises, machines or kinds, and without sets.
+    /// Better means at least the same weight and repetitions, and one of them more. More weight with fewer repetitions can't be judged without a formula.
+    public static func compare(_ old: ExerciseRecord, _ new: ExerciseRecord) -> LastChange? {
+        guard old.exerciseID == new.exerciseID, old.variant == new.variant, old.kind == new.kind else { return nil }
+        // Less help from the machine is the harder set.
+        func value(_ s: SetRecord) -> (weight: Int, count: Int) { old.kind == .timed ? (0, s.seconds) : (old.kind == .assisted ? -weightKey(s.weightKg) : weightKey(s.weightKg), s.reps) }
+        func covers(_ a: SetRecord, _ b: SetRecord) -> Bool { value(a).weight >= value(b).weight && value(a).count >= value(b).count }
+        func hardest(_ sets: [SetRecord]) -> SetRecord? { sets.max { value($0) < value($1) } }
+        guard let a = hardest(old.workingSets), let b = hardest(new.workingSets) else { return nil }
+        // Any set of the new workout may beat the old one, also when a heavier but shorter one came on top.
+        if let match = hardest(new.workingSets.filter { covers($0, a) }) { return LastChange(result: covers(a, match) ? .same : .better, old: a, new: match, kind: old.kind) }
+        return LastChange(result: covers(a, b) ? .worse : .unclear, old: a, new: b, kind: old.kind)
+    }
+
     public struct LastChange: Hashable, Sendable {
         public var result: SetComparison
         public var old: SetRecord
         public var new: SetRecord
         public var kind: ExerciseKind
     }
+    /// The last two workouts with this exercise on this machine.
     public static func lastChange(exerciseID: String, variant: String, sessions: [SessionRecord]) -> LastChange? {
-        let found = sessions.sorted { $0.date > $1.date }.lazy.compactMap { $0.performance(of: exerciseID, variant: variant) }.prefix(2)
-        guard found.count == 2, let new = found.first, let old = found.last, new.kind == old.kind else { return nil }
-        func hardest(_ e: ExerciseRecord) -> SetRecord? {
-            e.workingSets.max { a, b in
-                e.kind == .timed ? a.seconds < b.seconds : (e.kind == .assisted ? -a.weightKg : a.weightKg, a.reps) < (e.kind == .assisted ? -b.weightKg : b.weightKg, b.reps)
-            }
-        }
-        guard let a = hardest(old), let b = hardest(new) else { return nil }
-        return LastChange(result: compare(old, new), old: a, new: b, kind: new.kind)
+        let found = Array(sessions.sorted { $0.date > $1.date }.lazy.compactMap { $0.performance(of: exerciseID, variant: variant) }.prefix(2))
+        return found.count == 2 ? compare(found[1], found[0]) : nil
     }
 
     /// Every time a previous best was beaten, oldest first. The first time an exercise is done sets

@@ -50,19 +50,22 @@ private func history(_ results: [ExerciseRecord]) -> [SessionRecord] {
 
 @Suite struct LongSetTests {
     @Test func moreRepsWithTheSameWeightAreBetter() {
-        #expect(StrengthAnalytics.compare(exercise([(40, 15)]), exercise([(40, 17)])) == .better)
-        #expect(StrengthAnalytics.compare(exercise([(40, 17)]), exercise([(40, 15)])) == .worse)
-        #expect(StrengthAnalytics.compare(exercise([(40, 15), (40, 13)]), exercise([(40, 15)])) == .same)
-        #expect(StrengthAnalytics.compare(exercise([(40, 15)]), exercise([(45, 15)])) == .better)
+        #expect(StrengthAnalytics.compare(exercise([(40, 15)]), exercise([(40, 17)]))?.result == .better)
+        #expect(StrengthAnalytics.compare(exercise([(40, 17)]), exercise([(40, 15)]))?.result == .worse)
+        #expect(StrengthAnalytics.compare(exercise([(40, 15), (40, 13)]), exercise([(40, 15)]))?.result == .same)
+        #expect(StrengthAnalytics.compare(exercise([(40, 15)]), exercise([(45, 15)]))?.result == .better)
         // Heavier but shorter needs a formula, and there is none for long sets.
-        #expect(StrengthAnalytics.compare(exercise([(40, 20)]), exercise([(50, 13)])) == .unclear)
-        #expect(StrengthAnalytics.compare(exercise([(30, 10)], kind: .assisted), exercise([(20, 10)], kind: .assisted)) == .better)
+        #expect(StrengthAnalytics.compare(exercise([(40, 20)]), exercise([(50, 13)]))?.result == .unclear)
+        // A heavier set on top hides nothing, and lighter sets afterwards decide nothing.
+        #expect(StrengthAnalytics.compare(exercise([(40, 15)]), exercise([(50, 5), (40, 17)]))?.new.reps == 17)
+        #expect(StrengthAnalytics.compare(exercise([(45, 12), (40, 15)]), exercise([(45, 13), (40, 12)]))?.result == .better)
+        #expect(StrengthAnalytics.compare(exercise([(30, 10)], kind: .assisted), exercise([(20, 10)], kind: .assisted))?.result == .better)
     }
 
     @Test func differentThingsAreNeverCompared() {
-        #expect(StrengthAnalytics.compare(exercise([(40, 15)], on: "A"), exercise([(40, 17)], on: "B")) == .unclear)
-        #expect(StrengthAnalytics.compare(exercise([(40, 15)]), exercise([(40, 17)], kind: .assisted)) == .unclear)
-        #expect(StrengthAnalytics.compare(exercise([]), exercise([(40, 17)])) == .unclear)
+        #expect(StrengthAnalytics.compare(exercise([(40, 15)], on: "A"), exercise([(40, 17)], on: "B")) == nil)
+        #expect(StrengthAnalytics.compare(exercise([(40, 15)]), exercise([(40, 17)], kind: .assisted)) == nil)
+        #expect(StrengthAnalytics.compare(exercise([]), exercise([(40, 17)])) == nil)
         let sessions = history([exercise([(40, 15)], on: "A"), exercise([(40, 30)], on: "B"), exercise([(40, 17)], on: "A")])
         #expect(StrengthAnalytics.repsAtWeights(exerciseID: "row", variant: "A", sessions: sessions).map { $0.points.map(\.value) } == [[15, 17]])
         #expect(StrengthAnalytics.repsAtWeights(exerciseID: "row", variant: "", sessions: sessions).isEmpty)
@@ -75,6 +78,11 @@ private func history(_ results: [ExerciseRecord]) -> [SessionRecord] {
         #expect(last([exercise([(40, 17)])]) == nil)
         #expect(last([exercise([(40, 15)], on: "A"), exercise([(40, 17)], on: "B")], "B") == nil, "Another machine is no comparison")
         #expect(last([exercise([(40, 15)]), exercise([(40, 17)], kind: .assisted)]) == nil)
+    }
+
+    @Test func theChartSaysWhatItLeavesOut() {
+        let sessions = history([exercise([(40, 15), (40, 13)]), exercise([(40, 15), (40, 12)]), exercise([(40, 16)], on: "A")])
+        #expect(StrengthAnalytics.workoutsWithoutEstimate(exerciseID: "row", variant: "", sessions: sessions) == 1)
     }
 
     @Test func eachWeightHasItsOwnSeries() {
