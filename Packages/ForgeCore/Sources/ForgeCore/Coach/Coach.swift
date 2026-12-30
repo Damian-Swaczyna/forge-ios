@@ -157,12 +157,19 @@ public enum Coach {
     public static let longBreak = 21, veryLongBreak = 28
 
     /// Double progression: first more repetitions with the same weight, then more weight.
+    /// `history` holds the earlier results of the same exercise on the same machine, newest first. It shows how the weights go up there.
     /// `range` is the one from the plan. Without it, 6 or 12 repetitions are the aim, depending on what was done.
     /// After a long break the weight is never raised: first the old one is repeated, or a lighter one after more than four weeks.
-    public static func nextStep(for exercise: ExerciseRecord, previous: ExerciseRecord?, unit: WeightUnit = .kg, daysSince: Int? = nil, range: ClosedRange<Int>? = nil) -> NextStep? {
+    public static func nextStep(for exercise: ExerciseRecord, previous: ExerciseRecord?, unit: WeightUnit = .kg, daysSince: Int? = nil, range: ClosedRange<Int>? = nil,
+                                history: [ExerciseRecord] = []) -> NextStep? {
         let sets = exercise.workingSets
         guard !sets.isEmpty else { return nil }
-        if let days = daysSince, days >= longBreak { return stepAfterBreak(exercise, sets, days: days, unit) }
+        let own = ownIncrement([exercise] + history, unit)
+        if let days = daysSince, days >= longBreak { return stepAfterBreak(exercise, sets, days: days, unit, own) }
+        if exercise.kind == .weighted, let usual = history.prefix(3).first(where: { heaviest($0) > heaviest(exercise) && sets.count * 2 <= $0.workingSets.count }) {
+            let reps = usual.workingSets.filter { $0.weightKg == heaviest(usual) }.map(\.reps).min() ?? 0
+            return step(exercise, .keep, weight: heaviest(usual), reps: reps, "Ostatnio było lżej i krócej niż zwykle, więc wróć do ciężaru z wcześniejszego treningu.")
+        }
         let limit = "Ostatnio było na granicy sił (RPE 9,5 lub więcej)."
         let hard = sets.compactMap(\.rpe).max().map { $0 >= 9.5 } ?? false
 
@@ -178,16 +185,20 @@ public enum Coach {
         // Clearly fewer repetitions than last time with the same weight.
         if let old = previous?.workingSets.filter({ $0.weightKg == top }).map(\.reps).max(), old >= 5, Double(high) <= Double(old) * 0.7 {
             let reason = "Powtórzeń było wyraźnie mniej niż poprzednio: \(high) zamiast \(old)."
-            return exercise.kind == .weighted && top > 0 ? step(exercise, .lighter, weight: rounded(top * 0.9, exercise, unit), reps: old, reason)
+            return exercise.kind == .weighted && top > 0 ? step(exercise, .lighter, weight: lighter(top, exercise, unit, own), reps: old, reason)
                 : step(exercise, .keep, weight: top, reps: old, reason)
         }
         if hard { return step(exercise, .keep, weight: top, reps: high, limit) }
 
         let goal = range?.upperBound ?? (high <= 6 ? 6 : 12), fresh = range?.lowerBound ?? (goal == 6 ? 4 : 8)
         guard low >= goal else { return step(exercise, .addReps, weight: top, reps: min(low + 1, goal), "Najsłabsza seria miała \(low) powt. Dojdź do \(goal) w każdej, a potem zwiększ trudność.") }
+        // One heavy set followed by lighter ones is not enough for the next step. Sets that build up to the heaviest one are a different thing.
+        if exercise.kind == .weighted, heavy.count * 2 < sets.count, let first = sets.firstIndex(where: { $0.weightKg == top }), sets[(first + 1)...].contains(where: { $0.weightKg < top }) {
+            return step(exercise, .keep, weight: top, reps: fresh, "Najcięższych serii: \(heavy.count) z \(sets.count). Zrób tym ciężarem wszystkie, a dopiero potem go zwiększ.")
+        }
         let done = "Każda najcięższa seria miała co najmniej \(goal) powt."
         switch exercise.kind {
-        case .weighted: return step(exercise, .addWeight, weight: top + increment(exercise, unit), reps: fresh, done)
+        case .weighted: return step(exercise, .addWeight, weight: top + (own ?? increment(exercise, unit)), reps: fresh, done)
         case .assisted: return top > 0 ? step(exercise, .lessHelp, weight: max(0, top - (unit == .kg ? 5 : unit.toKg(10))), reps: fresh, done) : step(exercise, .addReps, weight: 0, reps: low + 1, done)
         // Crunches and similar have no useful added weight, so they simply grow in repetitions.
         case .bodyweight: return exercise.bodyweightFraction > 0 ? step(exercise, .addWeight, weight: top + (unit == .kg ? 2.5 : unit.toKg(5)), reps: fresh, done) : step(exercise, .addReps, weight: top, reps: high + 1, done)
@@ -195,7 +206,7 @@ public enum Coach {
         }
     }
 
-    private static func stepAfterBreak(_ e: ExerciseRecord, _ sets: [SetRecord], days: Int, _ unit: WeightUnit) -> NextStep {
+    private static func stepAfterBreak(_ e: ExerciseRecord, _ sets: [SetRecord], days: Int, _ unit: WeightUnit, _ own: Double?) -> NextStep {
         let isLong = days > veryLongBreak
         let reason = "Ostatni raz \(Plural.text(days, "dzień", "dni", "dni")) temu. " + (isLong ? "Zacznij lżej i sprawdź, jak idzie, zanim znów zwiększysz trudność." : "Najpierw powtórz ostatni wynik, a dopiero potem go popraw.")
         if e.kind == .timed {
@@ -206,7 +217,7 @@ public enum Coach {
         let reps = sets.filter { $0.weightKg == top }.map(\.reps).max() ?? 0
         guard isLong else { return step(e, .keep, weight: top, reps: reps, reason) }
         switch e.kind {
-        case .weighted where top > 0: return step(e, .lighter, weight: min(top, rounded(top * 0.9, e, unit)), reps: reps, reason)
+        case .weighted where top > 0: return step(e, .lighter, weight: min(top, lighter(top, e, unit, own)), reps: reps, reason)
         // Lighter means more help from the machine.
         case .assisted: return step(e, .lighter, weight: top + (unit == .kg ? 5 : unit.toKg(10)), reps: reps, reason)
         case .bodyweight where top > 0: return step(e, .lighter, weight: (top * 0.9 / 1.25).rounded(.down) * 1.25, reps: reps, reason)
@@ -224,6 +235,27 @@ public enum Coach {
         let isLegs = e.muscles.contains { $0.role == .primary && legs.contains($0.muscle) }
         guard unit == .kg else { return unit.toKg(isLegs && !e.isPerSide ? 10 : 5) }
         return e.isPerSide ? 2 : isLegs ? 5 : 2.5
+    }
+
+    private static func heaviest(_ e: ExerciseRecord) -> Double { e.workingSets.map(\.weightKg).max() ?? 0 }
+
+    /// The step a stack of plates really has, taken from the weights used so far: 102, 108 and 114 kg say 6 kg.
+    /// Nil with fewer than three weights, or when the usual gap is so wide that it says more about the person than about the machine.
+    static func ownIncrement(_ records: [ExerciseRecord], _ unit: WeightUnit) -> Double? {
+        guard let first = records.first, first.kind == .weighted else { return nil }
+        let weights = Set(records.flatMap(\.workingSets).map { ($0.weightKg * 100).rounded() / 100 }).filter { $0 > 0 }.sorted()
+        guard weights.count >= 3 else { return nil }
+        var gaps: [Double: Int] = [:]
+        for (a, b) in zip(weights, weights.dropFirst()) { gaps[((b - a) * 10).rounded() / 10, default: 0] += 1 }
+        guard let best = gaps.max(by: { ($0.value, $1.key) < ($1.value, $0.key) })?.key, best >= 0.5, best <= 2 * increment(first, unit) + 0.1 else { return nil }
+        // Pounds are stored as kilograms, so the gap goes back to whole pounds.
+        return unit == .kg ? best : unit.toKg(unit.fromKg(best).rounded())
+    }
+
+    /// About a tenth less, in steps that the machine has.
+    private static func lighter(_ kg: Double, _ e: ExerciseRecord, _ unit: WeightUnit, _ own: Double?) -> Double {
+        guard let own else { return rounded(kg * 0.9, e, unit) }
+        return max(own, kg - (kg * 0.1 / own - 0.0001).rounded(.up) * own)
     }
 
     private static func rounded(_ kg: Double, _ e: ExerciseRecord, _ unit: WeightUnit) -> Double {

@@ -103,6 +103,24 @@ public enum ExerciseCatalog {
                 "Wracaj powoli, aż ręce będą proste.",
             ]),
         ExerciseDefinition(
+            id: "iso-lateral-pulldown", name: "Ściąganie na maszynie, ręce niezależnie", category: .back, equipment: .machine, kind: .weighted, difficulty: .beginner,
+            isPerSide: false, bodyweightFraction: 0,
+            muscles: [.init(.lats, .primary), .init(.biceps, .secondary), .init(.traps, .secondary, contribution: 0.6), .init(.rhomboids, .secondary), .init(.rearDelts, .secondary, contribution: 0.6), .init(.forearms, .secondary, contribution: 0.5)],
+            instructions: [
+                "Zablokuj uda pod wałkiem i chwyć oba uchwyty.",
+                "Ściągnij je do wysokości barków, prowadząc łokciami.",
+                "Wracaj powoli, aż ręce będą proste.",
+            ]),
+        ExerciseDefinition(
+            id: "straight-arm-pulldown", name: "Ściąganie prostymi rękami", category: .back, equipment: .cable, kind: .weighted, difficulty: .beginner,
+            isPerSide: false, bodyweightFraction: 0,
+            muscles: [.init(.lats, .primary), .init(.triceps, .secondary, contribution: 0.4), .init(.rearDelts, .secondary, contribution: 0.4)],
+            instructions: [
+                "Stań przodem do górnego wyciągu i lekko się pochyl.",
+                "Ściągnij drążek do ud prawie prostymi rękami.",
+                "Wracaj powoli, aż dłonie będą na wysokości głowy.",
+            ]),
+        ExerciseDefinition(
             id: "seated-cable-row", name: "Wiosłowanie siedząc na wyciągu", category: .back, equipment: .cable, kind: .weighted, difficulty: .beginner,
             isPerSide: false, bodyweightFraction: 0,
             muscles: [.init(.lats, .primary), .init(.rhomboids, .primary), .init(.traps, .secondary), .init(.rearDelts, .secondary), .init(.biceps, .secondary), .init(.forearms, .secondary, contribution: 0.5), .init(.lowerBack, .secondary, contribution: 0.4)],
@@ -238,6 +256,15 @@ public enum ExerciseCatalog {
                 "Opuść powoli.",
             ]),
         ExerciseDefinition(
+            id: "rear-delt-machine", name: "Odwrotne rozpiętki na maszynie", category: .shoulders, equipment: .machine, kind: .weighted, difficulty: .beginner,
+            isPerSide: false, bodyweightFraction: 0,
+            muscles: [.init(.rearDelts, .primary), .init(.rhomboids, .secondary), .init(.traps, .secondary, contribution: 0.6), .init(.rotatorCuff, .secondary)],
+            instructions: [
+                "Usiądź przodem do oparcia i oprzyj o nie klatkę.",
+                "Rozłóż ręce na boki z miękkimi łokciami.",
+                "Wracaj powoli, nie puszczając ciężaru.",
+            ]),
+        ExerciseDefinition(
             id: "shrug", name: "Szrugsy", category: .shoulders, equipment: .dumbbell, kind: .weighted, difficulty: .beginner,
             isPerSide: true, bodyweightFraction: 0,
             muscles: [.init(.traps, .primary), .init(.forearms, .secondary)],
@@ -283,6 +310,15 @@ public enum ExerciseCatalog {
                 "Opuść powoli, utrzymując napięcie linki.",
             ]),
         ExerciseDefinition(
+            id: "machine-biceps-curl", name: "Uginanie na maszynie", category: .arms, equipment: .machine, kind: .weighted, difficulty: .beginner,
+            isPerSide: false, bodyweightFraction: 0,
+            muscles: [.init(.biceps, .primary), .init(.forearms, .secondary)],
+            instructions: [
+                "Oprzyj ramiona na poduszce i chwyć uchwyty.",
+                "Ugnij ręce, nie odrywając łokci.",
+                "Opuść powoli prawie do prostych rąk.",
+            ]),
+        ExerciseDefinition(
             id: "triceps-pushdown", name: "Prostowanie rąk na wyciągu", category: .arms, equipment: .cable, kind: .weighted, difficulty: .beginner,
             isPerSide: false, bodyweightFraction: 0,
             muscles: [.init(.triceps, .primary), .init(.forearms, .secondary, contribution: 0.4)],
@@ -290,6 +326,15 @@ public enum ExerciseCatalog {
                 "Trzymaj łokcie przy tułowiu.",
                 "Wypchnij w dół, aż ręce będą proste.",
                 "Wróć, aż przedramiona będą tuż powyżej poziomu.",
+            ]),
+        ExerciseDefinition(
+            id: "machine-triceps-press", name: "Wyciskanie na triceps na maszynie", category: .arms, equipment: .machine, kind: .weighted, difficulty: .beginner,
+            isPerSide: false, bodyweightFraction: 0,
+            muscles: [.init(.triceps, .primary), .init(.chest, .secondary, contribution: 0.4), .init(.frontDelts, .secondary, contribution: 0.4)],
+            instructions: [
+                "Usiądź z plecami na oparciu i chwyć uchwyty po bokach.",
+                "Wypchnij je w dół, aż ręce będą proste.",
+                "Wracaj powoli, trzymając łokcie blisko tułowia.",
             ]),
         ExerciseDefinition(
             id: "overhead-triceps-extension", name: "Prostowanie rąk nad głową", category: .arms, equipment: .cable, kind: .weighted, difficulty: .intermediate,

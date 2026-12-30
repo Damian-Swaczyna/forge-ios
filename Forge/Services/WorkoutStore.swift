@@ -392,13 +392,13 @@ final class WorkoutStore {
     func nextStep(for slug: String, kind: ExerciseKind? = nil, variant: String? = nil, after session: SessionRecord? = nil, before workout: Workout? = nil) -> NextStep? {
         let limit = session?.date ?? workout?.startedAt ?? .distantFuture
         let past = sessions.lazy.filter { (session == nil ? $0.date < limit : $0.date <= limit) && $0.id != workout?.id }
-            .compactMap { session in session.performance(of: slug, kind: kind, variant: variant).map { (session.date, $0) } }.prefix(6)
+            .compactMap { session in session.performance(of: slug, kind: kind, variant: variant).map { (session.date, $0) } }.prefix(21)
         guard let (date, last) = past.first else { return nil }
-        let previous = past.dropFirst().first { $0.1.kind == last.kind && $0.1.variant == last.variant }?.1
+        let earlier = past.dropFirst().filter { $0.1.kind == last.kind && $0.1.variant == last.variant }.map(\.1)
         let goal = (workout?.id ?? session?.id).flatMap { planned[$0]?.targets.first { $0.exerciseID == slug } }, range = goal.flatMap { $0.kind == .timed ? nil : $0.range }
         let calendar = Calendar.current
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: workout?.startedAt ?? .now)).day
-        return Coach.nextStep(for: last, previous: previous, unit: settings.values.weightUnit, daysSince: days, range: range)
+        return Coach.nextStep(for: last, previous: earlier.first, unit: settings.values.weightUnit, daysSince: days, range: range, history: Array(earlier))
     }
 
     /// Puts the suggested weight into the sets that are not done yet.

@@ -59,16 +59,21 @@ struct NutritionProgress: View {
 
     private var logged: [Day] {
         let start = range.start(from: .now).map { DayKey.key(for: $0) } ?? 0
-        return Dictionary(grouping: meals.filter { $0.dayKey >= start }, by: \.dayKey)
-            .map { Day(date: $0.value[0].localDay, macros: $0.value.map(\.total).reduce(Macros(), +), hasGaps: $0.value.contains { $0.gaps(.protein) > 0 }) }
-            .filter { $0.macros.kcal > 0 }
-            .sorted { $0.date < $1.date }
+        let byDay: [Int: [Meal]] = Dictionary(grouping: meals.filter { $0.dayKey >= start }, by: \.dayKey)
+        let all = byDay.values.map { (list: [Meal]) -> Day in
+            let sum: Macros = list.map(\.total).reduce(Macros(), +)
+            return Day(date: list[0].localDay, macros: sum, hasGaps: list.contains { $0.gaps(.protein) > 0 })
+        }
+        return all.filter { $0.macros.kcal > 0 }.sorted { $0.date < $1.date }
     }
 
     private func weekly(_ days: [Day]) -> [Day] {
-        Dictionary(grouping: days) { Calendar.current.dateInterval(of: .weekOfYear, for: $0.date)?.start ?? $0.date }
-            .map { Day(date: $0.key, macros: $0.value.map(\.macros).reduce(Macros(), +).scaled(toAmount: 100 / Double($0.value.count))) }
-            .sorted { $0.date < $1.date }
+        let weeks = Dictionary(grouping: days) { (day: Day) -> Date in Calendar.current.dateInterval(of: .weekOfYear, for: day.date)?.start ?? day.date }
+        let averages = weeks.map { (start: Date, days: [Day]) -> Day in
+            let sum: Macros = days.map(\.macros).reduce(Macros(), +)
+            return Day(date: start, macros: sum.scaled(toAmount: 100 / Double(days.count)))
+        }
+        return averages.sorted { $0.date < $1.date }
     }
 
     private var weeklyNote: some View { Text("Słupek to średnia dzienna z tygodnia.").font(.footnote).foregroundStyle(Color.forgeSecondary) }

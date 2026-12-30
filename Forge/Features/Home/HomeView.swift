@@ -33,6 +33,7 @@ struct HomeView: View {
                         .frame(minHeight: 52)
                         .accessibilityLabel("Dodaj posiłek")
                 }
+                SignatureCard()
                 BackupReminderCard()
                 TipCard()
                 ForEach(settings.values.cards) { card in
@@ -61,6 +62,25 @@ struct HomeView: View {
         .task(id: "\(store.sessions.map(\.id).hashValue) \(health.lastSync?.description ?? "") \(router.today)") { await agent.refresh() }
         .sheet(isPresented: $isCustomizing) { CustomizeHomeView() }
         .sheet(isPresented: $router.isAddingFood) { AddFoodView(day: .now) }
+    }
+}
+
+/// Shown on the last day of the signature, also when notifications are off.
+private struct SignatureCard: View {
+    var body: some View {
+        if let end = NotificationService.signatureEnd, AppSignature.isEnding(end, now: .now) {
+            HStack(alignment: .top, spacing: Space.m) {
+                Image(systemName: "clock.badge.exclamationmark").font(.title3).foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Odnów FORGE w Sideloadly").font(.headline)
+                    Text("Podpis kończy się \(end.formatted(.dateTime.weekday(.wide).hour().minute())). Zainstaluj aplikację ponownie, nie usuwając starej, a dane zostaną.")
+                        .font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .forgeCard()
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 

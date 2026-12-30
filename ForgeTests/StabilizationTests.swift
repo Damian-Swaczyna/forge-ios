@@ -195,6 +195,16 @@ final class StabilizationTests {
         #expect(StrengthAnalytics.totals(s.workouts.sessions[0]).volumeKg == 3080)
     }
 
+    @Test func signatureWarningFollowsTheInstalledFile() async {
+        let queue = FakeQueue(), service = NotificationService(queue: queue)
+        await service.syncSignature(end: .now.addingTimeInterval(7 * 86_400))
+        await service.syncSignature(end: .now.addingTimeInterval(6 * 86_400))
+        #expect(await queue.pending() == ["forge.rest", NotificationService.signatureID])
+        // Without the file, as in the App Store, the old warning goes away and no new one comes.
+        await service.syncSignature(end: nil)
+        #expect(await queue.pending() == ["forge.rest"])
+    }
+
     @Test func remindersAreReplacedNotAdded() async throws {
         let queue = FakeQueue()
         let service = NotificationService(queue: queue)

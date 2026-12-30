@@ -115,8 +115,8 @@ public enum AgentAnswers {
     public static func step(_ exerciseID: String, _ s: AgentSnapshot, range: ClosedRange<Int>? = nil) -> NextStep? {
         let past = s.sessions.lazy.compactMap { session in session.performance(of: exerciseID).map { (session.date, $0) } }
         guard let last = past.first else { return nil }
-        let previous = past.dropFirst().first { $0.1.kind == last.1.kind && $0.1.variant == last.1.variant }?.1
-        return Coach.nextStep(for: last.1, previous: previous, unit: s.weightUnit, daysSince: s.daysSince(last.0), range: range)
+        let earlier = past.dropFirst().prefix(20).filter { $0.1.kind == last.1.kind && $0.1.variant == last.1.variant }.map(\.1)
+        return Coach.nextStep(for: last.1, previous: earlier.first, unit: s.weightUnit, daysSince: s.daysSince(last.0), range: range, history: Array(earlier))
     }
 
     // MARK: Strength

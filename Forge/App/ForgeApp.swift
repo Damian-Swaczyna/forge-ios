@@ -64,6 +64,7 @@ struct AppServices {
             let services = try AppServices(container: Database.container(), settings: AppSettings())
             rescue.opened()
             services.notifications.start()
+            Task { await services.notifications.syncSignature() }
             services.watch.start()
             services.restActivity.start()
             return services

@@ -85,3 +85,40 @@ private func planned(_ day: PlanDayRecord) -> PlannedSession { PlannedSession(da
         #expect(HealthTotals([.init(duration: 60, basalKcal: 50)]).totalKcal == nil && HealthTotals([]).totalKcal == nil)
     }
 }
+
+/// Machines with their own steps, and workouts that aren't three equal sets.
+@Suite struct OwnStepTests {
+    private func press(_ sets: (Double, Int)...) -> ExerciseRecord {
+        var e = done("leg-press", 0, [])
+        e.sets = sets.map { SetRecord(weightKg: $0.0, reps: $0.1) }
+        return e
+    }
+
+    @Test func theStepComesFromTheMachine() throws {
+        let last = press((120, 12), (120, 12)), old = [press((114, 12), (114, 12)), press((108, 12)), press((102, 12))]
+        #expect(try #require(Coach.nextStep(for: last, previous: old[0], history: old)).weightKg == 126)
+        // Two weights say nothing about the machine yet.
+        #expect(try #require(Coach.nextStep(for: last, previous: old[0], history: [old[0]])).weightKg == 125)
+        // Big jumps are a habit, not a step.
+        #expect(Coach.ownIncrement([press((60, 5)), press((90, 5)), press((120, 5))], .kg) == nil)
+        #expect(Coach.ownIncrement([press((WeightUnit.lb.toKg(100), 5)), press((WeightUnit.lb.toKg(110), 5)), press((WeightUnit.lb.toKg(120), 5))], .lb).map { abs(WeightUnit.lb.fromKg($0) - 10) < 0.01 } == true)
+        // Less, but still a weight that exists.
+        let after = try #require(Coach.nextStep(for: last, previous: old[0], daysSince: 40, history: old))
+        #expect(after.action == .lighter && after.weightKg == 108)
+    }
+
+    @Test func allSetsComeBeforeMoreWeight() throws {
+        let step = try #require(Coach.nextStep(for: press((60, 12), (55, 12), (55, 12)), previous: nil))
+        #expect(step.action == .keep && step.weightKg == 60 && step.reps == 8)
+        #expect(Coach.nextStep(for: press((60, 12), (60, 12), (55, 12)), previous: nil)?.action == .addWeight)
+        // Building up to one heavy set is fine.
+        #expect(Coach.nextStep(for: press((40, 12), (50, 12), (60, 12)), previous: nil)?.action == .addWeight)
+    }
+
+    @Test func aShortLightDayIsNotTheNewStart() throws {
+        let step = try #require(Coach.nextStep(for: press((96, 12)), previous: nil, history: [press((120, 10), (120, 10))]))
+        #expect(step.action == .keep && step.weightKg == 120 && step.reps == 10)
+        // Three lighter sets are a decision, so FORGE builds on them.
+        #expect(Coach.nextStep(for: press((96, 12), (96, 12)), previous: nil, history: [press((120, 10), (120, 10))])?.weightKg == 101)
+    }
+}

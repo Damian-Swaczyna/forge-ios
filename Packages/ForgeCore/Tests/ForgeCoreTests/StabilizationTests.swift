@@ -67,6 +67,7 @@ private func calendar(_ zone: String) -> Calendar {
         "leg-extension": [.quads], "leg-curl": [.hamstrings], "romanian-deadlift": [.hamstrings, .glutes], "hip-thrust": [.glutes],
         "walking-lunge": [.quads, .glutes], "hip-adduction": [.adductors], "hip-abduction": [.glutes],
         "standing-calf-raise": [.calves], "seated-calf-raise": [.calves], "tibialis-raise": [.tibialis],
+        "iso-lateral-pulldown": [.lats], "straight-arm-pulldown": [.lats], "rear-delt-machine": [.rearDelts], "machine-biceps-curl": [.biceps], "machine-triceps-press": [.triceps],
         "crunch": [.abs], "cable-crunch": [.abs], "hanging-leg-raise": [.abs], "russian-twist": [.obliques], "plank": [.abs], "side-plank": [.obliques],
     ]
 

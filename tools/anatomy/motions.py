@@ -77,8 +77,10 @@ add("assisted-dip", {**D, "hz": 900, "h": (-255, -90, 880), "f": (-90, 250, 420)
 
 # --- back
 A = sit(lean=4, z=470); add("lat-pulldown", {**A, "h": (-390, -130, 1590), "hp": (-.7, .2, -.7), "ha": IN}, dict(h=(-370, -165, 1060), pitch=-14, hp=(-.6, .35, -1)), seat(0, 470, None), bar(520), cable(0, -150, 2050), pads(("thigh", 330, 95)), fixed(cyl((-30, -150, 2050), (30, -150, 2050), 50, "dark")), yaw=145)
+add("iso-lateral-pulldown", {**A, "h": (-330, -190, 1540), "hp": (-.8, .2, -.6), "ha": IN}, dict(h=(-320, -215, 1070), pitch=-12, hp=(-.6, .4, -1)), seat(0, 470, None), handles(), arms(-330, -640, 1760), pads(("thigh", 330, 95)), yaw=145)
 A = sit(z=330, feet=-790, wide=-110, kp=(-.2, -.3, 1), fp=-8)
 add("seated-cable-row", {**A, "pitch": 16, "neck": -8, "h": (-55, -690, 690), "hp": (-.35, 1, -.5), "ha": UP}, dict(pitch=-6, neck=0, h=(-60, -165, 640), hp=(-.35, 1, -.3)), fixed(box((0, 0, 200), (330, 480, 60)), box((0, -860, 130), (420, 30, 260), 0, "dark"), cyl((0, 0, 0), (0, 0, 170), 40, "dark")), lambda c: [cyl(c.g["R"], c.g["L"], 12)] , handles(), cable(0, -1500, 640), tower(-1500, 640), yaw=115)
+add("straight-arm-pulldown", {**STAND, "pitch": 14, "neck": -8, "h": (-190, -745, 1490), "ha": IN, "hp": (-.6, .3, -.8)}, dict(h=(-205, -330, 735), hp=(-.3, 1, 0)), bar(280), cable(0, -900, 1980), tower(-900, 1980), yaw=115)
 B = dict(hy=90, hz=760, pitch=62, neck=-28, f=(-140, -66, 58), kp=(-.15, -1, 0), hp=(-.45, 1, .3), ha=IN)
 add("barbell-row", {**B, "h": (-270, -420, 440)}, dict(h=(-270, -215, 745), hp=(-.45, .8, 1)), barbell(), yaw=105)
 B1 = dict(hy=110, hz=790, pitch=76, neck=-24, f=(-120, 40, 58), fL=(70, 250, 505), fpL=70, kpL=(0, -1, -.6), hL=(150, -420, 475), hpL=(.3, 1, 0), haL=IN, ha=FWD, hp=(-.2, 1, .4), curlL=1)
@@ -101,6 +103,7 @@ add("dumbbell-shoulder-press", {**A, "h": (-370, -40, 1060), "hp": (-.7, -.1, -1
 add("lateral-raise", {**STAND, "h": (-235, -110, 750), "ha": FWD}, dict(h=(-725, -170, 1330), hp=(-.1, 1, .35), pitch=4), dumbbells(), yaw=15)
 add("cable-lateral-raise", {**STAND, "h": (-60, -190, 760), "ha": FWD, "hp": (-.6, 1, 0), "hL": (270, -60, 860), "hpL": (1, .6, 0), "haL": FWD}, dict(h=(-725, -170, 1330), hp=(-.1, 1, .35)), lambda c: [cyl(c.g["R"] - c.axis("R") * 55, c.g["R"] + c.axis("R") * 55, 15, "dark")], cable(560, -150, 120, sides="R"), tower(-150, 120, 560), yaw=10)
 add("rear-delt-fly", {**B, "pitch": 74, "h": (-90, -420, 400), "ha": FWD, "hp": (-1, .2, .3)}, dict(h=(-690, -400, 1060), hp=(-.2, .5, 1)), dumbbells(), yaw=25, pitch=14)
+A = sit(); add("rear-delt-machine", {**A, "h": (-90, -560, 940), "hp": (-1, .1, -.2), "ha": UP}, dict(h=(-725, -110, 950), hp=(-.4, .8, -.4)), seat(0, 470, None), fixed(box((0, -245, 930), (250, 60, 380))), handles(95), arms(-250, -720, 1420), yaw=150, pitch=16)
 add("shrug", {**STAND, "h": (-250, -90, 748), "ha": FWD}, dict(shrug=20, h=(-250, -90, 830)), dumbbells(), yaw=20)
 
 # --- arms
@@ -109,7 +112,9 @@ add("barbell-curl", {**C, "h": (-235, -140, 748), "ha": OUT, "hp": (-.1, 1, -.1)
 add("dumbbell-curl", {**C, "h": (-245, -110, 748), "ha": OUT, "hp": (-.1, 1, -.1)}, CU, dumbbells(), yaw=45)
 add("hammer-curl", {**C, "h": (-235, -110, 748), "ha": FWD, "hp": (-.1, 1, -.1)}, dict(h=(-215, -320, 1290), ha=(0, .35, 1), hp=(-.1, .75, -1)), dumbbells(), yaw=55)
 add("cable-curl", {**C, "h": (-215, -170, 752), "ha": OUT, "hp": (-.1, 1, -.1)}, dict(CU, h=(-205, -330, 1270)), bar(280), cable(0, -620, 90), tower(-620, 90), yaw=55)
+A = sit(lean=-6); add("machine-biceps-curl", {**A, "h": (-190, -510, 610), "ha": OUT, "hp": (-.1, -.3, -1)}, dict(h=(-190, -290, 1075), hp=(-.1, -.5, -1)), seat(0, 470, None), fixed(box((0, -262, 660), (470, 60, 230), -42), cyl((0, -262, 0), (0, -262, 630), 26, "dark")), bar(230), yaw=60)
 add("triceps-pushdown", {**C, "pitch": 8, "neck": -4, "h": (-160, -400, 1130), "ha": IN, "hp": (-.15, .8, -1)}, dict(h=(-190, -250, 770), hp=(-.15, 1, -.1)), bar(250), cable(0, -520, 1980), tower(-520, 1980), yaw=115)
+A = sit(lean=5); add("machine-triceps-press", {**A, "h": (-275, -150, 740), "ha": FWD, "hp": (-.25, 1, .1)}, dict(h=(-265, -160, 450)), seat(0, 470, 5), handles(), arms(-330, 215, 760), yaw=55)
 A = sit(lean=2); add("overhead-triceps-extension", {**A, "h": (-60, 215, 1190), "ha": IN, "hp": (-.25, -.5, 1)}, dict(h=(-65, -20, 1590), hp=(-.5, -1, .2)), seat(0, 470, 2, back_len=430), lambda c: [cyl((c.g["R"] + c.g["L"]) / 2 + [0, 0, z], (c.g["R"] + c.g["L"]) / 2 + [0, 0, z + q], r, m) for z, q, r, m in ((-170, 190, 15, "steel"), (-60, 60, 70, "dark"), (-235, 65, 70, "dark"))], yaw=65)
 add("skull-crusher", {**SUP, "h": (-150, 850, 800), "hp": (-.12, .1, 1), "ha": IN}, dict(h=(-160, 620, 1080), hp=(-.3, .9, .5)), bench(), barbell(420, 120), yaw=65, pitch=12)
 add("wrist-curl", {**sit(z=470), "pitch": 26, "neck": 10, "h": (-140, -520, 505), "ha": OUT, "hp": (-.1, 1, -.4), "wrist": 38}, dict(h=(-140, -500, 600), wrist=-42), seat(0, 470, None), barbell(330, 100), yaw=65)
@@ -157,6 +162,7 @@ add("side-plank", dict(roll=-70, hy=0, hz=330, hx=0, f=(715, 0, 45), fL=(715, 0,
 _elbow = {"h": (-225, -75, 1045)}; _knee = {"f": (-90, -420, 545)}; _front = (0, 110, 380)
 PIVOTS = {"overhead-press": {"h": (-252, 230, 1650)}, "lateral-raise": {"h": (-190, -72, 1335)}, "cable-lateral-raise": {"h": (-190, -72, 1335)}, "rear-delt-fly": {"h": (-190, -385, 890)}, "cable-fly": {"h": (-167, -185, 1310)},
           "pec-fly-machine": {"h": (-167, 20, 964)}, "barbell-curl": _elbow, "dumbbell-curl": _elbow, "hammer-curl": _elbow, "cable-curl": _elbow, "triceps-pushdown": {"h": (-190, -130, 1045)},
+          "machine-biceps-curl": {"h": (-190, -270, 770)}, "rear-delt-machine": {"h": (-167, -40, 964)}, "straight-arm-pulldown": {"h": (-167, -175, 1310)},
           "overhead-triceps-extension": {"h": (-120, -40, 1280)}, "skull-crusher": {"h": (-150, 580, 790)}, "leg-extension": _knee, "leg-curl": _knee, "hanging-leg-raise": {"f": (-70, -82, 1000)},
           "russian-twist": {"h": _front, "hL": _front}}
 

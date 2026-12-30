@@ -15,12 +15,13 @@ import Testing
         ("butterfly", "pec-fly-machine"), ("suwnica", "leg-press"), ("maszyna na klatkę", "machine-chest-press"), ("maszyna na klatke", "machine-chest-press"),
         ("wyciąg górny", "lat-pulldown"), ("leg press", "leg-press"), ("mlotki", "hammer-curl"), ("OHP", "overhead-press"), ("ławka płaska", "barbell-bench-press"),
         ("maszyna na pośladki", "hip-thrust"), ("gravitron", "assisted-pull-up"), ("łydki siedząc", "seated-calf-raise"),
-        ("chest press", "machine-chest-press"), ("Lat Pulldown", "lat-pulldown"), ("low row", "seated-cable-row"), ("leg extension", "leg-extension"), ("reverse pec deck", "rear-delt-fly"),
+        ("chest press", "machine-chest-press"), ("Lat Pulldown", "lat-pulldown"), ("low row", "seated-cable-row"), ("leg extension", "leg-extension"), ("reverse pec deck", "rear-delt-machine"),
+        ("seated triceps press", "machine-triceps-press"), ("iso lateral front lat pulldown", "iso-lateral-pulldown"), ("arm down", "straight-arm-pulldown"), ("maszyna na biceps", "machine-biceps-curl"),
     ])
     func everydayNames(_ query: String, _ expected: String) { #expect(find(query).first == expected, "\(query): \(find(query).prefix(4))") }
 
     @Test func bicepsCurlFindsOnlyBicepsCurls() {
-        #expect(Set(find("biceps curl").prefix(3)) == ["barbell-curl", "dumbbell-curl", "cable-curl"])
+        #expect(Set(find("biceps curl").prefix(4)) == ["barbell-curl", "dumbbell-curl", "cable-curl", "machine-biceps-curl"])
     }
 
     @Test func searchStillFindsMusclesAndRejectsNonsense() {

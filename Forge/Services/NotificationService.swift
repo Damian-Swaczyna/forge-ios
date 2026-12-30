@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import UserNotifications
+import ForgeCore
 
 /// The part of iOS that keeps planned notifications. Tests replace it.
 protocol ReminderQueue: Sendable {
@@ -45,6 +46,7 @@ final class NotificationService {
     }()
     private var center: UNUserNotificationCenter { .current() }
     nonisolated static let restID = "forge.rest"
+    nonisolated static let signatureID = "forge.signature"
     private static let supplementPrefix = "forge.supplement."
     private var syncing: Task<Void, Never>?
 
@@ -114,6 +116,22 @@ final class NotificationService {
                                                             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
             }
         }
+    }
+
+    /// When the signature of this installation ends. Nil in the App Store and in the simulator, where the file is missing.
+    nonisolated static let signatureEnd: Date? = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap(AppSignature.expiration)
+
+    /// Replaces the warning at every launch, because a renewed installation has a new end. Asks for no permission.
+    func syncSignature(end: Date? = NotificationService.signatureEnd, now: Date = .now) async {
+        await queue.remove([Self.signatureID])
+        guard let end, let date = AppSignature.warning(before: end, now: now) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Odnów FORGE w Sideloadly"
+        content.body = "Podpis kończy się \(end.formatted(.dateTime.weekday(.wide).hour().minute())). Potem aplikacja się nie otworzy. Zainstaluj ją ponownie, nie usuwając starej, a dane zostaną."
+        content.sound = .default
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        try? await queue.add(UNNotificationRequest(identifier: Self.signatureID, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
     }
 
     nonisolated static func dates(for reminder: Reminder, days: Int, now: Date, calendar: Calendar = .current) -> [Date] {
