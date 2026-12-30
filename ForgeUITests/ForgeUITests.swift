@@ -667,7 +667,8 @@ final class ForgeUITests: XCTestCase {
 
         // Save it in Files, then restore it from there.
         let save = app.buttons.matching(NSPredicate(format: "label IN {'Zachowaj', 'Save'}")).firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
+        // iOS draws this sheet itself, and on a busy Mac it stays empty for a while.
+        XCTAssertTrue(save.waitForExistence(timeout: 60), app.debugDescription)
         save.tap()
         let replace = app.buttons.matching(NSPredicate(format: "label IN {'Zastąp', 'Replace'}")).firstMatch
         if replace.waitForExistence(timeout: 2) { replace.tap() }
@@ -714,7 +715,7 @@ final class ForgeUITests: XCTestCase {
     private func allowHealth(_ app: XCUIApplication) {
         let all = app.descendants(matching: .any).matching(NSPredicate(format:
             "identifier == 'UIA.Health.AuthSheet.AllCategoryButton' OR label IN {'Turn On All', 'Włącz wszystkie', 'Włącz wszystko'}")).firstMatch
-        XCTAssertTrue(all.waitForExistence(timeout: 30), "The permission sheet must appear: \(app.debugDescription)")
+        XCTAssertTrue(all.waitForExistence(timeout: 60), "The permission sheet must appear: \(app.debugDescription)")
         shot("41-health-permission")
         all.tap()
         let allow = app.buttons.matching(NSPredicate(format: "identifier == 'UIA.Health.Allow.Button' OR label IN {'Allow', 'Pozwól', 'Pozwalaj'}")).firstMatch

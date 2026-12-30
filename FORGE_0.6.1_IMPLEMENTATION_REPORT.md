@@ -103,6 +103,8 @@ Sprawdzone w kodzie i na symulatorze, bez przebudowy (`HealthSync`, `HealthMatch
 
 Testy ekranów szły w kilku przebiegach (commity od `196d3d6`), bo GitHub często nie miał wolnego Maca. Każdy test przeszedł co najmniej raz na kodzie 0.6.1. Kod aplikacji po `8c9fc89`, z którego są pliki instalacyjne, już się nie zmienił. Później zmieniały się tylko testy, raport i lista kontrolna.
 
+Pełny przebieg `9432bbc` (wszystkie testy naraz): testy aplikacji 98 z 98, testy ekranów 11 z 13. `testBackup` i `testAppleHealth` nie doczekały się okien, które rysuje sam iOS: okno zapisu w Plikach było puste, a okno zgody Apple Zdrowia nie pojawiło się w 30 sekund. Oba testy przeszły wcześniej na tym samym kodzie i pół godziny później na gałęzi 0.7.0 (`5707b88`), która ma ten sam kod kopii i Apple Zdrowia. Najbardziej prawdopodobna przyczyna to przeciążony Mac. Testy czekają teraz na te okna do 60 sekund. Ta ostatnia zmiana nie była jeszcze uruchomiona.
+
 Zmiany w testach i ich powody:
 
 - `testPlan` szukał napisu „Serie: 3", a to etykieta przełącznika ilości.
