@@ -198,15 +198,18 @@ private struct PlanDayEditor: View {
             order += 1
             // What was done last time is a better start than a rule of thumb.
             let last = store.sessions.lazy.compactMap { $0.performance(of: exercise.slug, kind: exercise.kind) }.first.flatMap { PlanTarget(from: $0) }
-            var target = last ?? PlanTarget(exerciseID: exercise.slug, name: exercise.name, kind: exercise.kind, low: exercise.kind == .timed ? 30 : 8, high: exercise.kind == .timed ? 45 : 12)
+            var target = last ?? PlanTarget(exerciseID: exercise.slug, name: exercise.name, kind: exercise.kind, sets: exercise.kind == .cardio ? 1 : 3,
+                                            low: exercise.kind == .cardio ? 1200 : exercise.kind == .timed ? 30 : 8, high: exercise.kind == .cardio ? 1200 : exercise.kind == .timed ? 45 : 12)
             target.name = exercise.name
             let item = PlanItem(target, order: order)
             context.insert(item)
-            item.day = day
+            // The array and not `item.day`, because the screen only hears about a change of the array.
+            day.items = (day.items ?? []) + [item]
         }
         store.save()
     }
     private func remove(_ item: PlanItem) {
+        day.items?.removeAll { $0.id == item.id }
         context.delete(item)
         store.save()
     }
@@ -225,7 +228,9 @@ private struct PlanItemCard: View {
     let onRemove: () -> Void
 
     var body: some View {
-        let isTimed = item.kindRaw == ExerciseKind.timed.rawValue, step = isTimed ? 5 : 1, top = isTimed ? 3600 : 100
+        let kind = ExerciseKind(rawValue: item.kindRaw) ?? .weighted
+        let step = kind == .cardio ? 60 : kind == .timed ? 5 : 1, top = kind == .cardio ? 36_000 : kind == .timed ? 3600 : 100
+        func text(_ value: Int) -> String { kind == .cardio ? NumberText.duration(value) : "\(value) \(kind == .timed ? "s" : "powt.")" }
         VStack(alignment: .leading, spacing: Space.s) {
             HStack {
                 Text(item.exerciseName).font(.headline)
@@ -239,11 +244,11 @@ private struct PlanItemCard: View {
             }
             Stepper("Serie: \(item.sets)", value: $item.sets, in: 1...20)
             // The ends push each other, so the range can never be upside down.
-            Stepper("Od: \(item.low) \(isTimed ? "s" : "powt.")", value: Binding(get: { item.low }, set: {
+            Stepper("Od: \(text(item.low))", value: Binding(get: { item.low }, set: {
                 item.low = $0
                 item.high = max(item.high, $0)
             }), in: step...top, step: step)
-            Stepper("Do: \(item.high) \(isTimed ? "s" : "powt.")", value: Binding(get: { item.high }, set: {
+            Stepper("Do: \(text(item.high))", value: Binding(get: { item.high }, set: {
                 item.high = $0
                 item.low = min(item.low, $0)
             }), in: step...top, step: step)

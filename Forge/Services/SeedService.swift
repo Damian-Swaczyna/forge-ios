@@ -9,7 +9,10 @@ enum SeedService {
     static func syncCatalog(_ context: ModelContext) throws {
         // First of all: the catalog below may bring other muscles than the ones these workouts were done with.
         try fillMuscles(context)
-        let existing = Dictionary(try context.fetch(FetchDescriptor<Exercise>()).map { ($0.slug, $0) }, uniquingKeysWith: { a, _ in a })
+        var everything = FetchDescriptor<Exercise>()
+        // Read together: one question to the database instead of one for every exercise at every launch.
+        everything.relationshipKeyPathsForPrefetching = [\.mappings]
+        let existing = Dictionary(try context.fetch(everything).map { ($0.slug, $0) }, uniquingKeysWith: { a, _ in a })
         for d in ExerciseCatalog.all {
             let exercise = existing[d.id] ?? Exercise(slug: d.id, name: d.name)
             if existing[d.id] == nil { context.insert(exercise) }

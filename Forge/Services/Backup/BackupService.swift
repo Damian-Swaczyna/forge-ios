@@ -22,6 +22,8 @@ struct Backup: Codable, Sendable {
         var weightKg: Double, reps: Int, seconds: Int, rpe: Double?, isWarmup: Bool, completedAt: Date?, restedSeconds: Int?
         /// Only written for the running workout.
         var isCompleted: Bool?
+        /// Metres of cardio. Missing in backups from before 0.7.1.
+        var distance: Double?
     }
     struct Item: Codable {
         var slug: String, name: String, kind: String, isPerSide: Bool, bodyweightFraction: Double, notes: String, restSeconds: Int, sets: [SetItem]
@@ -174,13 +176,13 @@ struct BackupService {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd HH:mm"
-        var lines = [["data", "trening", "cwiczenie", "rodzaj", "na_strone", "wariant", "miesnie_glowne", "seria", "rozgrzewka", "ciezar_kg", "powtorzenia", "sekundy", "rpe", "przerwa_s", "masa_ciala_kg"].joined(separator: separator)]
+        var lines = [["data", "trening", "cwiczenie", "rodzaj", "na_strone", "wariant", "miesnie_glowne", "seria", "rozgrzewka", "ciezar_kg", "powtorzenia", "sekundy", "rpe", "przerwa_s", "masa_ciala_kg", "dystans_m"].joined(separator: separator)]
         for workout in try finishedWorkouts() {
             for item in workout.orderedItems {
                 let muscles = item.muscles.filter { $0.role == .primary }.map(\.muscle.name).joined(separator: ", ")
                 for (n, set) in item.orderedSets.enumerated() {
                     lines.append([day.string(from: workout.startedAt), quoted(workout.name), quoted(item.exerciseName), quoted(item.kind.title), item.isPerSide ? "tak" : "nie", quoted(item.variant), quoted(muscles), "\(n + 1)", set.isWarmup ? "tak" : "nie",
-                                  number(set.weightKg), "\(set.reps)", "\(set.seconds)", set.rpe.map(number) ?? "", set.restedSeconds.map { "\($0)" } ?? "", workout.bodyweightKg.map(number) ?? ""].joined(separator: separator))
+                                  number(set.weightKg), "\(set.reps)", "\(set.seconds)", set.rpe.map(number) ?? "", set.restedSeconds.map { "\($0)" } ?? "", workout.bodyweightKg.map(number) ?? "", set.distanceMeters.map(number) ?? ""].joined(separator: separator))
                 }
             }
         }
@@ -210,7 +212,7 @@ struct BackupService {
                       .init(slug: i.exerciseSlug, name: i.exerciseName, kind: i.kindRaw, isPerSide: i.isPerSide, bodyweightFraction: i.bodyweightFraction, notes: i.notes,
                             restSeconds: i.restSeconds, sets: i.orderedSets.map {
                                 .init(weightKg: $0.weightKg, reps: $0.reps, seconds: $0.seconds, rpe: $0.rpe, isWarmup: $0.isWarmup, completedAt: $0.completedAt, restedSeconds: $0.restedSeconds,
-                                      isCompleted: $0.isCompleted ? nil : false)
+                                      isCompleted: $0.isCompleted ? nil : false, distance: $0.distanceMeters)
                             }, muscles: i.musclesRaw.isEmpty ? nil : i.musclesRaw, variant: i.variant.isEmpty ? nil : i.variant)
                   })
         }
@@ -264,7 +266,7 @@ struct BackupService {
         func isMacros(_ m: Macros) -> Bool { [m.kcal, m.protein, m.carbs, m.fat, m.fiber].allSatisfy(isAmount) }
         for w in backup.workouts {
             try check(w.endedAt.map { $0 >= w.startedAt } ?? true, "czas treningu")
-            for set in w.items.flatMap(\.sets) { try check(isAmount(set.weightKg) && (0...1_000_000).contains(set.reps) && (0...1_000_000).contains(set.seconds), "serie") }
+            for set in w.items.flatMap(\.sets) { try check(isAmount(set.weightKg) && (0...1_000_000).contains(set.reps) && (0...1_000_000).contains(set.seconds) && isAmount(set.distance ?? 0), "serie") }
         }
         for e in backup.exercises { try check(!e.slug.isEmpty && isAmount(e.bodyweightFraction), "ćwiczenia") }
         for m in backup.measurements { try check(isAmount(m.value), "pomiary") }
@@ -380,7 +382,7 @@ struct BackupService {
                 if let muscles = i.muscles { item.musclesRaw = muscles }
                 item.variant = i.variant ?? ""
                 for (n, s) in i.sets.filter({ end == nil || $0.isCompleted != false }).enumerated() {
-                    let set = WorkoutSet(order: n, weightKg: s.weightKg, reps: s.reps, seconds: s.seconds, isWarmup: s.isWarmup)
+                    let set = WorkoutSet(order: n, weightKg: s.weightKg, reps: s.reps, seconds: s.seconds, isWarmup: s.isWarmup, distanceMeters: s.distance)
                     context.insert(set)
                     set.item = item
                     set.rpe = s.rpe

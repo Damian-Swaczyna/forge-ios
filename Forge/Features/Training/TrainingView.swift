@@ -93,7 +93,7 @@ struct WorkoutRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(workout.name).font(.headline)
                 Text(workout.startedAt.formatted(.dateTime.weekday(.wide).day().month())).font(.subheadline).foregroundStyle(Color.forgeSecondary)
-                Text("\(Plural.sets(totals.sets)) · \(settings.volume(totals.volumeKg)) · \(Int(workout.duration / 60)) min")
+                Text((totals.sets > 0 || totals.cardioSeconds == 0 ? "\(Plural.sets(totals.sets)) · \(settings.volume(totals.volumeKg)) ·" : "Cardio \(NumberText.duration(totals.cardioSeconds)) ·") + " \(Int(workout.duration / 60)) min")
                     .font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
             }
             Spacer(minLength: 0)

@@ -102,9 +102,9 @@ final class WorkoutStore {
             let copy = WorkoutExercise(exercise: exercise, order: index, restSeconds: item.restSeconds)
             copy.variant = item.variant
             context.insert(copy)
-            copy.workout = workout
+            workout.items = (workout.items ?? []) + [copy]
             for (n, set) in item.orderedSets.filter(\.isCompleted).enumerated() {
-                insert(WorkoutSet(order: n, weightKg: set.weightKg, reps: set.reps, seconds: set.seconds, isWarmup: set.isWarmup), into: copy)
+                insert(WorkoutSet(order: n, weightKg: set.weightKg, reps: set.reps, seconds: set.seconds, isWarmup: set.isWarmup, distanceMeters: set.distanceMeters), into: copy)
             }
         }
         save()
@@ -143,7 +143,7 @@ final class WorkoutStore {
         for (n, target) in targets.enumerated() {
             let item = PlanItem(target, order: n)
             context.insert(item)
-            item.day = day
+            day.items = (day.items ?? []) + [item]
         }
         save()
         return day
@@ -157,28 +157,32 @@ final class WorkoutStore {
 
     func target(for slug: String, in workout: Workout) -> PlanTarget? { planned[workout.id]?.targets.first { $0.exerciseID == slug } }
 
+    // SwiftData tells screens about a new or deleted row only when the array of its parent changes.
+    // Setting the other side (`item.workout = workout`) saves the same data, but the screen hears nothing and stays as it was.
+
     func add(_ exercises: [Exercise], to workout: Workout) {
         var order = (workout.items ?? []).map(\.order).max() ?? -1
         for exercise in exercises {
             order += 1
-            let item = WorkoutExercise(exercise: exercise, order: order, restSeconds: settings.values.restByExercise[exercise.slug] ?? settings.values.defaultRest)
+            let item = WorkoutExercise(exercise: exercise, order: order, restSeconds: settings.values.restByExercise[exercise.slug] ?? (exercise.kind == .cardio ? 0 : settings.values.defaultRest))
             context.insert(item)
-            item.workout = workout
             let last = previousPerformance(of: exercise.slug, kind: exercise.kind, before: workout)
             item.variant = last?.variant ?? ""
             let previous = last?.sets ?? []
-            let count = previous.isEmpty ? 3 : previous.count
+            let count = previous.isEmpty ? (exercise.kind == .cardio ? 1 : 3) : previous.count
             for n in 0..<count {
                 // Weight is prefilled from last time. Reps are left to the user, with last time shown as a hint.
                 insert(WorkoutSet(order: n, weightKg: previous.indices.contains(n) ? previous[n].weightKg : 0), into: item)
             }
+            // Last, so that the screen gets the exercise together with its sets.
+            workout.items = (workout.items ?? []) + [item]
         }
         save()
     }
 
     private func insert(_ set: WorkoutSet, into item: WorkoutExercise) {
         context.insert(set)
-        set.item = item
+        item.sets = (item.sets ?? []) + [set]
     }
 
     func addSet(to item: WorkoutExercise) {
@@ -217,6 +221,7 @@ final class WorkoutStore {
 
     func delete(_ set: WorkoutSet) {
         let siblings = (set.item?.orderedSets ?? []).filter { $0.id != set.id }
+        set.item?.sets?.removeAll { $0.id == set.id }
         context.delete(set)
         for (n, s) in siblings.enumerated() { s.order = n }
         save()
@@ -225,7 +230,7 @@ final class WorkoutStore {
     /// A deleted set, complete enough to bring it back unchanged.
     struct DeletedSet: Equatable {
         let id: UUID, itemID: UUID, order: Int
-        let weightKg: Double, reps: Int, seconds: Int, rpe: Double?, isWarmup: Bool, isCompleted: Bool, completedAt: Date?, restedSeconds: Int?
+        let weightKg: Double, reps: Int, seconds: Int, rpe: Double?, isWarmup: Bool, isCompleted: Bool, completedAt: Date?, restedSeconds: Int?, distanceMeters: Double?
     }
     static let undoTime = Duration.seconds(15)
 
@@ -233,7 +238,7 @@ final class WorkoutStore {
     func deleteWithUndo(_ set: WorkoutSet) {
         guard let item = set.item else { return delete(set) }
         let deleted = DeletedSet(id: set.id, itemID: item.id, order: item.orderedSets.firstIndex { $0.id == set.id } ?? set.order, weightKg: set.weightKg, reps: set.reps, seconds: set.seconds,
-                                 rpe: set.rpe, isWarmup: set.isWarmup, isCompleted: set.isCompleted, completedAt: set.completedAt, restedSeconds: set.restedSeconds)
+                                 rpe: set.rpe, isWarmup: set.isWarmup, isCompleted: set.isCompleted, completedAt: set.completedAt, restedSeconds: set.restedSeconds, distanceMeters: set.distanceMeters)
         delete(set)
         deletedSet = deleted
         Task { [weak self] in
@@ -252,7 +257,7 @@ final class WorkoutStore {
         guard let item = try? context.fetch(FetchDescriptor<WorkoutExercise>(predicate: #Predicate { $0.id == itemID })).first,
               (try? context.fetchCount(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == id }))) == 0 else { return false }
         var siblings = item.orderedSets
-        let set = WorkoutSet(order: old.order, weightKg: old.weightKg, reps: old.reps, seconds: old.seconds, isWarmup: old.isWarmup)
+        let set = WorkoutSet(order: old.order, weightKg: old.weightKg, reps: old.reps, seconds: old.seconds, isWarmup: old.isWarmup, distanceMeters: old.distanceMeters)
         (set.id, set.rpe, set.isCompleted, set.completedAt, set.restedSeconds) = (old.id, old.rpe, old.isCompleted, old.completedAt, old.restedSeconds)
         insert(set, into: item)
         siblings.insert(set, at: min(old.order, siblings.count))
@@ -264,6 +269,7 @@ final class WorkoutStore {
     func remove(_ item: WorkoutExercise) {
         if deletedSet?.itemID == item.id { deletedSet = nil }
         let siblings = (item.workout?.orderedItems ?? []).filter { $0.id != item.id }
+        item.workout?.items?.removeAll { $0.id == item.id }
         context.delete(item)
         for (n, i) in siblings.enumerated() { i.order = n }
         save()
@@ -284,7 +290,7 @@ final class WorkoutStore {
             save()
             return true
         }
-        guard item.kind == .timed ? set.seconds > 0 : set.reps > 0 else { return false }
+        guard item.kind.usesReps ? set.reps > 0 : set.seconds > 0 else { return false }
         set.isCompleted = true
         let isLive = item.workout?.endedAt == nil
         if isLive {
@@ -387,8 +393,14 @@ final class WorkoutStore {
             return
         }
         for item in workout.orderedItems {
-            for set in item.orderedSets where !set.isCompleted { context.delete(set) }
-            if !item.orderedSets.contains(where: \.isCompleted) { context.delete(item) }
+            let open = item.orderedSets.filter { !$0.isCompleted }
+            if open.count == item.orderedSets.count {
+                workout.items?.removeAll { $0.id == item.id }
+                context.delete(item)
+            } else if !open.isEmpty {
+                item.sets?.removeAll { !$0.isCompleted }
+                open.forEach(context.delete)
+            }
         }
         save()
         rebuildHistory()
@@ -448,7 +460,7 @@ final class WorkoutStore {
             .compactMap { session in session.performance(of: slug, kind: kind, variant: variant).map { (session.date, $0) } }.prefix(21)
         guard let (date, last) = past.first else { return nil }
         let earlier = past.dropFirst().filter { $0.1.kind == last.kind && $0.1.variant == last.variant }.map(\.1)
-        let goal = (workout?.id ?? session?.id).flatMap { planned[$0]?.targets.first { $0.exerciseID == slug } }, range = goal.flatMap { $0.kind == .timed ? nil : $0.range }
+        let goal = (workout?.id ?? session?.id).flatMap { planned[$0]?.targets.first { $0.exerciseID == slug } }, range = goal.flatMap { $0.kind.usesReps ? $0.range : nil }
         let calendar = Calendar.current
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: workout?.startedAt ?? .now)).day
         return Coach.nextStep(for: last, previous: earlier.first, unit: settings.values.weightUnit, daysSince: days, range: range, history: Array(earlier),

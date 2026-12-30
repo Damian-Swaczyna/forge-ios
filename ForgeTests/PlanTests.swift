@@ -1,3 +1,4 @@
+import CoreData
 import ActivityKit
 import Foundation
 import SwiftData
@@ -43,35 +44,67 @@ final class PlanTests {
     }
 
     /// Version 4 is on a real iPhone, so its data must open unchanged.
-    @Test func aDatabaseOfVersionFourOpens() throws {
+    /// One workout with a set, written with the frozen models of versions 4 and 5.
+    private func write(_ schema: Schema, to url: URL, id: UUID, more: (ModelContext) -> Void) throws {
+        let old = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
+        let context = old.mainContext
+        let exercise = FrozenTraining5.Exercise(), workout = FrozenTraining5.Workout(), item = FrozenTraining5.WorkoutExercise(), set = FrozenTraining5.WorkoutSet()
+        context.insert(exercise)
+        context.insert(workout)
+        context.insert(item)
+        context.insert(set)
+        (exercise.slug, exercise.name, exercise.isCustom) = ("mine", "Moja maszyna", true)
+        (workout.id, workout.name, workout.endedAt) = (id, "Stary", .now)
+        (item.exercise, item.workout, item.exerciseSlug, item.exerciseName, item.variant, item.musclesRaw) = (exercise, workout, "mine", "Moja maszyna", "Technogym", "chest:primary:1.0")
+        (set.item, set.weightKg, set.reps, set.isCompleted) = (item, 42.5, 9, true)
+        more(context)
+        try context.save()
+    }
+    private func newStore() throws -> URL {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appending(path: "forge.store"), id = UUID()
-        do {
-            let schema = Schema(versionedSchema: ForgeSchemaV4.self)
-            let old = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
-            let context = old.mainContext
-            let exercise = Exercise(slug: "mine", name: "Moja maszyna"), workout = Workout(name: "Stary")
-            exercise.isCustom = true
-            context.insert(exercise)
-            context.insert(workout)
-            (workout.id, workout.endedAt) = (id, .now)
-            let item = WorkoutExercise(exercise: exercise, order: 0, restSeconds: 90)
-            context.insert(item)
-            (item.workout, item.variant) = (workout, "Technogym")
-            let set = WorkoutSet(order: 0, weightKg: 42.5, reps: 9)
-            context.insert(set)
-            (set.item, set.isCompleted) = (item, true)
+        return folder.appending(path: "forge.store")
+    }
+
+    @Test func aDatabaseOfVersionFourOpens() throws {
+        let url = try newStore(), id = UUID()
+        try write(Schema(versionedSchema: ForgeSchemaV4.self), to: url, id: id) { context in
             let imported = FrozenHealth.HealthWorkout()
             (imported.healthUUID, imported.activeKcal, imported.sessionID) = ("apple", 210, id)
             context.insert(imported)
-            try context.save()
         }
         let s = try services(url: url), session = try #require(s.workouts.sessions.first)
         #expect(session.id == id && session.exercises[0].variant == "Technogym" && session.exercises[0].sets.map(\.weightKg) == [42.5])
         let row = try #require(try all(HealthWorkout.self, s).first)
         #expect(row.healthUUID == "apple" && row.activeKcal == 210 && row.basalKcal == nil && row.totals.totalKcal == nil)
         #expect(try all(PlanDay.self, s).isEmpty && s.workouts.planned.isEmpty)
+    }
+
+    /// Version 5 is what 0.6.0 to 0.7.0 wrote.
+    @Test func aDatabaseOfVersionFiveOpens() throws {
+        let url = try newStore(), id = UUID()
+        try write(Schema(versionedSchema: ForgeSchemaV5.self), to: url, id: id) { context in
+            let day = PlanDay(name: "A", order: 0), item = PlanItem(PlanTarget(exerciseID: "leg-press", name: "Suwnica", sets: 4), order: 0)
+            context.insert(day)
+            context.insert(item)
+            item.day = day
+        }
+        let s = try services(url: url), session = try #require(s.workouts.sessions.first)
+        #expect(s.workouts.sessions.count == 1 && session.id == id && session.exercises.map(\.variant) == ["Technogym"])
+        let set = try #require(session.exercises[0].sets.first)
+        #expect(session.exercises[0].sets.count == 1 && set.weightKg == 42.5 && set.reps == 9 && set.isCompleted && set.distanceMeters == nil)
+        #expect(try all(PlanDay.self, s).map(\.record.targets.first?.sets) == [4])
+    }
+
+    /// The frozen copies have to be exactly what older versions wrote, otherwise iOS can't tell which version a database is.
+    /// Only the set got a new column in version 6, and before that it was the same since version 1, which `Fixtures/v050.store` proves.
+    @Test func frozenModelsAreExactCopies() throws {
+        func hashes(_ models: [any PersistentModel.Type]) throws -> [String: Data] { try #require(NSManagedObjectModel.makeManagedObjectModel(for: models)).entityVersionHashesByName }
+        let first = try hashes(ForgeSchemaV3.models), four = try hashes(ForgeSchemaV4.models), five = try hashes(ForgeSchemaV5.models), six = try hashes(ForgeSchemaV6.models)
+        let changed = Set(five.keys.filter { five[$0] != six[$0] })
+        #expect(five.keys.count == six.keys.count && changed == ["WorkoutSet"])
+        #expect(five["WorkoutSet"] == first["WorkoutSet"] && four["WorkoutSet"] == first["WorkoutSet"])
+        #expect(["Exercise", "ExerciseMuscleMapping", "Workout", "WorkoutExercise"].allSatisfy { four[$0] == six[$0] })
     }
 
     @Test func aWorkoutFromThePlan() throws {

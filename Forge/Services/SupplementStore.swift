@@ -10,12 +10,12 @@ struct SupplementStore {
     /// Ticks or unticks a day. A day can hold only one log per supplement.
     func toggle(_ supplement: Supplement, on day: Date = .now) {
         if let log = supplement.log(on: day) {
-            context.delete(log)
             supplement.logs?.removeAll { $0.id == log.id }
+            context.delete(log)
         } else {
             let log = SupplementLog(takenAt: day, dose: supplement.dose)
             context.insert(log)
-            log.supplement = supplement
+            supplement.logs = (supplement.logs ?? []) + [log]
         }
         context.commit()
         syncReminders()

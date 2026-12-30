@@ -161,6 +161,46 @@ final class ForgeUITests: XCTestCase {
         shot("99-light-switch")
     }
 
+    /// Cardio with time and distance, next to a machine, and exercises that have to show up at once.
+    func testCardio() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        app.tabBars.buttons["Trening"].tap()
+        let start = app.buttons["startWorkout"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 20))
+        start.tap()
+        for (n, text, name) in [(0, "seated triceps press", "na triceps na maszynie"), (1, "bieżnia", "Bieżnia")] {
+            let add = app.buttons["Dodaj ćwiczenie"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 5))
+            for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+            add.tap()
+            let search = app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            enter(text, into: search, app)
+            let row = app.buttons.containing(NSPredicate(format: "label CONTAINS '\(name)'")).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 30), name)
+            if n == 1 { shot("90-cardio-search") }
+            row.tap()
+            app.buttons["addPicked"].tap()
+            // Without leaving the workout: this is what used to come late.
+            XCTAssertTrue(app.textFields[n == 0 ? "weight" : "minutes"].firstMatch.waitForExistence(timeout: 5), "\(name) must show up at once")
+        }
+        let minutes = app.textFields["minutes"].firstMatch, distance = app.textFields["distance"].firstMatch
+        for _ in 0..<4 where !minutes.isHittable { app.swipeUp() }
+        enter("20", into: minutes, app)
+        enter("3,5", into: distance, app)
+        app.buttons["Gotowe"].firstMatch.tap()
+        shot("91-cardio")
+        app.buttons.matching(identifier: "complete").allElementsBoundByIndex.last?.tap()
+        app.buttons["Zakończ"].tap()
+        app.buttons["Zakończ i zapisz"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
+        let tile = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '3,5 km'")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 5), "The distance must be in the summary")
+        for _ in 0..<3 where !tile.isHittable { app.swipeUp() }
+        sleep(1)
+        shot("92-cardio-summary")
+    }
+
     /// Light theme with accessibility-sized text: nothing may be cut off or unreachable.
     /// A plan day made from a past workout, edited, started, and the countdown outside of the app.
     func testPlan() {

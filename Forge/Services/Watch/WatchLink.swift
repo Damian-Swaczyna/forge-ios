@@ -58,7 +58,8 @@ final class WatchLink {
 
     func currentState() -> WatchState {
         guard let workout = workouts.active else { return WatchState(usesAppleWorkout: settings.values.recording == .appleWorkout) }
-        let items = workout.orderedItems
+        // Cardio is entered on the iPhone: the watch counts repetitions or seconds of one set.
+        let items = workout.orderedItems.filter { $0.kind != .cardio }
         var state = WatchState(workoutName: workout.name, completedSets: items.flatMap(\.orderedSets).count(where: \.isCompleted), restEndsAt: workouts.rest?.endsAt,
                                startedAt: workout.startedAt, totalSets: items.flatMap(\.orderedSets).count, usesAppleWorkout: settings.values.recording == .appleWorkout)
         // The exercise worked on last comes first, so that skipping ahead on the iPhone is respected.

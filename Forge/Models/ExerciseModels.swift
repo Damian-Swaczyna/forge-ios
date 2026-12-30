@@ -55,6 +55,9 @@ final class Exercise {
         involvements.filter { $0.role == role }.map(\.muscle.name).joined(separator: ", ")
     }
 
+    /// For lists. A built-in exercise is described by the catalog, which saves reading its muscles from the database row by row.
+    var primaryMuscleNames: String { ExerciseCatalog.primaryMuscleNames[slug] ?? muscleNames(.primary) }
+
     func setInvolvements(_ list: [MuscleInvolvement], in context: ModelContext) {
         for old in mappings ?? [] { context.delete(old) }
         mappings = list.map(ExerciseMuscleMapping.init)

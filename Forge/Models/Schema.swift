@@ -134,6 +134,90 @@ enum FrozenTraining {
     static let models: [any PersistentModel.Type] = [Exercise.self, ExerciseMuscleMapping.self, Workout.self, WorkoutExercise.self, WorkoutSet.self]
 }
 
+/// Training models as they were in versions 4 and 5, before a set had a distance. Never change them.
+enum FrozenTraining5 {
+    @Model
+    final class Exercise {
+        var slug: String = UUID().uuidString
+        var name: String = ""
+        var categoryRaw: String = "chest"
+        var equipmentRaw: String = "other"
+        var kindRaw: String = "weighted"
+        var difficultyRaw: String = "beginner"
+        var isPerSide: Bool = false
+        var bodyweightFraction: Double = 0
+        var instructions: [String] = []
+        var isCustom: Bool = false
+        var isArchived: Bool = false
+        var isFavorite: Bool = false
+        var createdAt: Date = Date.now
+        @Attribute(.externalStorage) var imageData: Data?
+        @Relationship(deleteRule: .cascade, inverse: \FrozenTraining5.ExerciseMuscleMapping.exercise) var mappings: [FrozenTraining5.ExerciseMuscleMapping]? = []
+        @Relationship(deleteRule: .nullify, inverse: \FrozenTraining5.WorkoutExercise.exercise) var uses: [FrozenTraining5.WorkoutExercise]? = []
+        init() {}
+    }
+
+    @Model
+    final class ExerciseMuscleMapping {
+        var exercise: FrozenTraining5.Exercise?
+        var muscleRaw: String = "chest"
+        var roleRaw: String = "primary"
+        var contribution: Double = 1
+        init() {}
+    }
+
+    @Model
+    final class Workout {
+        var id: UUID = UUID()
+        var name: String = ""
+        var startedAt: Date = Date.now
+        var endedAt: Date?
+        var notes: String = ""
+        var sourceRaw: String = "forge"
+        var healthUUID: String?
+        var bodyweightKg: Double?
+        @Relationship(deleteRule: .cascade, inverse: \FrozenTraining5.WorkoutExercise.workout) var items: [FrozenTraining5.WorkoutExercise]? = []
+        init() {}
+    }
+
+    @Model
+    final class WorkoutExercise {
+        var id: UUID = UUID()
+        var order: Int = 0
+        var workout: FrozenTraining5.Workout?
+        var exercise: FrozenTraining5.Exercise?
+        var notes: String = ""
+        var restSeconds: Int = 90
+        var exerciseSlug: String = ""
+        var exerciseName: String = ""
+        var kindRaw: String = "weighted"
+        var isPerSide: Bool = false
+        var bodyweightFraction: Double = 0
+        var musclesRaw: String = ""
+        var variant: String = ""
+        @Relationship(deleteRule: .cascade, inverse: \FrozenTraining5.WorkoutSet.item) var sets: [FrozenTraining5.WorkoutSet]? = []
+        init() {}
+    }
+
+    @Model
+    final class WorkoutSet {
+        var id: UUID = UUID()
+        var order: Int = 0
+        var item: FrozenTraining5.WorkoutExercise?
+        var weightKg: Double = 0
+        var reps: Int = 0
+        var seconds: Int = 0
+        var rpe: Double?
+        var isWarmup: Bool = false
+        var isCompleted: Bool = false
+        var completedAt: Date?
+        var restedSeconds: Int?
+        init() {}
+    }
+
+    static let models: [any PersistentModel.Type] = [Exercise.self, ExerciseMuscleMapping.self, Workout.self, WorkoutExercise.self, WorkoutSet.self]
+}
+
 /// Nutrition models of version 3, before products had a serving. Never change them.
 enum FrozenNutrition3 {
     @Model
@@ -239,8 +323,7 @@ enum ForgeSchemaV3: VersionedSchema {
 enum ForgeSchemaV4: VersionedSchema {
     static let versionIdentifier = Schema.Version(4, 0, 0)
     static var models: [any PersistentModel.Type] {
-        [UserProfile.self, Exercise.self, ExerciseMuscleMapping.self, Workout.self, WorkoutExercise.self, WorkoutSet.self,
-         PersonalRecord.self, BodyMeasurement.self, ProgressPhoto.self, HealthMetric.self, Supplement.self, SupplementLog.self,
+        FrozenTraining5.models + [UserProfile.self, PersonalRecord.self, BodyMeasurement.self, ProgressPhoto.self, HealthMetric.self, Supplement.self, SupplementLog.self,
          FoodProduct.self, Meal.self, FoodEntry.self, FrozenHealth.HealthWorkout.self]
     }
 }
@@ -248,6 +331,15 @@ enum ForgeSchemaV4: VersionedSchema {
 /// Version 5 adds the training plan and the resting calories of an Apple Health workout.
 enum ForgeSchemaV5: VersionedSchema {
     static let versionIdentifier = Schema.Version(5, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        FrozenTraining5.models + [UserProfile.self, PersonalRecord.self, BodyMeasurement.self, ProgressPhoto.self, HealthMetric.self, Supplement.self, SupplementLog.self,
+         FoodProduct.self, Meal.self, FoodEntry.self, HealthWorkout.self, PlanDay.self, PlanItem.self, PlanSession.self]
+    }
+}
+
+/// Version 6 gives a set a distance, for cardio.
+enum ForgeSchemaV6: VersionedSchema {
+    static let versionIdentifier = Schema.Version(6, 0, 0)
     static var models: [any PersistentModel.Type] {
         [UserProfile.self, Exercise.self, ExerciseMuscleMapping.self, Workout.self, WorkoutExercise.self, WorkoutSet.self,
          PersonalRecord.self, BodyMeasurement.self, ProgressPhoto.self, HealthMetric.self, Supplement.self, SupplementLog.self,
@@ -257,21 +349,22 @@ enum ForgeSchemaV5: VersionedSchema {
 
 /// Every step only adds columns with defaults, so nothing can get lost. `SeedService` then fills in the new ones.
 enum ForgeMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [ForgeSchemaV1.self, ForgeSchemaV2.self, ForgeSchemaV3.self, ForgeSchemaV4.self, ForgeSchemaV5.self] }
+    static var schemas: [any VersionedSchema.Type] { [ForgeSchemaV1.self, ForgeSchemaV2.self, ForgeSchemaV3.self, ForgeSchemaV4.self, ForgeSchemaV5.self, ForgeSchemaV6.self] }
     static var stages: [MigrationStage] {
         [.lightweight(fromVersion: ForgeSchemaV1.self, toVersion: ForgeSchemaV2.self), .lightweight(fromVersion: ForgeSchemaV2.self, toVersion: ForgeSchemaV3.self),
-         .lightweight(fromVersion: ForgeSchemaV3.self, toVersion: ForgeSchemaV4.self), .lightweight(fromVersion: ForgeSchemaV4.self, toVersion: ForgeSchemaV5.self)]
+         .lightweight(fromVersion: ForgeSchemaV3.self, toVersion: ForgeSchemaV4.self), .lightweight(fromVersion: ForgeSchemaV4.self, toVersion: ForgeSchemaV5.self),
+         .lightweight(fromVersion: ForgeSchemaV5.self, toVersion: ForgeSchemaV6.self)]
     }
 }
 
 enum Database {
     /// Goes up with every new `ForgeSchemaV…`.
-    static let version = 5
+    static let version = 6
 
     static func container(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
         // Missing on a fresh install. Creating it first avoids a recovery attempt and its error log.
         try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
-        let schema = Schema(versionedSchema: ForgeSchemaV5.self)
+        let schema = Schema(versionedSchema: ForgeSchemaV6.self)
         let configuration: ModelConfiguration = if let url {
             ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
         } else {

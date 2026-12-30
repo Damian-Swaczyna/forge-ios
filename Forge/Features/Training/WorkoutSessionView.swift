@@ -208,7 +208,7 @@ struct ExerciseCard: View {
                 Button { showsInfo = true } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.exerciseName).font(.headline).multilineTextAlignment(.leading)
-                        Text(item.exercise?.muscleNames(.primary) ?? "").font(.footnote).foregroundStyle(Color.forgeAccentText)
+                        Text(item.exercise?.primaryMuscleNames ?? "").font(.footnote).foregroundStyle(Color.forgeAccentText)
                         if !item.variant.isEmpty { Text(item.variant).font(.footnote).foregroundStyle(Color.forgeSecondary) }
                     }
                 }
@@ -244,7 +244,7 @@ struct ExerciseCard: View {
                 HStack {
                     Label("Cel: \(settings.describe(step))", systemImage: "target").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.forgeAccentText)
                     Spacer()
-                    if step.kind != .timed, item.orderedSets.contains(where: { !$0.isCompleted && !$0.isWarmup && $0.weightKg != step.weightKg }) {
+                    if step.kind.usesReps, item.orderedSets.contains(where: { !$0.isCompleted && !$0.isWarmup && $0.weightKg != step.weightKg }) {
                         Button("Ustaw ciężar") { store.apply(step, to: item) }.font(.subheadline).tint(Color.forgeAccentText).frame(minHeight: 36)
                     }
                 }
@@ -268,7 +268,7 @@ struct ExerciseCard: View {
             }
 
             if let deleted = store.deletedSet, deleted.itemID == item.id {
-                UndoBar(text: deleted.reps == 0 && deleted.seconds == 0 ? "Usunięto pustą serię." : "Usunięto serię: \(settings.describe(SetRecord(weightKg: deleted.weightKg, reps: deleted.reps, seconds: deleted.seconds), kind: item.kind)).") { withAnimation(.snappy) { _ = store.undoDelete() } }
+                UndoBar(text: deleted.reps == 0 && deleted.seconds == 0 ? "Usunięto pustą serię." : "Usunięto serię: \(settings.describe(SetRecord(weightKg: deleted.weightKg, reps: deleted.reps, seconds: deleted.seconds, distanceMeters: deleted.distanceMeters), kind: item.kind)).") { withAnimation(.snappy) { _ = store.undoDelete() } }
             }
 
             Button { withAnimation(.snappy) { store.addSet(to: item) } } label: { Label("Dodaj serię", systemImage: "plus") }.buttonStyle(.forgeSecondary)
@@ -393,6 +393,16 @@ struct SetRow: View {
                     set.reps = Int($0)
                 }
                 .accessibilityIdentifier("reps")
+            } else if kind == .cardio {
+                field("Czas", unit: "min", value: Double(set.seconds) / 60, placeholder: hint.map { NumberText.short(Double($0.seconds) / 60) } ?? "0", decimals: 1, maximum: 600) {
+                    set.seconds = Int(($0 * 60).rounded())
+                }
+                .accessibilityIdentifier("minutes")
+                field("Dystans", unit: settings.distanceUnit, value: settings.displayDistance(set.distanceMeters ?? 0),
+                      placeholder: hint?.distanceMeters.map { NumberText.short(settings.displayDistance($0), decimals: 2) } ?? "0", decimals: 2, maximum: 1000) {
+                    set.distanceMeters = $0 > 0 ? settings.storedDistance($0) : nil
+                }
+                .accessibilityIdentifier("distance")
             } else {
                 field("Czas", unit: "s", value: Double(set.seconds), placeholder: hint.map { "\($0.seconds)" } ?? "0", decimals: 0, maximum: 36_000) {
                     set.seconds = Int($0)
@@ -421,7 +431,11 @@ struct SetRow: View {
         // An empty field with a hint means "same as last time".
         if !set.isCompleted, let hint {
             if kind.usesReps, set.reps == 0 { set.reps = hint.reps }
-            if kind == .timed, set.seconds == 0 { set.seconds = hint.seconds }
+            // The distance only together with the time: last time's kilometres don't belong to other minutes.
+            if !kind.usesReps, set.seconds == 0 {
+                set.seconds = hint.seconds
+                if set.distanceMeters == nil { set.distanceMeters = hint.distanceMeters }
+            }
         }
         withAnimation(.snappy) { if !store.toggle(set) { rejected += 1 } }
         if set.isCompleted, effects.isOn { light += 1 }

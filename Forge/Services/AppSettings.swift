@@ -218,6 +218,7 @@ final class AppSettings {
         "\(NumberText.short(displayDistance(meters), decimals: 2)) \(distanceUnit)"
     }
     func displayDistance(_ meters: Double) -> Double { meters / (values.lengthUnit == .cm ? 1000 : 1609.344) }
+    func storedDistance(_ value: Double) -> Double { value * (values.lengthUnit == .cm ? 1000 : 1609.344) }
     var distanceUnit: String { values.lengthUnit == .cm ? "km" : "mi" }
 
     func display(_ value: Double, for kind: MeasurementKind) -> Double {
@@ -247,23 +248,37 @@ final class AppSettings {
         case .weight: metric == .sessionVolume ? volume(value) : weight(value)
         case .reps: "\(Int(value)) powt."
         case .seconds: NumberText.duration(Int(value))
+        case .distance: distance(value)
         }
     }
     func display(_ value: Double, metric: StrengthMetric) -> Double {
-        metric.unit == .weight ? values.weightUnit.fromKg(value) : value
+        switch metric.unit {
+        case .weight: values.weightUnit.fromKg(value)
+        case .distance: displayDistance(value)
+        case .reps, .seconds: value
+        }
+    }
+    /// The other way round: a value from a chart as text.
+    func text(displayed value: Double, metric: StrengthMetric) -> String {
+        switch metric.unit {
+        case .weight: text(values.weightUnit.toKg(value), metric: metric)
+        case .distance: text(storedDistance(value), metric: metric)
+        case .reps, .seconds: text(value, metric: metric)
+        }
     }
 
     func describe(_ step: NextStep) -> String {
         describe(SetRecord(weightKg: step.weightKg, reps: step.reps, seconds: step.seconds), kind: step.kind)
     }
 
-    /// "60 kg × 12", "+10 kg × 5", "−30 kg × 8", "12 powt.", "1:00"
+    /// "60 kg × 12", "+10 kg × 5", "−30 kg × 8", "12 powt.", "1:00", "20:00 · 3,5 km"
     func describe(_ set: SetRecord, kind: ExerciseKind) -> String {
         switch kind {
         case .weighted: "\(weight(set.weightKg, decimals: 2)) × \(set.reps)"
         case .bodyweight: set.weightKg > 0 ? "+\(weight(set.weightKg, decimals: 2)) × \(set.reps)" : "\(set.reps) powt."
         case .assisted: "−\(weight(set.weightKg, decimals: 2)) × \(set.reps)"
         case .timed: NumberText.duration(set.seconds)
+        case .cardio: [NumberText.duration(set.seconds), (set.distanceMeters ?? 0) > 0 ? distance(set.distanceMeters ?? 0) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
         }
     }
 }

@@ -10,6 +10,8 @@ public enum ExerciseKind: String, Codable, CaseIterable, Sendable, Identifiable 
     case assisted
     /// Held for time.
     case timed
+    /// Minutes on a machine or outside, with an optional distance. Not strength training: it never counts as sets for a muscle.
+    case cardio
 
     public var id: String { rawValue }
     public var title: String {
@@ -18,6 +20,7 @@ public enum ExerciseKind: String, Codable, CaseIterable, Sendable, Identifiable 
         case .bodyweight: "Masa ciała"
         case .assisted: "Ze wspomaganiem"
         case .timed: "Na czas"
+        case .cardio: "Czas i dystans"
         }
     }
     public var weightLabel: String? {
@@ -25,14 +28,14 @@ public enum ExerciseKind: String, Codable, CaseIterable, Sendable, Identifiable 
         case .weighted: "Ciężar"
         case .bodyweight: "Dodatkowo"
         case .assisted: "Wspomaganie"
-        case .timed: nil
+        case .timed, .cardio: nil
         }
     }
-    public var usesReps: Bool { self != .timed }
+    public var usesReps: Bool { self != .timed && self != .cardio }
 }
 
 public enum ExerciseCategory: String, Codable, CaseIterable, Sendable, Identifiable {
-    case chest, back, shoulders, arms, legs, core
+    case chest, back, shoulders, arms, legs, core, cardio
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -42,6 +45,7 @@ public enum ExerciseCategory: String, Codable, CaseIterable, Sendable, Identifia
         case .arms: "Ramiona"
         case .legs: "Nogi"
         case .core: "Brzuch"
+        case .cardio: "Cardio"
         }
     }
 }

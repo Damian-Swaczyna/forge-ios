@@ -107,3 +107,9 @@ Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 - [ ] Ustaw skok ciężaru maszyny. Przyciski plus i minus oraz podpowiedź go używają, także na zegarku.
 - [ ] Ćwiczenie z seriami po 13 i więcej powtórzeń ma wykres „Powtórzenia przy ciężarze”.
 - [ ] Apple Zdrowie: połącz, potem wyłącz zgodę w Ustawieniach i zsynchronizuj. Treningi w FORGE zostają.
+
+## 15. Nowości 0.7.1
+- [ ] Dodaj ćwiczenie do trwającego treningu. Pojawia się od razu, bez wychodzenia z treningu. To samo z serią i z dniem planu.
+- [ ] Wyszukaj „seated triceps press”, „hack squat”, „smith” i „cardio”. Lista reaguje na każdą literę.
+- [ ] Dodaj bieżnię, wpisz 20 minut i 3,5 km, odhacz. Podsumowanie pokazuje czas i dystans cardio, a liczba serii się nie zmienia.
+- [ ] Po aktualizacji z poprzedniej wersji historia, plan i ustawienia są na miejscu.

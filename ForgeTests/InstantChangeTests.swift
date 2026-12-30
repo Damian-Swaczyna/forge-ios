@@ -46,4 +46,80 @@ final class InstantChangeTests {
         #expect(try s.container.mainContext.fetchCount(FetchDescriptor<WorkoutExercise>()) == 1)
         #expect(try s.container.mainContext.fetchCount(FetchDescriptor<WorkoutSet>()) == 3)
     }
+
+    /// Why the stores change the array of the parent: setting only the other side is what 0.7.0 did, and no screen heard about it.
+    /// Should this ever fail, SwiftData has learned to tell, and the care isn't needed any more.
+    @Test func settingTheOtherSideAloneIsSilent() throws {
+        let s = try services(), workout = s.workouts.start(), context = s.container.mainContext
+        let item = WorkoutExercise(exercise: try exercise("machine-chest-press", s), order: 0, restSeconds: 90)
+        context.insert(item)
+        #expect(!hears({ workout.orderedItems.map(\.id) }) {
+            item.workout = workout
+            try? context.save()
+        })
+        #expect(workout.orderedItems.map(\.id) == [item.id], "The data was right all along")
+    }
+
+    @Test func foodShowsUpAtOnce() throws {
+        let s = try services(), store = NutritionStore(context: s.container.mainContext), meal = store.meal(named: "Obiad", order: 0, on: .now)
+        func names() -> [String] { meal.orderedEntries.map(\.name) }
+        #expect(hears(names) { store.logQuick(name: "Zupa", macros: Macros(kcal: 200), in: meal) }, "typed in")
+        let product = FoodProduct(name: "Ryż", per100: Macros(kcal: 350))
+        s.container.mainContext.insert(product)
+        #expect(hears(names) { store.log(product, amount: 100, in: meal) }, "a product")
+        #expect(Set(names()) == ["Zupa", "Ryż"])
+        let soup = try #require(meal.orderedEntries.first { $0.name == "Zupa" })
+        var deleted: NutritionStore.DeletedEntry?
+        #expect(hears(names) { deleted = store.delete(soup) }, "deleted")
+        #expect(names() == ["Ryż"])
+        #expect(hears(names) { store.restore(deleted!) }, "came back")
+        #expect(hears(names) { _ = store.copy([meal], to: .now) }, "copied")
+        #expect(names().count == 4)
+    }
+
+    @Test func aTickedSupplementShowsUpAtOnce() throws {
+        let s = try services(), store = SupplementStore(context: s.container.mainContext, notifications: s.notifications), creatine = Supplement(name: "Kreatyna", dose: 5, unit: "g")
+        s.container.mainContext.insert(creatine)
+        #expect(hears({ creatine.log(on: .now) != nil }) { store.toggle(creatine) })
+        #expect(creatine.log(on: .now) != nil)
+        #expect(hears({ creatine.log(on: .now) != nil }) { store.toggle(creatine) })
+        #expect(creatine.log(on: .now) == nil)
+    }
+
+    /// Finishing drops what wasn't done, and must not take anything else with it.
+    @Test func finishingKeepsExactlyTheTickedSets() throws {
+        let s = try services(), store = s.workouts, workout = store.start()
+        store.add(try ["machine-chest-press", "seated-cable-row"].map { try exercise($0, s) }, to: workout)
+        let sets = workout.orderedItems[0].orderedSets
+        (sets[0].reps, sets[1].reps) = (10, 8)
+        #expect(store.toggle(sets[0]) && store.toggle(sets[1]))
+        store.finish()
+        #expect(store.sessions.first?.exercises.map(\.exerciseID) == ["machine-chest-press"] && store.sessions.first?.exercises[0].sets.map(\.reps) == [10, 8])
+        #expect(try s.container.mainContext.fetchCount(FetchDescriptor<WorkoutExercise>()) == 1)
+        #expect(try s.container.mainContext.fetchCount(FetchDescriptor<WorkoutSet>()) == 2)
+    }
+
+    @Test func cardioFromStartToBackup() throws {
+        let s = try services(), store = s.workouts, workout = store.start()
+        store.add([try exercise("treadmill-run", s)], to: workout)
+        let item = try #require(workout.orderedItems.first), set = try #require(item.orderedSets.first)
+        #expect(item.kind == .cardio && item.orderedSets.count == 1 && item.restSeconds == 0)
+        #expect(!store.toggle(set), "Nothing entered yet")
+        (set.seconds, set.distanceMeters) = (1200, 3500)
+        store.deleteWithUndo(set)
+        #expect(item.orderedSets.isEmpty && store.undoDelete())
+        let back = try #require(item.orderedSets.first)
+        #expect(back.distanceMeters == 3500 && store.toggle(back) && store.rest == nil)
+        store.finish()
+        let session = try #require(store.sessions.first), totals = StrengthAnalytics.totals(session)
+        #expect(totals.sets == 0 && totals.cardioSeconds == 1200 && totals.cardioMeters == 3500)
+        #expect(s.settings.describe(session.exercises[0].sets[0], kind: .cardio) == "20:00 · 3,5 km" || s.settings.describe(session.exercises[0].sets[0], kind: .cardio) == "20:00 · 3.5 km")
+
+        let service = BackupService(context: s.container.mainContext), backup = try JSONDecoder().decode(Backup.self, from: JSONEncoder().encode(service.export()))
+        #expect(backup.workouts.first?.items.first?.sets.first?.distance == 3500)
+        #expect(String(decoding: try service.csv(locale: Locale(identifier: "en_US")), as: UTF8.self).split(separator: "\n").last?.hasSuffix(",3500.0") == true)
+
+        #expect(store.repeatWorkout(try #require(try s.container.mainContext.fetch(FetchDescriptor<Workout>()).first)).orderedItems.first?.orderedSets.first?.distanceMeters == 3500)
+        #expect(s.workouts.active?.orderedItems.count == 1)
+    }
 }

@@ -3,7 +3,7 @@ import Foundation
 /// A number an exercise can be judged by. Two values are only comparable when the exercise
 /// and the metric are both the same.
 public enum StrengthMetric: String, Codable, CaseIterable, Sendable, Identifiable {
-    case estimatedOneRepMax, repsAtWeight, heaviestSet, sessionVolume, mostReps, longestHold
+    case estimatedOneRepMax, repsAtWeight, heaviestSet, sessionVolume, mostReps, longestHold, longestDistance
     public var id: String { rawValue }
 
     public var title: String {
@@ -14,14 +14,16 @@ public enum StrengthMetric: String, Codable, CaseIterable, Sendable, Identifiabl
         case .sessionVolume: "Objętość treningu"
         case .mostReps: "Najwięcej powtórzeń"
         case .longestHold: "Najdłuższy czas"
+        case .longestDistance: "Najdłuższy dystans"
         }
     }
-    public enum Unit: Sendable { case weight, reps, seconds }
+    public enum Unit: Sendable { case weight, reps, seconds, distance }
     public var unit: Unit {
         switch self {
         case .estimatedOneRepMax, .heaviestSet, .sessionVolume: .weight
         case .mostReps, .repsAtWeight: .reps
         case .longestHold: .seconds
+        case .longestDistance: .distance
         }
     }
 }
@@ -34,6 +36,7 @@ public extension ExerciseKind {
         case .bodyweight: bodyweightFraction > 0 ? [.mostReps, .estimatedOneRepMax, .sessionVolume] : [.mostReps]
         case .assisted: [.estimatedOneRepMax, .repsAtWeight, .mostReps]
         case .timed: [.longestHold]
+        case .cardio: [.longestHold, .longestDistance]
         }
     }
 }
@@ -44,6 +47,9 @@ public struct SessionTotals: Hashable, Sendable {
     public var reps = 0
     /// Sets whose load can't be known, because it depends on a body weight that wasn't recorded. They are not in `volumeKg`.
     public var setsWithoutLoad = 0
+    /// Minutes of cardio are told apart from sets.
+    public var cardioSeconds = 0
+    public var cardioMeters = 0.0
 }
 
 public struct ProgressPoint: Hashable, Sendable, Identifiable {
@@ -91,7 +97,7 @@ public enum StrengthAnalytics {
             guard exercise.bodyweightFraction > 0 else { return set.weightKg }
             return bodyweightKg.map { $0 * exercise.bodyweightFraction + set.weightKg }
         case .assisted: return bodyweightKg.map { max(0, $0 * exercise.bodyweightFraction - set.weightKg) }
-        case .timed: return nil
+        case .timed, .cardio: return nil
         }
     }
 
@@ -106,11 +112,18 @@ public enum StrengthAnalytics {
             total.sets += one.sets
             total.reps += one.reps
             total.setsWithoutLoad += one.setsWithoutLoad
+            total.cardioSeconds += one.cardioSeconds
+            total.cardioMeters += one.cardioMeters
         }
     }
 
     public static func totals(_ exercise: ExerciseRecord, bodyweightKg: Double?) -> SessionTotals {
         exercise.workingSets.reduce(into: SessionTotals()) { total, set in
+            guard exercise.kind != .cardio else {
+                total.cardioSeconds += set.seconds
+                total.cardioMeters += set.distanceMeters ?? 0
+                return
+            }
             total.volumeKg += volume(set, in: exercise, bodyweightKg: bodyweightKg)
             total.sets += 1
             if exercise.kind.usesReps, load(set, in: exercise, bodyweightKg: bodyweightKg) == nil { total.setsWithoutLoad += 1 }
@@ -135,6 +148,7 @@ public enum StrengthAnalytics {
             totals(exercise, bodyweightKg: bodyweightKg).setsWithoutLoad > 0 ? nil : totals(exercise, bodyweightKg: bodyweightKg).volumeKg
         case .mostReps: sets.map { Double($0.reps) }.max()
         case .longestHold: sets.map { Double($0.seconds) }.max()
+        case .longestDistance: sets.compactMap(\.distanceMeters).max()
         }
         return value.flatMap { $0 > 0 ? $0 : nil }
     }
@@ -197,7 +211,7 @@ public enum StrengthAnalytics {
     public static func compare(_ old: ExerciseRecord, _ new: ExerciseRecord) -> LastChange? {
         guard old.exerciseID == new.exerciseID, old.variant == new.variant, old.kind == new.kind else { return nil }
         // Less help from the machine is the harder set.
-        func value(_ s: SetRecord) -> (weight: Int, count: Int) { old.kind == .timed ? (0, s.seconds) : (old.kind == .assisted ? -weightKey(s.weightKg) : weightKey(s.weightKg), s.reps) }
+        func value(_ s: SetRecord) -> (weight: Int, count: Int) { !old.kind.usesReps ? (0, s.seconds) : (old.kind == .assisted ? -weightKey(s.weightKg) : weightKey(s.weightKg), s.reps) }
         func covers(_ a: SetRecord, _ b: SetRecord) -> Bool { value(a).weight >= value(b).weight && value(a).count >= value(b).count }
         func hardest(_ sets: [SetRecord]) -> SetRecord? { sets.max { value($0) < value($1) } }
         guard let a = hardest(old.workingSets), let b = hardest(new.workingSets) else { return nil }

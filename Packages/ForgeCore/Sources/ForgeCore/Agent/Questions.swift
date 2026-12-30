@@ -66,7 +66,7 @@ public enum AgentAnswers {
 
     /// The next day of the user's own plan, with weights from the last results.
     static func planned(_ day: PlanDayRecord, _ s: AgentSnapshot) -> AgentAnswer {
-        let exercises = day.targets.map { PlannedExercise(exerciseID: $0.exerciseID, name: $0.name, reason: "plan: \($0.text)", step: step($0.exerciseID, s, range: $0.kind == .timed ? nil : $0.range)) }
+        let exercises = day.targets.map { PlannedExercise(exerciseID: $0.exerciseID, name: $0.name, reason: "plan: \($0.text)", step: step($0.exerciseID, s, range: $0.kind.usesReps ? $0.range : nil)) }
         let insights = [TrainingAnalyst.comeback(s), RecoveryAnalyst.insights(s).first { $0.kind == .loadSpike }, TrainingPlanner.fulfillment(s)].compactMap { $0 }
         return AgentAnswer(title: "", summary: "Według Twojego planu teraz kolej na „\(day.name)”. Ciężary wynikają z ostatnich wyników.", insights: insights, exercises: exercises)
     }
@@ -84,7 +84,7 @@ public enum AgentAnswers {
         }.filter { $0.1 > 0 }.sorted { ($0.1, $0.2, $1.0.rawValue) > ($1.1, $1.2, $0.0.rawValue) }
 
         var usage: [String: (count: Int, record: ExerciseRecord)] = [:]
-        for exercise in s.sessions.prefix(40).flatMap(\.exercises) where !exercise.workingSets.isEmpty { usage[exercise.exerciseID, default: (0, exercise)].count += 1 }
+        for exercise in s.sessions.prefix(40).flatMap(\.exercises) where !exercise.workingSets.isEmpty && exercise.kind != .cardio { usage[exercise.exerciseID, default: (0, exercise)].count += 1 }
         func equipment(_ id: String) -> Equipment? { ExerciseCatalog.definition(id)?.equipment ?? s.ownEquipment[id] }
         var planned: [PlannedExercise] = [], covered = Set<MuscleGroup>()
         for (muscle, _, days) in open where planned.count < 6 && !covered.contains(muscle) {
@@ -95,7 +95,7 @@ public enum AgentAnswers {
             if let own {
                 planned.append(PlannedExercise(exerciseID: own.record.exerciseID, name: own.record.name, reason: reason, step: step(own.record.exerciseID, s)))
                 covered.formUnion(own.record.muscles.filter { $0.role == .primary }.map(\.muscle))
-            } else if let new = ExerciseCatalog.all.filter({ e in e.muscles.contains { $0.muscle == muscle && $0.role == .primary } && s.preferences.allows(e.equipment) && usage[e.id] == nil })
+            } else if let new = ExerciseCatalog.all.filter({ e in e.kind != .cardio && e.muscles.contains { $0.muscle == muscle && $0.role == .primary } && s.preferences.allows(e.equipment) && usage[e.id] == nil })
                 .min(by: { (s.preferences.favorites.contains($0.id) ? 0 : 1, $0.difficulty == .beginner ? 0 : 1, $0.id) < (s.preferences.favorites.contains($1.id) ? 0 : 1, $1.difficulty == .beginner ? 0 : 1, $1.id) }) {
                 planned.append(PlannedExercise(exerciseID: new.id, name: new.name, reason: reason, step: nil))
                 covered.formUnion(new.muscles.filter { $0.role == .primary }.map(\.muscle))

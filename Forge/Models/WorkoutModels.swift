@@ -98,17 +98,20 @@ final class WorkoutSet {
     var completedAt: Date?
     /// Rest actually taken before this set.
     var restedSeconds: Int?
+    /// Only for cardio, and only when it was given.
+    var distanceMeters: Double?
 
-    init(order: Int, weightKg: Double = 0, reps: Int = 0, seconds: Int = 0, isWarmup: Bool = false) {
+    init(order: Int, weightKg: Double = 0, reps: Int = 0, seconds: Int = 0, isWarmup: Bool = false, distanceMeters: Double? = nil) {
         self.order = order
         self.weightKg = weightKg
         self.reps = reps
         self.seconds = seconds
         self.isWarmup = isWarmup
+        self.distanceMeters = distanceMeters
     }
 
     var record: SetRecord {
-        SetRecord(weightKg: weightKg, reps: reps, seconds: seconds, rpe: rpe, isCompleted: isCompleted, isWarmup: isWarmup, restedSeconds: restedSeconds)
+        SetRecord(weightKg: weightKg, reps: reps, seconds: seconds, rpe: rpe, isCompleted: isCompleted, isWarmup: isWarmup, restedSeconds: restedSeconds, distanceMeters: distanceMeters)
     }
 }
 

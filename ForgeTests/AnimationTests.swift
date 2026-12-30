@@ -11,7 +11,7 @@ final class AnimationTests: XCTestCase {
         let files = try XCTUnwrap(loaded)
         let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         let size = CGSize(width: 230, height: 260), columns = 8
-        let all = ExerciseCatalog.all
+        let all = ExerciseCatalog.all.filter { ExerciseCatalog.hasMotion($0.id) }
         let rows = (all.count + columns - 1) / columns
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

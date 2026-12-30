@@ -71,11 +71,13 @@ struct NutritionStore {
         return meal
     }
 
+    // Entries go into the array of the meal, because screens only hear about a change of that array.
+
     func log(_ product: FoodProduct, amount: Double, in meal: Meal) {
         let entry = FoodEntry(name: product.name, amount: amount, unit: product.unit, macros: product.per100.scaled(toAmount: amount), unknown: product.unknown)
         context.insert(entry)
         entry.product = product
-        entry.meal = meal
+        meal.entries = (meal.entries ?? []) + [entry]
         product.useCount += 1
         product.lastUsedAt = .now
         product.lastAmount = amount
@@ -85,7 +87,7 @@ struct NutritionStore {
     func logQuick(name: String, macros: Macros, unknown: Set<Nutrient> = [], in meal: Meal) {
         let entry = FoodEntry(name: name, amount: 0, unit: "", macros: macros, unknown: unknown)
         context.insert(entry)
-        entry.meal = meal
+        meal.entries = (meal.entries ?? []) + [entry]
         context.commit()
     }
 
@@ -116,7 +118,7 @@ struct NutritionStore {
                 new.unknownRaw = old.unknownRaw
                 context.insert(new)
                 new.product = old.product
-                new.meal = target
+                target.entries = (target.entries ?? []) + [new]
                 // Keeps the order.
                 new.loggedAt = Date.now.addingTimeInterval(Double(ids.count) / 1000)
                 ids.append(new.id)
@@ -153,7 +155,7 @@ struct NutritionStore {
         let entry = FoodEntry(name: old.name, amount: old.amount, unit: old.unit, macros: old.macros)
         (entry.id, entry.unknownRaw, entry.loggedAt) = (old.id, old.unknownRaw, old.loggedAt)
         context.insert(entry)
-        entry.meal = meal
+        if let meal { meal.entries = (meal.entries ?? []) + [entry] }
         if let productID { entry.product = (try? context.fetch(FetchDescriptor<FoodProduct>(predicate: #Predicate { $0.id == productID })))?.first }
         context.commit()
         return true
@@ -164,8 +166,9 @@ struct NutritionStore {
         let meal = entry.meal
         let deleted = meal.map { DeletedEntry(id: entry.id, name: entry.name, amount: entry.amount, unit: entry.unit, macros: entry.macros, unknownRaw: entry.unknownRaw, loggedAt: entry.loggedAt, productID: entry.product?.id,
                                               mealID: $0.id, mealName: $0.name, mealOrder: $0.order, day: $0.day, dayKey: $0.dayKey) }
+        meal?.entries?.removeAll { $0.id == entry.id }
         context.delete(entry)
-        if let meal, (meal.entries ?? []).filter({ $0.id != entry.id }).isEmpty { context.delete(meal) }
+        if let meal, (meal.entries ?? []).isEmpty { context.delete(meal) }
         context.commit()
         return deleted
     }

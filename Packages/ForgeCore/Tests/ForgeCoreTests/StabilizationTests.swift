@@ -69,6 +69,24 @@ private func calendar(_ zone: String) -> Calendar {
         "standing-calf-raise": [.calves], "seated-calf-raise": [.calves], "tibialis-raise": [.tibialis],
         "iso-lateral-pulldown": [.lats], "straight-arm-pulldown": [.lats], "rear-delt-machine": [.rearDelts], "machine-biceps-curl": [.biceps], "machine-triceps-press": [.triceps],
         "crunch": [.abs], "cable-crunch": [.abs], "hanging-leg-raise": [.abs], "russian-twist": [.obliques], "plank": [.abs], "side-plank": [.obliques],
+        // Added in 0.7.1.
+        "incline-chest-press-machine": [.chest], "decline-chest-press-machine": [.chest], "decline-bench-press": [.chest], "smith-bench-press": [.chest],
+        "dumbbell-fly": [.chest], "dumbbell-pullover": [.chest, .lats], "low-cable-fly": [.chest], "close-grip-pulldown": [.lats],
+        "pullover-machine": [.lats], "seated-row-machine": [.lats, .rhomboids], "one-arm-cable-row": [.lats], "t-bar-row": [.lats, .rhomboids],
+        "incline-dumbbell-row": [.lats, .rhomboids], "back-extension-machine": [.lowerBack], "smith-shoulder-press": [.frontDelts], "arnold-press": [.frontDelts],
+        "front-raise": [.frontDelts], "lateral-raise-machine": [.sideDelts], "cable-rear-delt-fly": [.rearDelts], "barbell-shrug": [.traps],
+        "upright-row": [.sideDelts, .traps], "cable-external-rotation": [.rotatorCuff], "preacher-curl": [.biceps], "reverse-curl": [.forearms, .biceps],
+        "incline-dumbbell-curl": [.biceps], "concentration-curl": [.biceps], "rope-hammer-curl": [.biceps, .forearms], "machine-triceps-extension": [.triceps],
+        "dumbbell-triceps-extension": [.triceps], "triceps-kickback": [.triceps], "close-grip-bench-press": [.triceps], "bench-dip": [.triceps],
+        "front-squat": [.quads, .glutes], "smith-squat": [.quads, .glutes], "horizontal-leg-press": [.quads, .glutes], "lying-leg-curl": [.hamstrings],
+        "dumbbell-romanian-deadlift": [.hamstrings, .glutes], "sumo-deadlift": [.glutes, .quads, .adductors], "hip-thrust-machine": [.glutes], "glute-kickback-machine": [.glutes],
+        "cable-glute-kickback": [.glutes], "bulgarian-split-squat": [.quads, .glutes], "step-up": [.quads, .glutes], "kettlebell-swing": [.glutes, .hamstrings],
+        "leg-press-calf-raise": [.calves], "ab-crunch-machine": [.abs], "captains-chair-leg-raise": [.abs], "lying-leg-raise": [.abs],
+        "ab-wheel": [.abs], "rotary-torso-machine": [.obliques], "cable-woodchop": [.obliques], "treadmill-run": [.quads, .hamstrings, .calves],
+        "treadmill-walk": [.glutes, .calves], "elliptical": [.quads, .glutes], "stationary-bike": [.quads], "recumbent-bike": [.quads],
+        "air-bike": [.quads, .glutes], "rowing-ergometer": [.quads, .lats, .glutes], "stair-climber": [.glutes, .quads], "ski-ergometer": [.lats, .triceps, .abs],
+        "jump-rope": [.calves], "outdoor-run": [.quads, .hamstrings, .calves], "outdoor-walk": [.glutes, .calves], "outdoor-cycling": [.quads],
+        "swimming": [.lats, .frontDelts],
     ]
 
     @Test func everyMappingIsReviewed() {

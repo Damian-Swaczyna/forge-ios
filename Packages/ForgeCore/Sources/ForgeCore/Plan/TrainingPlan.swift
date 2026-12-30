@@ -1,6 +1,6 @@
 import Foundation
 
-/// One exercise of a plan day: how many working sets and in which range of repetitions, or seconds for a timed exercise.
+/// One exercise of a plan day: how many working sets and in which range of repetitions, or seconds for a timed exercise and cardio.
 public struct PlanTarget: Codable, Hashable, Sendable {
     public var exerciseID: String
     public var name: String
@@ -20,14 +20,20 @@ public struct PlanTarget: Codable, Hashable, Sendable {
 
     public var range: ClosedRange<Int> { max(1, min(low, high))...max(1, low, high) }
     /// Such as "3 × 8–12" or "3 × 30–45 s".
-    public var text: String { "\(sets) × \(low == high ? "\(low)" : "\(low)–\(high)")\(kind == .timed ? " s" : "")" }
+    public var text: String {
+        // Cardio is planned in minutes, once unless the user wants more.
+        let (from, to) = kind == .cardio ? (low / 60, high / 60) : (low, high)
+        let range = "\(from == to ? "\(from)" : "\(from)–\(to)")\(kind == .cardio ? " min" : kind == .timed ? " s" : "")"
+        return kind == .cardio && sets == 1 ? range : "\(sets) × \(range)"
+    }
 
     /// A target taken from what was really done, in the usual range that the best set falls into.
     public init?(from record: ExerciseRecord) {
         let sets = record.workingSets
         guard !sets.isEmpty else { return nil }
-        let best = sets.map { record.kind == .timed ? $0.seconds : $0.reps }.max() ?? 0
-        let range = record.kind == .timed ? (max(5, best), max(5, best) + 15) : best <= 6 ? (4, 6) : best <= 12 ? (8, 12) : (12, 15)
+        let best = sets.map { record.kind.usesReps ? $0.reps : $0.seconds }.max() ?? 0
+        let minutes = max(60, best / 60 * 60)
+        let range = record.kind == .cardio ? (minutes, minutes) : record.kind == .timed ? (max(5, best), max(5, best) + 15) : best <= 6 ? (4, 6) : best <= 12 ? (8, 12) : (12, 15)
         self.init(exerciseID: record.exerciseID, name: record.name, kind: record.kind, sets: sets.count, low: range.0, high: range.1)
     }
 }
@@ -75,7 +81,7 @@ public struct PlanFulfillment: Hashable, Sendable {
     public init(_ session: SessionRecord, plan: PlannedSession) {
         items = plan.targets.map { target in
             // Any machine and any way of loading counts: the exercise was done.
-            let sets = session.exercises.filter { $0.exerciseID == target.exerciseID }.flatMap { e in e.workingSets.map { e.kind == .timed ? $0.seconds : $0.reps } }
+            let sets = session.exercises.filter { $0.exerciseID == target.exerciseID }.flatMap { e in e.workingSets.map { e.kind.usesReps ? $0.reps : $0.seconds } }
             return Item(target: target, doneSets: sets.count, hitSets: sets.count { $0 >= target.low })
         }
     }

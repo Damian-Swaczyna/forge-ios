@@ -12,8 +12,8 @@ struct ExerciseAnimation: View {
     @State private var isPlaying = false
     @State private var failed = false
 
-    /// Built-in exercises have a movement; ones the user made don't.
-    static func isAvailable(_ slug: String) -> Bool { ExerciseCatalog.all.contains { $0.id == slug } }
+    /// Most built-in exercises have a movement; ones the user made don't.
+    static func isAvailable(_ slug: String) -> Bool { ExerciseCatalog.hasMotion(slug) }
 
     var body: some View {
         if Self.isAvailable(slug), !failed {

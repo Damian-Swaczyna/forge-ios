@@ -10,9 +10,11 @@ public struct SetRecord: Hashable, Sendable {
     public var isWarmup: Bool
     /// Rest taken before this set. Nil when it wasn't timed.
     public var restedSeconds: Int?
+    /// Only for cardio, and only when it was given.
+    public var distanceMeters: Double?
 
     public init(weightKg: Double = 0, reps: Int = 0, seconds: Int = 0, rpe: Double? = nil,
-                isCompleted: Bool = true, isWarmup: Bool = false, restedSeconds: Int? = nil) {
+                isCompleted: Bool = true, isWarmup: Bool = false, restedSeconds: Int? = nil, distanceMeters: Double? = nil) {
         self.weightKg = weightKg
         self.reps = reps
         self.seconds = seconds
@@ -20,6 +22,7 @@ public struct SetRecord: Hashable, Sendable {
         self.isCompleted = isCompleted
         self.isWarmup = isWarmup
         self.restedSeconds = restedSeconds
+        self.distanceMeters = distanceMeters
     }
 }
 
@@ -29,6 +32,7 @@ public struct ExerciseRecord: Hashable, Sendable {
     public var kind: ExerciseKind
     public var isPerSide: Bool
     public var bodyweightFraction: Double
+    /// Empty for cardio, so that minutes on a bike never look like sets for the legs.
     public var muscles: [MuscleInvolvement]
     public var sets: [SetRecord]
     /// Which machine or version was used, such as "Technogym". Empty when not given. Results of two machines are never compared.
@@ -41,14 +45,14 @@ public struct ExerciseRecord: Hashable, Sendable {
         self.kind = kind
         self.isPerSide = isPerSide
         self.bodyweightFraction = bodyweightFraction
-        self.muscles = muscles
+        self.muscles = kind == .cardio ? [] : muscles
         self.sets = sets
         self.variant = variant
     }
 
     /// Completed, non-warm-up sets with something in them.
     public var workingSets: [SetRecord] {
-        sets.filter { $0.isCompleted && !$0.isWarmup && (kind == .timed ? $0.seconds > 0 : $0.reps > 0) }
+        sets.filter { $0.isCompleted && !$0.isWarmup && (kind.usesReps ? $0.reps > 0 : $0.seconds > 0) }
     }
 }
 

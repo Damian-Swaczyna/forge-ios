@@ -173,7 +173,8 @@ public enum Coach {
     public static func nextStep(for exercise: ExerciseRecord, previous: ExerciseRecord?, unit: WeightUnit = .kg, daysSince: Int? = nil, range: ClosedRange<Int>? = nil,
                                 history: [ExerciseRecord] = [], machineStep: Double? = nil) -> NextStep? {
         let sets = exercise.workingSets
-        guard !sets.isEmpty else { return nil }
+        // How far or how long to go is not a matter of double progression.
+        guard !sets.isEmpty, exercise.kind != .cardio else { return nil }
         let chosen = machineStep.flatMap { $0 > 0 ? $0 : nil }, own = chosen ?? ownIncrement([exercise] + history, unit)
         if let days = daysSince, days >= longBreak { return stepAfterBreak(exercise, sets, days: days, unit, own, chosen) }
         if exercise.kind == .weighted, let usual = history.prefix(3).first(where: { heaviest($0) > heaviest(exercise) && sets.count * 2 <= $0.workingSets.count }) {
@@ -215,7 +216,7 @@ public enum Coach {
         case .assisted: return top > 0 ? step(exercise, .lessHelp, weight: max(0, tidy(top - (chosen ?? (unit == .kg ? 5 : unit.toKg(10))))), reps: fresh, done) : step(exercise, .addReps, weight: 0, reps: low + 1, done)
         // Crunches and similar have no useful added weight, so they simply grow in repetitions.
         case .bodyweight: return exercise.bodyweightFraction > 0 ? step(exercise, .addWeight, weight: tidy(top + (chosen ?? (unit == .kg ? 2.5 : unit.toKg(5)))), reps: fresh, done) : step(exercise, .addReps, weight: top, reps: high + 1, done)
-        case .timed: return nil
+        case .timed, .cardio: return nil
         }
     }
 

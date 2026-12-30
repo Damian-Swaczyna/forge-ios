@@ -32,11 +32,11 @@ import Testing
         #expect(throws: AnatomyModel.FormatError.self) { try ExerciseMotions(data: self.file().dropLast()) }
     }
 
-    @Test func everyBuiltInExerciseHasASmoothMovement() throws {
+    @Test func everyShownExerciseHasASmoothMovement() throws {
         // Only skipped where the package is tested without the app around it.
         guard let data = Self.shipped else { return }
         let all = try ExerciseMotions(data: data)
-        #expect(Set(all.motions.keys) == Set(ExerciseCatalog.all.map(\.id)))
+        #expect(Set(all.motions.keys) == Set(ExerciseCatalog.all.map(\.id).filter(ExerciseCatalog.hasMotion)))
         for (id, motion) in all.motions {
             var last = motion.pose(at: 0)
             for step in 1...40 {

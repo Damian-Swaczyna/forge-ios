@@ -200,6 +200,14 @@ struct StrengthProgressCard: View {
             return "Za mało danych do porównania. Potrzeba dwóch treningów z tym ćwiczeniem na tej samej maszynie."
         }
         let change = "\(settings.describe(last.old, kind: last.kind)) → \(settings.describe(last.new, kind: last.kind))"
+        guard last.kind.usesReps else {
+            return switch last.result {
+            case .better: "Lepiej niż poprzednio: \(change)."
+            case .same: "Tak samo jak poprzednio: \(settings.describe(last.new, kind: last.kind))."
+            case .worse: "Mniej niż poprzednio: \(change)."
+            case .unclear: "Nie da się wprost porównać, bo czas i dystans zmieniły się w różne strony: \(change)."
+            }
+        }
         return switch last.result {
         case .better: "Najcięższa seria lepsza niż poprzednio: \(change)."
         case .same: "Najcięższa seria taka sama jak poprzednio: \(settings.describe(last.new, kind: last.kind))."
@@ -210,6 +218,6 @@ struct StrengthProgressCard: View {
 
     /// Chart values are already in display units.
     private func text(_ value: Double, _ metric: StrengthMetric) -> String {
-        settings.text(metric.unit == .weight ? settings.values.weightUnit.toKg(value) : value, metric: metric)
+        settings.text(displayed: value, metric: metric)
     }
 }

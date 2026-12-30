@@ -42,7 +42,7 @@ public struct StrengthTrend: Hashable, Sendable {
         var metric: StrengthMetric = switch exercise.kind {
         case .weighted, .assisted: .estimatedOneRepMax
         case .bodyweight: hasAddedWeight ? .estimatedOneRepMax : .mostReps
-        case .timed: .longestHold
+        case .timed, .cardio: .longestHold
         }
         typealias Period = [(point: ProgressPoint, source: DataSource)]
         func collect(_ value: (SessionRecord, ExerciseRecord) -> Double?) -> Period {
@@ -94,7 +94,7 @@ public enum TrainingAnalyst {
         struct Key: Hashable { let id: String; let variant: String }
         var counts: [Key: Int] = [:]
         for session in s.sessions where s.daysSince(session.date) <= 60 {
-            for key in Set(session.exercises.filter { !$0.workingSets.isEmpty }.map({ Key(id: $0.exerciseID, variant: $0.variant) })) { counts[key, default: 0] += 1 }
+            for key in Set(session.exercises.filter { !$0.workingSets.isEmpty && $0.kind != .cardio }.map({ Key(id: $0.exerciseID, variant: $0.variant) })) { counts[key, default: 0] += 1 }
         }
         return counts.sorted { ($1.value, $0.key.id, $0.key.variant) < ($0.value, $1.key.id, $1.key.variant) }.map { ($0.key.id, $0.key.variant) }
     }

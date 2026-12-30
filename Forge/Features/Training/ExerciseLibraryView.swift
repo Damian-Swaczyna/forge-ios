@@ -13,14 +13,19 @@ struct ExerciseList<Row: View>: View {
     @ViewBuilder let row: (Exercise) -> Row
 
     private var results: [Exercise] {
-        exercises.compactMap { e -> (Exercise, Int)? in
-            guard category == nil || e.category == category else { return nil }
-            return ExerciseFinder.score(search, slug: e.slug, name: e.name, extra: [e.equipment.title, e.category.title, e.muscleNames(.primary)]).map { (e, $0) }
+        let finder = ExerciseFinder.Search(search)
+        return exercises.compactMap { e -> (exercise: Exercise, words: Int, closeness: Double)? in
+            guard category == nil || e.category == category,
+                  let fit = finder.fit(slug: e.slug, name: e.name, extra: [e.equipment.title, e.category.title, e.primaryMuscleNames]) else { return nil }
+            return (e, fit.words, fit.closeness)
         }
         .sorted { a, b in
-            a.1 != b.1 ? a.1 > b.1 : a.0.isFavorite != b.0.isFavorite ? a.0.isFavorite : a.0.name.localizedStandardCompare(b.0.name) == .orderedAscending
+            if a.words != b.words { return a.words > b.words }
+            if a.exercise.isFavorite != b.exercise.isFavorite { return a.exercise.isFavorite }
+            // The query already sorts by name, and this sort keeps the order of equals.
+            return a.closeness > b.closeness
         }
-        .map(\.0)
+        .map(\.exercise)
     }
 
     var body: some View {
@@ -61,7 +66,7 @@ struct ExerciseLabel: View {
                 if exercise.isFavorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.forgeAccentText).accessibilityLabel("Ulubione") }
             }
             if let english = ExerciseFinder.englishNames[exercise.slug] { Text(english).font(.footnote) }
-            Text("\(exercise.muscleNames(.primary)) · \(exercise.equipment.title)").font(.footnote).foregroundStyle(Color.forgeSecondary)
+            Text("\(exercise.primaryMuscleNames) · \(exercise.equipment.title)").font(.footnote).foregroundStyle(Color.forgeSecondary)
         }
         .foregroundStyle(Color.forgeText)
         .padding(.vertical, 2)
@@ -248,6 +253,10 @@ struct ExerciseEditor: View {
             }
             .alert("Nie udało się zapisać", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
             .onAppear(perform: load)
+            .onChange(of: category) { _, new in
+                guard exercise == nil else { return }
+                if new == .cardio { kind = .cardio } else if kind == .cardio { kind = .weighted }
+            }
             .onChange(of: photo) { _, item in
                 Task {
                     guard let data = try? await item?.loadTransferable(type: Data.self), let image = UIImage(data: data) else { return }

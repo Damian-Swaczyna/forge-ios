@@ -63,6 +63,12 @@ struct WorkoutDetailView: View {
                         StatTile(label: "serie", value: "\(totals.sets)")
                         StatTile(label: "powtórzenia", value: "\(totals.reps)")
                     }
+                    if totals.cardioSeconds > 0 {
+                        GridRow {
+                            StatTile(label: "cardio", value: NumberText.duration(totals.cardioSeconds))
+                            if totals.cardioMeters > 0 { StatTile(label: "dystans", value: settings.distance(totals.cardioMeters)) }
+                        }
+                    }
                 }
                 .forgeCard()
 
