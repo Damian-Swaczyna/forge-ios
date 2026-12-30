@@ -83,7 +83,11 @@ final class DataSafetyTests {
         }
         // Opened again from the disk, as after a restart.
         let again = try services(url: new)
-        #expect(again.workouts.sessions == source.workouts.sessions && again.workouts.sessions.count == 2)
+        let before = source.workouts.sessions, after = again.workouts.sessions
+        #expect(after.count == 2 && after.map(\.id) == before.map(\.id) && after.map(\.date) == before.map(\.date) && after.map(\.exercises) == before.map(\.exercises))
+        // The body weight of a day isn't part of a workout. One that came from Apple Health stays out of copies on purpose
+        // and returns with the next connection. Until then the nearest weight entered by hand stands in.
+        #expect(before.map(\.bodyweightKg) == [80.3, 85] && after.map(\.bodyweightKg) == [80.3, 80.4])
         #expect(try again.container.mainContext.fetch(FetchDescriptor<ProgressPhoto>()).compactMap(\.imageData) == photos && !photos.isEmpty)
         #expect(try count(Workout.self, again) == count(Workout.self, source) && count(WorkoutSet.self, again) == count(WorkoutSet.self, source))
         #expect(try count(Meal.self, again) == count(Meal.self, source) && count(FoodEntry.self, again) == count(FoodEntry.self, source))
