@@ -25,11 +25,47 @@ public struct PeriodComparison: Hashable, Sendable {
     }
 }
 
+/// How often a copy of the data should be made.
+public enum BackupFrequency: Int, Codable, CaseIterable, Sendable, Identifiable {
+    case weekly = 7, biweekly = 14, monthly = 30
+    public var id: Int { rawValue }
+    public var title: String {
+        switch self {
+        case .weekly: "Co tydzień"
+        case .biweekly: "Co 2 tygodnie"
+        case .monthly: "Co 30 dni"
+        }
+    }
+    var seconds: Double { Double(rawValue) * 86_400 }
+}
+
 /// When to remind about a backup. Sideloaded apps lose everything when they are deleted.
 public enum BackupReminder {
-    public static let days = 30, minimumWorkouts = 3
-    public static func isDue(workouts: Int, last: Date?, snoozedUntil: Date?, now: Date) -> Bool {
+    public static let minimumWorkouts = 3
+    /// Notifications come at 6 p.m., never at night.
+    static let hour = 18
+
+    public static func isDue(workouts: Int, last: Date?, snoozedUntil: Date?, every frequency: BackupFrequency = .monthly, now: Date) -> Bool {
         guard workouts >= minimumWorkouts, snoozedUntil.map({ $0 <= now }) ?? true else { return false }
-        return last.map { now.timeIntervalSince($0) >= Double(days) * 86_400 } ?? true
+        return last.map { now.timeIntervalSince($0) >= frequency.seconds } ?? true
+    }
+
+    /// The one evening to plan a notification for, always ahead of `now`. It depends on the last copy only and not on when FORGE was opened,
+    /// so opening the app neither repeats nor postpones it. Without a copy, the time runs from the third workout.
+    public static func nextNotice(workouts: [Date], last: Date?, snoozedUntil: Date?, every frequency: BackupFrequency, now: Date, calendar: Calendar = .current) -> Date? {
+        guard workouts.count >= minimumWorkouts else { return nil }
+        // A phone whose clock was once wrong may have a copy from the future.
+        let start = min(last ?? workouts.sorted()[minimumWorkouts - 1], now), earliest = max(now, snoozedUntil ?? now)
+        var round = max(1, (earliest.timeIntervalSince(start) / frequency.seconds).rounded(.down))
+        while round < 100_000 {
+            guard let date = evening(onOrAfter: start.addingTimeInterval(round * frequency.seconds), calendar) else { return nil }
+            if date > now, date >= earliest { return date }
+            round += 1
+        }
+        return nil
+    }
+    private static func evening(onOrAfter date: Date, _ calendar: Calendar) -> Date? {
+        guard let same = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: date) else { return nil }
+        return same >= date ? same : calendar.date(byAdding: .day, value: 1, to: same)
     }
 }

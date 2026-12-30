@@ -11,6 +11,8 @@ public struct StrengthTrend: Hashable, Sendable {
     public var name: String
     public var variant: String
     public var metric: StrengthMetric
+    /// The weight that the repetitions belong to. Only with `repsAtWeight`.
+    public var weightKg: Double?
     public var status: Status
     /// Comparable workouts since the last long break.
     public var points: [ProgressPoint]
@@ -23,6 +25,9 @@ public struct StrengthTrend: Hashable, Sendable {
 
     public var fullName: String { variant.isEmpty ? name : "\(name) (\(variant))" }
 
+    /// More repetitions are a better result, but only the estimate speaks about strength itself.
+    var growingText: String { metric == .repsAtWeight ? "wynik rośnie" : "siła rośnie" }
+
     /// Nil when the exercise was never done.
     public init?(_ exerciseID: String, variant: String? = nil, in s: AgentSnapshot) {
         guard let last = s.sessions.lazy.compactMap({ session in session.performance(of: exerciseID, variant: variant).map { (session, $0) } }).first else { return nil }
@@ -34,20 +39,37 @@ public struct StrengthTrend: Hashable, Sendable {
         // Only workouts logged in the same way, on the same machine.
         let same = s.sessions.compactMap { session in session.performance(of: exerciseID, kind: exercise.kind, variant: exercise.variant).map { (session, $0) } }.sorted { $0.0.date < $1.0.date }
         let hasAddedWeight = exercise.kind == .bodyweight && exercise.bodyweightFraction > 0 && same.suffix(Self.minimumSessions).allSatisfy { $0.1.workingSets.contains { $0.weightKg > 0 } }
-        let metric: StrengthMetric = switch exercise.kind {
+        var metric: StrengthMetric = switch exercise.kind {
         case .weighted, .assisted: .estimatedOneRepMax
         case .bodyweight: hasAddedWeight ? .estimatedOneRepMax : .mostReps
         case .timed: .longestHold
         }
+        typealias Period = [(point: ProgressPoint, source: DataSource)]
+        func collect(_ value: (SessionRecord, ExerciseRecord) -> Double?) -> Period {
+            var period: Period = []
+            for (session, record) in same {
+                guard let value = value(session, record) else { continue }
+                // After a long break the body starts from another place, so older results would only mislead.
+                if let previous = period.last, AgentMath.days(from: previous.point.date, to: session.date, s.calendar) > Coach.longBreak { period = [] }
+                period.append((ProgressPoint(id: session.id, date: session.date, value: value), session.bodyweightSource))
+            }
+            return period
+        }
+        /// Enough results, and at least one of them from the last three workouts.
+        func isUsable(_ period: Period) -> Bool { period.count >= Self.minimumSessions && same.suffix(3).contains { $0.0.id == period.last?.point.id } }
+        var period = collect { StrengthAnalytics.best(metric, $1, bodyweightKg: $0.bodyweightKg) }
+        // Sets above 12 repetitions have no estimate. The same weight with more repetitions still is a better result.
+        // Only workouts where it was the hardest weight count: after a heavier set there are fewer repetitions left.
+        if metric == .estimatedOneRepMax, exercise.kind != .bodyweight, !isUsable(period) {
+            func hardest(_ e: ExerciseRecord) -> Double? { exercise.kind == .assisted ? e.workingSets.map(\.weightKg).min() : e.workingSets.map(\.weightKg).max() }
+            let weights = Dictionary(same.compactMap { hardest($0.1) }.map { (StrengthAnalytics.weightKey($0), $0) }, uniquingKeysWith: { a, _ in a })
+            let best = weights.map { key, kg in
+                (kg, collect { _, e in hardest(e).map(StrengthAnalytics.weightKey) == key ? e.workingSets.filter { StrengthAnalytics.weightKey($0.weightKg) == key }.map { Double($0.reps) }.max() : nil })
+            }.filter { isUsable($0.1) }.max { ($0.1.count, $0.0) < ($1.1.count, $1.0) }
+            if let best { (metric, weightKg, period) = (.repsAtWeight, best.0, best.1) }
+        }
         self.metric = metric
         let usesBody = metric == .estimatedOneRepMax && exercise.kind != .weighted
-        var period: [(point: ProgressPoint, source: DataSource)] = []
-        for (session, record) in same {
-            guard let value = StrengthAnalytics.best(metric, record, bodyweightKg: session.bodyweightKg) else { continue }
-            // After a long break the body starts from another place, so older results would only mislead.
-            if let previous = period.last, AgentMath.days(from: previous.point.date, to: session.date, s.calendar) > Coach.longBreak { period = [] }
-            period.append((ProgressPoint(id: session.id, date: session.date, value: value), session.bodyweightSource))
-        }
         points = period.map(\.point)
         inputs = usesBody ? Set([.forge] + period.map(\.source)) : [.forge]
         guard points.count >= Self.minimumSessions, daysSinceLast <= Coach.longBreak else {
@@ -103,29 +125,31 @@ public enum TrainingAnalyst {
                            reason: isBreak ? "Ostatni raz robisz to ćwiczenie \(Plural.text(t.daysSinceLast, "dzień", "dni", "dni")) temu, więc nie ma świeżych wyników." : "Porównywalnych treningów jest \(t.points.count), a potrzeba \(StrengthTrend.minimumSessions).",
                            evidence: [Evidence("Porównywalne treningi", Double(t.points.count), "", period: "od ostatniej długiej przerwy", samples: t.points.count, nature: .calculated, inputs: t.inputs)],
                            confidence: .low, dataCompleteness: Double(t.points.count) / Double(StrengthTrend.minimumSessions),
-                           missing: ["jeszcze \(Plural.workouts(max(1, StrengthTrend.minimumSessions - t.points.count))) z tym ćwiczeniem\(t.metric == .estimatedOneRepMax ? ", z serią do \(StrengthAnalytics.maxRepsForOneRepMax) powtórzeń" : "")"])
+                           missing: ["jeszcze \(Plural.workouts(max(1, StrengthTrend.minimumSessions - t.points.count))) z tym ćwiczeniem\(t.metric == .estimatedOneRepMax ? ", z serią do \(StrengthAnalytics.maxRepsForOneRepMax) powtórzeń albo stale tym samym ciężarem" : "")"])
         }
         let days = max(1, AgentMath.days(from: t.points[t.points.count - 6].date, to: t.points[t.points.count - 1].date, s.calendar))
         let isWeight = t.metric.unit == .weight
         let unit = isWeight ? s.weightUnit.rawValue : t.metric.unit == .reps ? "powt." : "s"
         func shown(_ value: Double) -> Double { isWeight ? s.weightUnit.fromKg(value) : value }
+        let metric = t.weightKg.map { "Powtórzenia przy \(NumberText.short(s.weightUnit.fromKg($0), decimals: 2)) \(s.weightUnit.rawValue)" } ?? t.metric.title
         let nature: Evidence.Nature = t.metric == .estimatedOneRepMax ? .estimated : .calculated
         let period = "\(Plural.text(days, "dzień", "dni", "dni"))"
-        let evidence = [Evidence("\(t.metric.title), 3 wcześniejsze treningi", shown(before), unit, period: period, samples: 3, nature: nature, inputs: t.inputs),
-                        Evidence("\(t.metric.title), 3 ostatnie treningi", shown(after), unit, period: period, samples: 3, nature: nature, inputs: t.inputs)]
+        let evidence = [Evidence("\(metric), 3 wcześniejsze treningi", shown(before), unit, period: period, samples: 3, nature: nature, inputs: t.inputs),
+                        Evidence("\(metric), 3 ostatnie treningi", shown(after), unit, period: period, samples: 3, nature: nature, inputs: t.inputs)]
         let recent = s.sessions.prefix(20).compactMap { $0.performance(of: t.exerciseID, variant: t.variant) }.prefix(6).flatMap(\.workingSets)
         let hasEffort = recent.count { $0.rpe != nil } * 2 >= max(1, recent.count)
         let kind: Insight.Kind, title: String, suggestion: String?
         switch t.status {
-        case .growing: (kind, title, suggestion) = (.strengthGrowing, "\(t.fullName): siła rośnie", nil)
+        case .growing: (kind, title, suggestion) = (.strengthGrowing, "\(t.fullName): \(t.growingText)", nil)
         case .falling: (kind, title, suggestion) = (.strengthFalling, "\(t.fullName): wynik spada", "Zostaw ten sam ciężar albo zmniejsz go o krok i wróć do pełnych powtórzeń.")
         default: (kind, title, suggestion) = (.strengthStalled, "\(t.fullName): wynik stoi w miejscu", "Zmień jedną rzecz naraz: dodaj serię, wydłuż przerwy albo zmień zakres powtórzeń, i sprawdź po 3 treningach.")
         }
         var limitations = [String]()
         if t.metric == .estimatedOneRepMax { limitations.append("1RM jest szacowany ze wzoru, a nie zmierzony.") }
+        if t.metric == .repsAtWeight { limitations.append("To powtórzenia zrobione tym samym ciężarem, a nie siła maksymalna. 1RM z serii powyżej \(StrengthAnalytics.maxRepsForOneRepMax) powtórzeń byłby niewiarygodny.") }
         limitations.append("Reguła widzi wynik, a nie jego przyczynę.")
         return Insight(id: "\(kind.rawValue).\(id)", module: module, kind: kind, title: title,
-                       reason: "Środkowy wynik z 3 ostatnich treningów różni się o \(AgentMath.signed(change * 100))% od 3 wcześniejszych: \(NumberText.short(shown(before))) → \(NumberText.short(shown(after))) \(unit).",
+                       reason: "Środkowy wynik z 3 ostatnich treningów różni się o \(AgentMath.signed(change * 100))% od 3 wcześniejszych: \(NumberText.short(shown(before))) → \(NumberText.short(shown(after))) \(unit)\(t.weightKg == nil ? "" : " (\(metric.lowercased()))").",
                        evidence: evidence, confidence: t.points.count >= 10 && hasEffort ? .high : .medium, dataCompleteness: hasEffort ? 1 : 0.8,
                        missing: hasEffort ? [] : ["RPE, czyli ocena wysiłku serii"], limitations: limitations,
                        priority: t.status == .growing ? .confident : .goal, suggestion: suggestion)

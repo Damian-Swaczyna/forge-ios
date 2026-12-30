@@ -3,12 +3,13 @@ import Foundation
 /// A number an exercise can be judged by. Two values are only comparable when the exercise
 /// and the metric are both the same.
 public enum StrengthMetric: String, Codable, CaseIterable, Sendable, Identifiable {
-    case estimatedOneRepMax, heaviestSet, sessionVolume, mostReps, longestHold
+    case estimatedOneRepMax, repsAtWeight, heaviestSet, sessionVolume, mostReps, longestHold
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
         case .estimatedOneRepMax: "Szacowany 1RM"
+        case .repsAtWeight: "Powtórzenia przy ciężarze"
         case .heaviestSet: "Największy ciężar"
         case .sessionVolume: "Objętość treningu"
         case .mostReps: "Najwięcej powtórzeń"
@@ -19,7 +20,7 @@ public enum StrengthMetric: String, Codable, CaseIterable, Sendable, Identifiabl
     public var unit: Unit {
         switch self {
         case .estimatedOneRepMax, .heaviestSet, .sessionVolume: .weight
-        case .mostReps: .reps
+        case .mostReps, .repsAtWeight: .reps
         case .longestHold: .seconds
         }
     }
@@ -29,9 +30,9 @@ public extension ExerciseKind {
     /// Metrics that make sense for this kind. The first one is the default chart.
     func metrics(bodyweightFraction: Double) -> [StrengthMetric] {
         switch self {
-        case .weighted: [.estimatedOneRepMax, .heaviestSet, .sessionVolume, .mostReps]
+        case .weighted: [.estimatedOneRepMax, .repsAtWeight, .heaviestSet, .sessionVolume, .mostReps]
         case .bodyweight: bodyweightFraction > 0 ? [.mostReps, .estimatedOneRepMax, .sessionVolume] : [.mostReps]
-        case .assisted: [.estimatedOneRepMax, .mostReps]
+        case .assisted: [.estimatedOneRepMax, .repsAtWeight, .mostReps]
         case .timed: [.longestHold]
         }
     }
@@ -50,6 +51,16 @@ public struct ProgressPoint: Hashable, Sendable, Identifiable {
     public var date: Date
     public var value: Double
 }
+
+/// Best repetitions per workout with one and the same weight on one machine. Real results, no formula, so also good for sets above 12 repetitions.
+public struct WeightSeries: Hashable, Sendable, Identifiable {
+    public var weightKg: Double
+    public var points: [ProgressPoint]
+    public var id: Double { weightKg }
+}
+
+/// Two workouts with the same exercise on the same machine, judged by the sets that were really done.
+public enum SetComparison: Sendable { case better, same, worse, unclear }
 
 public struct RecordEntry: Hashable, Sendable {
     public var exerciseID: String
@@ -116,6 +127,8 @@ public enum StrengthAnalytics {
             sets.compactMap { set in
                 load(set, in: exercise, bodyweightKg: bodyweightKg).flatMap { estimatedOneRepMax(loadKg: $0, reps: set.reps) }
             }.max()
+        // One number says nothing without its weight, see `repsAtWeight`.
+        case .repsAtWeight: nil
         case .heaviestSet: sets.map(\.weightKg).max()
         case .sessionVolume:
             // A sum without some of its sets would look like a drop.
@@ -139,6 +152,58 @@ public enum StrengthAnalytics {
             guard let exercise = merged(exerciseID, variant: variant, in: session),
                   let value = best(metric, exercise, bodyweightKg: session.bodyweightKg) else { return nil }
             return ProgressPoint(id: session.id, date: session.date, value: value)
+        }
+    }
+
+    /// The weight as a key: pounds stored as kilograms differ in the last digits.
+    static func weightKey(_ kg: Double) -> Int { Int((kg * 100).rounded()) }
+
+    /// Repetitions at each weight used on this machine, the weight with the most workouts first.
+    public static func repsAtWeights(exerciseID: String, variant: String, sessions: [SessionRecord]) -> [WeightSeries] {
+        let sorted = sessions.sorted { $0.date < $1.date }
+        guard let kind = sorted.last(where: { $0.performance(of: exerciseID, variant: variant) != nil })?.performance(of: exerciseID, variant: variant)?.kind, kind.usesReps else { return [] }
+        var series: [Int: WeightSeries] = [:]
+        for session in sorted {
+            guard let exercise = session.performance(of: exerciseID, kind: kind, variant: variant) else { continue }
+            for (key, sets) in Dictionary(grouping: exercise.workingSets, by: { weightKey($0.weightKg) }) {
+                series[key, default: WeightSeries(weightKg: sets[0].weightKg, points: [])].points
+                    .append(ProgressPoint(id: session.id, date: session.date, value: Double(sets.map(\.reps).max() ?? 0)))
+            }
+        }
+        return series.values.sorted { a, b in
+            (b.points.count, b.points.last?.date ?? .distantPast, b.weightKg) < (a.points.count, a.points.last?.date ?? .distantPast, a.weightKg)
+        }
+    }
+
+    /// The metric a chart should open with: the estimate when it covers the training, otherwise the repetitions at the same weight, otherwise anything that has data.
+    public static func suggestedMetric(kind: ExerciseKind, bodyweightFraction: Double, exerciseID: String, variant: String, sessions: [SessionRecord]) -> StrengthMetric {
+        let metrics = kind.metrics(bodyweightFraction: bodyweightFraction)
+        guard metrics.contains(.repsAtWeight) else { return metrics[0] }
+        let trained = sessions.count { $0.performance(of: exerciseID, variant: variant) != nil }
+        let estimates = progression(.estimatedOneRepMax, exerciseID: exerciseID, variant: variant, sessions: sessions).count
+        if estimates >= 2, estimates * 2 >= trained { return .estimatedOneRepMax }
+        let series = repsAtWeights(exerciseID: exerciseID, variant: variant, sessions: sessions).first?.points.count ?? 0
+        if series >= 2 { return .repsAtWeight }
+        return estimates > 0 || series == 0 ? .estimatedOneRepMax : .repsAtWeight
+    }
+
+    /// Better means: every set of the old workout is matched by one with at least the same weight and repetitions, and something is more.
+    /// More weight with fewer repetitions can't be judged without a formula, so that is unclear.
+    public static func compare(_ old: ExerciseRecord, _ new: ExerciseRecord) -> SetComparison {
+        guard old.exerciseID == new.exerciseID, old.variant == new.variant, old.kind == new.kind, !old.workingSets.isEmpty, !new.workingSets.isEmpty else { return .unclear }
+        func results(_ e: ExerciseRecord) -> [(weight: Int, count: Int)] {
+            // Less help from the machine is the harder set.
+            e.workingSets.map { e.kind == .timed ? (0, $0.seconds) : (e.kind == .assisted ? -weightKey($0.weightKg) : weightKey($0.weightKg), $0.reps) }
+        }
+        func covers(_ a: [(weight: Int, count: Int)], _ b: [(weight: Int, count: Int)]) -> Bool {
+            b.allSatisfy { set in a.contains { $0.weight >= set.weight && $0.count >= set.count } }
+        }
+        let a = results(old), b = results(new)
+        switch (covers(b, a), covers(a, b)) {
+        case (true, true): return .same
+        case (true, false): return .better
+        case (false, true): return .worse
+        case (false, false): return .unclear
         }
     }
 

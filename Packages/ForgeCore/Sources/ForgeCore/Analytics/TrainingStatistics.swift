@@ -40,11 +40,26 @@ public struct TrainingStatistics: Sendable {
         public var change: Double { lastKg / firstKg - 1 }
     }
 
+    /// Repetitions with the same weight, for exercises without enough sets that the 1RM formula may use.
+    public struct RepGain: Hashable, Sendable, Identifiable {
+        public var exerciseID: String
+        public var variant: String
+        public var name: String
+        public var weightKg: Double
+        public var firstReps: Double
+        public var lastReps: Double
+        public var sessions: Int
+        public var id: String { "\(exerciseID)|\(variant)" }
+        public var change: Double { lastReps - firstReps }
+    }
+
     public let setsByRange: [RepRange: Int]
     /// Workouts per weekday, in the calendar's own week order.
     public let weekdays: [(weekday: Int, count: Int)]
     /// Change of the estimated 1RM, best first. Only exercises trained at least `minSessions` times.
     public let gains: [Gain]
+    /// Exercises that aren't in `gains`, because their sets are too long for an estimate.
+    public let repGains: [RepGain]
     public let setsPerWorkout: Double
     public let exercisesPerWorkout: Double
 
@@ -64,10 +79,18 @@ public struct TrainingStatistics: Sendable {
             return (day, counts[day] ?? 0)
         }
         // The mean of two workouts at each end, so that one good or bad day doesn't decide.
-        gains = names.compactMap { machine, name in
+        let gains: [Gain] = names.compactMap { machine, name in
             let points = StrengthAnalytics.progression(.estimatedOneRepMax, exerciseID: machine.id, variant: machine.variant, sessions: sessions).map(\.value)
             guard points.count >= max(4, minSessions) else { return nil }
             return Gain(exerciseID: machine.id, variant: machine.variant, name: name, firstKg: (points[0] + points[1]) / 2, lastKg: points.suffix(2).reduce(0, +) / 2, sessions: points.count)
+        }.sorted { ($1.change, $0.name) < ($0.change, $1.name) }
+        self.gains = gains
+        let known = Set(gains.map(\.id))
+        repGains = names.compactMap { machine, name in
+            guard !known.contains("\(machine.id)|\(machine.variant)"), let series = StrengthAnalytics.repsAtWeights(exerciseID: machine.id, variant: machine.variant, sessions: sessions).first,
+                  series.points.count >= max(4, minSessions) else { return nil }
+            let reps = series.points.map(\.value)
+            return RepGain(exerciseID: machine.id, variant: machine.variant, name: name, weightKg: series.weightKg, firstReps: (reps[0] + reps[1]) / 2, lastReps: reps.suffix(2).reduce(0, +) / 2, sessions: reps.count)
         }.sorted { ($1.change, $0.name) < ($0.change, $1.name) }
         let n = Double(max(1, sessions.count))
         setsPerWorkout = Double(sessions.map { StrengthAnalytics.totals($0).sets }.reduce(0, +)) / n

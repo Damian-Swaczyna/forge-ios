@@ -116,7 +116,8 @@ public enum AgentAnswers {
         let past = s.sessions.lazy.compactMap { session in session.performance(of: exerciseID).map { (session.date, $0) } }
         guard let last = past.first else { return nil }
         let earlier = past.dropFirst().prefix(20).filter { $0.1.kind == last.1.kind && $0.1.variant == last.1.variant }.map(\.1)
-        return Coach.nextStep(for: last.1, previous: earlier.first, unit: s.weightUnit, daysSince: s.daysSince(last.0), range: range, history: Array(earlier))
+        return Coach.nextStep(for: last.1, previous: earlier.first, unit: s.weightUnit, daysSince: s.daysSince(last.0), range: range, history: Array(earlier),
+                              machineStep: s.weightSteps[WeightSteps.key(exerciseID, last.1.variant)])
     }
 
     // MARK: Strength
@@ -129,7 +130,7 @@ public enum AgentAnswers {
         let main = TrainingAnalyst.insight(trend, s)
         switch trend.status {
         case .unclear: return AgentAnswer(title: "", summary: "\(trend.fullName): nie da się jeszcze powiedzieć, czy siła rośnie. \(main.reason)", insights: [main], isAnswered: false)
-        case .growing: return AgentAnswer(title: "", summary: "\(trend.fullName): siła rośnie. \(main.reason)", insights: [main])
+        case .growing: return AgentAnswer(title: "", summary: "\(trend.fullName): \(trend.growingText). \(main.reason)", insights: [main])
         case .stalled, .falling:
             let report = AgentReport(s)
             let general = [report.first(.sleepAverage), report.first(.dietAverage), report.first(.comeback)].compactMap { $0 }.filter { $0.suggestion != nil }

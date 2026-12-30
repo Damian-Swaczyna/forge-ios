@@ -14,6 +14,15 @@ public struct NextStep: Hashable, Sendable {
     public var reason: String
 }
 
+/// Steps of the weight in kilograms, set by the user for one exercise on one machine.
+public enum WeightSteps {
+    public static func key(_ exerciseID: String, _ variant: String) -> String { "\(exerciseID)|\(variant)" }
+    /// Common steps in the user's own unit.
+    public static let choices: [Double] = [1, 1.25, 2, 2.5, 4, 5, 6, 7, 7.5, 10, 15, 20]
+    /// Kilograms for a step typed in the user's unit. Nil when no machine could have it.
+    public static func kg(_ value: Double, _ unit: WeightUnit) -> Double? { value.isFinite && value >= 0.1 && value <= 100 ? unit.toKg(value) : nil }
+}
+
 /// Fixed rules on the phone. Every rule stays silent when its data is missing: no meals logged is not "no protein eaten".
 public enum Coach {
     /// Hours covered by at least one interval. The Watch and the iPhone can both record the same night.
@@ -160,12 +169,13 @@ public enum Coach {
     /// `history` holds the earlier results of the same exercise on the same machine, newest first. It shows how the weights go up there.
     /// `range` is the one from the plan. Without it, 6 or 12 repetitions are the aim, depending on what was done.
     /// After a long break the weight is never raised: first the old one is repeated, or a lighter one after more than four weeks.
+    /// `machineStep` is the step the user set for this machine. It wins over the one read from the history and over the common one.
     public static func nextStep(for exercise: ExerciseRecord, previous: ExerciseRecord?, unit: WeightUnit = .kg, daysSince: Int? = nil, range: ClosedRange<Int>? = nil,
-                                history: [ExerciseRecord] = []) -> NextStep? {
+                                history: [ExerciseRecord] = [], machineStep: Double? = nil) -> NextStep? {
         let sets = exercise.workingSets
         guard !sets.isEmpty else { return nil }
-        let own = ownIncrement([exercise] + history, unit)
-        if let days = daysSince, days >= longBreak { return stepAfterBreak(exercise, sets, days: days, unit, own) }
+        let chosen = machineStep.flatMap { $0 > 0 ? $0 : nil }, own = chosen ?? ownIncrement([exercise] + history, unit)
+        if let days = daysSince, days >= longBreak { return stepAfterBreak(exercise, sets, days: days, unit, own, chosen) }
         if exercise.kind == .weighted, let usual = history.prefix(3).first(where: { heaviest($0) > heaviest(exercise) && sets.count * 2 <= $0.workingSets.count }) {
             let reps = usual.workingSets.filter { $0.weightKg == heaviest(usual) }.map(\.reps).min() ?? 0
             return step(exercise, .keep, weight: heaviest(usual), reps: reps, "Ostatnio było lżej i krócej niż zwykle, więc wróć do ciężaru z wcześniejszego treningu.")
@@ -198,15 +208,18 @@ public enum Coach {
         }
         let done = "Każda najcięższa seria miała co najmniej \(goal) powt."
         switch exercise.kind {
-        case .weighted: return step(exercise, .addWeight, weight: top + (own ?? increment(exercise, unit)), reps: fresh, done)
-        case .assisted: return top > 0 ? step(exercise, .lessHelp, weight: max(0, top - (unit == .kg ? 5 : unit.toKg(10))), reps: fresh, done) : step(exercise, .addReps, weight: 0, reps: low + 1, done)
+        case .weighted:
+            // 48.4 kg is not a multiple of the common step, so the next plate of this machine is anyone's guess.
+            let isGuess = own == nil && abs(rounded(top, exercise, unit) - top) > 0.01
+            return step(exercise, .addWeight, weight: tidy(top + (own ?? increment(exercise, unit))), reps: fresh, done + (isGuess ? " Weź najbliższy większy ciężar, jaki ma maszyna, albo ustaw jej skok w menu ćwiczenia." : ""))
+        case .assisted: return top > 0 ? step(exercise, .lessHelp, weight: max(0, tidy(top - (chosen ?? (unit == .kg ? 5 : unit.toKg(10))))), reps: fresh, done) : step(exercise, .addReps, weight: 0, reps: low + 1, done)
         // Crunches and similar have no useful added weight, so they simply grow in repetitions.
-        case .bodyweight: return exercise.bodyweightFraction > 0 ? step(exercise, .addWeight, weight: top + (unit == .kg ? 2.5 : unit.toKg(5)), reps: fresh, done) : step(exercise, .addReps, weight: top, reps: high + 1, done)
+        case .bodyweight: return exercise.bodyweightFraction > 0 ? step(exercise, .addWeight, weight: tidy(top + (chosen ?? (unit == .kg ? 2.5 : unit.toKg(5)))), reps: fresh, done) : step(exercise, .addReps, weight: top, reps: high + 1, done)
         case .timed: return nil
         }
     }
 
-    private static func stepAfterBreak(_ e: ExerciseRecord, _ sets: [SetRecord], days: Int, _ unit: WeightUnit, _ own: Double?) -> NextStep {
+    private static func stepAfterBreak(_ e: ExerciseRecord, _ sets: [SetRecord], days: Int, _ unit: WeightUnit, _ own: Double?, _ chosen: Double?) -> NextStep {
         let isLong = days > veryLongBreak
         let reason = "Ostatni raz \(Plural.text(days, "dzień", "dni", "dni")) temu. " + (isLong ? "Zacznij lżej i sprawdź, jak idzie, zanim znów zwiększysz trudność." : "Najpierw powtórz ostatni wynik, a dopiero potem go popraw.")
         if e.kind == .timed {
@@ -219,7 +232,8 @@ public enum Coach {
         switch e.kind {
         case .weighted where top > 0: return step(e, .lighter, weight: min(top, lighter(top, e, unit, own)), reps: reps, reason)
         // Lighter means more help from the machine.
-        case .assisted: return step(e, .lighter, weight: top + (unit == .kg ? 5 : unit.toKg(10)), reps: reps, reason)
+        case .assisted: return step(e, .lighter, weight: tidy(top + (chosen ?? (unit == .kg ? 5 : unit.toKg(10)))), reps: reps, reason)
+        case .bodyweight where top > 0 && chosen != nil: return step(e, .lighter, weight: lighter(top, e, unit, chosen), reps: reps, reason)
         case .bodyweight where top > 0: return step(e, .lighter, weight: (top * 0.9 / 1.25).rounded(.down) * 1.25, reps: reps, reason)
         default: return step(e, .lighter, weight: top, reps: max(1, Int(Double(reps) * 0.8)), reason)
         }
@@ -255,8 +269,13 @@ public enum Coach {
     /// About a tenth less, in steps that the machine has.
     private static func lighter(_ kg: Double, _ e: ExerciseRecord, _ unit: WeightUnit, _ own: Double?) -> Double {
         guard let own else { return rounded(kg * 0.9, e, unit) }
-        return max(own, kg - (kg * 0.1 / own - 0.0001).rounded(.up) * own)
+        // Counted down from a weight that was really used. When nothing lighter is left, the weight stays.
+        let less = kg - (kg * 0.1 / own - 0.0001).rounded(.up) * own
+        return less > 0.001 ? tidy(less) : kg
     }
+
+    /// Removes the noise of adding fractions, so that 0.1 + 0.2 stays 0.3.
+    private static func tidy(_ kg: Double) -> Double { (kg * 1_000_000).rounded() / 1_000_000 }
 
     private static func rounded(_ kg: Double, _ e: ExerciseRecord, _ unit: WeightUnit) -> Double {
         let size = unit == .kg ? (e.isPerSide ? 2 : 2.5) : unit.toKg(5)

@@ -49,6 +49,8 @@ public struct AgentSnapshot: Sendable {
     public var plan: [PlanDayRecord]
     /// Workouts started from the plan, by the id of the session.
     public var planned: [UUID: PlannedSession]
+    /// Steps of the weight that the user set for a machine, see `WeightSteps`.
+    public var weightSteps: [String: Double] = [:]
 
     public init(now: Date, calendar: Calendar = .current, sessions: [SessionRecord] = [], goal: FitnessGoal = .maintenance, weeklyWorkoutGoal: Int = 3,
                 weighting: MuscleWeighting = .init(), weeklySetTarget: Double = 10, weightUnit: WeightUnit = .kg, food: [FoodDay] = [], target: Macros = Macros(),
