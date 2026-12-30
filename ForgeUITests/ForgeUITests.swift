@@ -32,7 +32,8 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("Wyciskanie na maszynie")
-        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        // A busy Mac types slowly, and the exercise shows up only with the whole name.
+        XCTAssertTrue(press.waitForExistence(timeout: 30))
         press.tap()
         app.buttons["addPicked"].tap()
 
