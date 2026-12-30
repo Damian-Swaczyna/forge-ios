@@ -93,7 +93,7 @@ jobs:
           [ -z "$film" ] || { kill -INT $film; wait $film || true; }
           kill $watchdog 2>/dev/null || true
           # What the widget extension and iOS said about the countdown.
-          case " ${{ matrix.tests }} " in *" testPlan "*) xcrun simctl spawn "iPhone 17 Pro" log show --last 6m --style compact --predicate 'process == "ForgeWidgets" OR (process IN {"chronod", "liveactivitiesd"} AND eventMessage CONTAINS[c] "forge")' 2>/dev/null | cut -c1-260 | grep -iE "error|fail|crash|exceed|ForgeWidgets|archive" | head -60 || true;; esac
+          case " ${{ matrix.tests }} " in *" testPlan "*) xcrun simctl spawn "iPhone 17 Pro" log show --last 3m --style compact --predicate 'process == "ForgeWidgets" OR (process IN {"chronod", "liveactivitiesd"} AND eventMessage CONTAINS[c] "forge")' 2>/dev/null | cut -c1-260 | grep -iE "error|fail|crash|exceed|ForgeWidgets|archive" | head -60 || true;; esac
           for f in hang-*.txt; do [ -f "$f" ] && { echo "Hung: $f"; head -80 "$f"; tail -40 test.log; }; done
           for report in $(ls -t ~/Library/Logs/DiagnosticReports/Forge*.ips 2>/dev/null | head -2); do
             echo "Crash: $report"

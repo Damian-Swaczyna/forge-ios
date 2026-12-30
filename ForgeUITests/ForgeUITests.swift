@@ -11,6 +11,15 @@ final class ForgeUITests: XCTestCase {
         return app
     }
 
+    /// A busy Mac sometimes misses the first tap, and typing without a keyboard fails.
+    private func enter(_ text: String, into field: XCUIElement, _ app: XCUIApplication) {
+        for _ in 0..<3 {
+            field.tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 10) { break }
+        }
+        field.typeText(text)
+    }
+
     private func shot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -30,8 +39,7 @@ final class ForgeUITests: XCTestCase {
         let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap()
-        search.typeText("Wyciskanie na maszynie")
+        enter("Wyciskanie na maszynie", into: search, app)
         // A busy Mac types slowly, and the exercise shows up only with the whole name.
         XCTAssertTrue(press.waitForExistence(timeout: 30))
         press.tap()
@@ -177,8 +185,7 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Dodaj ćwiczenie"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap()
-        search.typeText("Wyciskanie na maszynie")
+        enter("Wyciskanie na maszynie", into: search, app)
         let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
         XCTAssertTrue(press.waitForExistence(timeout: 5))
         press.tap()
@@ -344,8 +351,7 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Dodaj ćwiczenie"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap()
-        search.typeText("Wyciskanie na maszynie")
+        enter("Wyciskanie na maszynie", into: search, app)
         let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
         XCTAssertTrue(press.waitForExistence(timeout: 5))
         press.tap()
@@ -366,8 +372,7 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Ćwiczenia"].firstMatch.tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10))
-        search.tap()
-        search.typeText("Przysiad ze sztangą")
+        enter("Przysiad ze sztangą", into: search, app)
         let squat = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Przysiad ze sztangą'")).firstMatch
         XCTAssertTrue(squat.waitForExistence(timeout: 5))
         squat.tap()
@@ -397,8 +402,7 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Dodaj jedzenie"].firstMatch.tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10))
-        search.tap()
-        search.typeText("skyr wan")
+        enter("skyr wan", into: search, app)
         app.buttons["searchOnline"].tap()
         let found = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Skyr waniliowy'")).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: 5))
@@ -466,8 +470,7 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Ćwiczenia"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10))
-        search.tap()
-        search.typeText("chest press")
+        enter("chest press", into: search, app)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch.waitForExistence(timeout: 5))
         shot("60-exercise-english")
         search.buttons.firstMatch.tap()
@@ -649,8 +652,7 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Dodaj ćwiczenie"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap()
-        search.typeText("Wyciskanie na maszynie")
+        enter("Wyciskanie na maszynie", into: search, app)
         let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
         XCTAssertTrue(press.waitForExistence(timeout: 5))
         press.tap()
