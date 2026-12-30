@@ -90,3 +90,5 @@ Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 - [ ] Odhacz serię na zegarku przy zablokowanym iPhonie: odliczanie rusza od nowa.
 - [ ] Zakończ trening: licznik znika z ekranu blokady.
 - [ ] Trening z Apple Zdrowia pokazuje kalorie aktywne i razem. Liczby zgadzają się z aplikacją Kondycja. Jeśli „razem” nie ma, Apple nie podało kalorii spoczynkowych.
+- [ ] Wyszukaj „biceps curl”, „seated triceps press”, „rear delt”, „iso lateral” i „arm down”: są w katalogu i mają animację.
+- [ ] Dzień przed końcem 7 dni od instalacji przychodzi powiadomienie „Odnów FORGE w Sideloadly”, a na ekranie Start jest karta z tą samą godziną co w Sideloadly.

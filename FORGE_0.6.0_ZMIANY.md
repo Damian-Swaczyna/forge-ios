@@ -20,5 +20,17 @@ Wersja 0.6.0, kompilacja 8. Baza danych w wersji 5. Nic nie było jeszcze sprawd
 - Obok aktywnych widać sumę aktywnych i spoczynkowych z Apple Zdrowia. Gdy choć jednej części brakuje, sumy nie ma.
 - Po aktualizacji FORGE raz czyta ponownie treningi z ostatniego roku, żeby uzupełnić dawne wpisy.
 
+## Podpowiedzi ciężaru
+- Skok ciężaru wynika z Twoich dotychczasowych ciężarów na danym ćwiczeniu, gdy były co najmniej trzy różne. Inaczej zostaje skok domyślny.
+- Gdy największym ciężarem była zrobiona tylko część serii, FORGE najpierw proponuje ten sam ciężar we wszystkich.
+- Krótki, lekki trening nie obniża punktu wyjścia.
+
+## Nowe ćwiczenia w katalogu
+- Uginanie na maszynie, wyciskanie na triceps na maszynie, odwrotne rozpiętki na maszynie, ściąganie na maszynie (ręce niezależnie), ściąganie prostymi rękami. Każde ma mięśnie, opis i animację.
+
+## Koniec podpisu
+- Dzień przed końcem podpisu FORGE wysyła powiadomienie (nigdy w nocy) i pokazuje kartę na ekranie Start. Datę czyta z pliku podpisu w aplikacji. Bez tego pliku nic nie pokazuje.
+- Powiadomienie wymaga zgody na powiadomienia. Karta działa bez niej. Po odnowieniu podpisu trzeba raz otworzyć FORGE, żeby stare ostrzeżenie zniknęło.
+
 ## Baza danych
 - Wersja 5 tylko dodaje: trzy tabele planu i jedną kolumnę w treningach z Apple Zdrowia. Przed aktualizacją FORGE robi kopię plików bazy.
