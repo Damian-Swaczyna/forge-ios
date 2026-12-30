@@ -81,3 +81,12 @@ Cofnąć można ostatnio usuniętą serię i ostatnio usunięty wpis, przez 15 s
 ## 9. Maszyny
 
 Skok ustawia się w menu ćwiczenia w trakcie treningu, osobno dla każdej maszyny, z listy albo własną wartość. Można go zmienić i usunąć. Używają go podpowiedź kolejnego ciężaru, przyciski plus i minus, zegarek i asystent. Zapisane ciężary się nie zmieniają. Bez ustawienia FORGE używa skoku widocznego w historii, a potem zwykłego. Gdy ciężar nie pasuje do zwykłego skoku (na przykład 48,4 kg), podpowiedź mówi, żeby wziąć najbliższy ciężar maszyny.
+
+## 10. Apple Zdrowie
+
+Sprawdzone w kodzie i na symulatorze, bez przebudowy (`HealthSync`, `HealthMatcher`):
+
+- Treningi z Apple Zdrowia zachowują prawdziwe daty rozpoczęcia i końca.
+- Powtórzony odczyt nic nie dodaje. Trening Apple łączy się z zapisem FORGE, a czas i serie wpisane w FORGE się nie zmieniają.
+- Bez zgody i bez Apple Zdrowia historia, podpowiedzi i asystent działają dalej.
+- Znaleziony i naprawiony błąd z cofniętą zgodą opisuje punkt 3.
