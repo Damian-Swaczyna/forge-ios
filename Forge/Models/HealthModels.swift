@@ -38,6 +38,8 @@ final class HealthWorkout {
     var startedAt: Date = Date.now
     var endedAt: Date = Date.now
     var activeKcal: Double?
+    /// What the body would have used anyway in that time. Nil when Apple Health doesn't say.
+    var basalKcal: Double?
     var distanceMeters: Double?
     var averageHeartRate: Double?
     var maxHeartRate: Double?
@@ -50,6 +52,7 @@ final class HealthWorkout {
 
     var activity: HealthActivity { HealthActivity(rawValue: activityRaw) ?? .other }
     var duration: TimeInterval { endedAt.timeIntervalSince(startedAt) }
+    var totals: HealthTotals { HealthTotals([.init(duration: duration, activeKcal: activeKcal, basalKcal: basalKcal, averageHeartRate: averageHeartRate, maxHeartRate: maxHeartRate)]) }
     var source: WorkoutSource { isFromWatch ? .appleWatch : .appleHealth }
     var sourceText: String { isFromWatch ? "Apple Watch" : sourceName.isEmpty ? "Apple Zdrowie" : "Apple Zdrowie: \(sourceName)" }
 }

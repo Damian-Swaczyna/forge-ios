@@ -9,6 +9,7 @@ import ForgeCore
 ///   -forgeTestReset      start from an empty database
 ///   -forgeTestSample     fill it with ten weeks of sample training
 ///   -forgeTestFood       answer product lookups from the phone instead of the internet
+///   -forgeTestActivity   show the countdown on the lock screen
 ///   -forgeTestHealth     write sample data to the simulator's Apple Health when it is connected
 @MainActor
 enum UITestSupport {
@@ -34,6 +35,7 @@ enum UITestSupport {
             reader = HealthTestData.reader(session: last.flatMap { w in w.endedAt.map { DateInterval(start: w.startedAt, end: $0) } })
         }
         var services = try AppServices(container: container, settings: settings, health: reader)
+        if arguments.contains("-forgeTestActivity") { services.restActivity.start() }
         if arguments.contains("-forgeTestFood") { services.foodCatalog = TestCatalog() }
         if arguments.contains("-forgeTestSample") {
             settings.update {

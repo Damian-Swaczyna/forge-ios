@@ -82,6 +82,8 @@ final class AppSettings {
         var healthLastSync: Date?
         /// Where the last Apple Health workout import ended.
         var healthAnchor: Data?
+        /// False until all imported workouts were read with their resting calories.
+        var healthHasBasal = false
         /// When an encrypted backup was last saved.
         var lastBackup: Date?
         var remindsOfBackup = true
@@ -132,6 +134,7 @@ final class AppSettings {
         copy.healthAskedForSleep = false
         copy.healthLastSync = nil
         copy.healthAnchor = nil
+        copy.healthHasBasal = false
         copy.lastBackup = nil
         copy.backupSnoozedUntil = nil
         copy.decisions.removeAll(where: \.dependsOnAppleHealth)
@@ -149,6 +152,7 @@ final class AppSettings {
             $0.healthAskedForSleep = old.healthAskedForSleep
             $0.healthLastSync = old.healthLastSync
             $0.healthAnchor = old.healthAnchor
+            $0.healthHasBasal = old.healthHasBasal
             $0.lastBackup = old.lastBackup
             $0.backupSnoozedUntil = old.backupSnoozedUntil
             // What was decided on this phone wins.

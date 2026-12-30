@@ -80,7 +80,7 @@ public enum TrainingAnalyst {
 
     public static func insights(_ s: AgentSnapshot) -> [Insight] {
         let known = trends(s).filter { $0.status != .unclear }
-        return ([comeback(s), neglected(s), volume(s), balance(s), adherence(s), effort(s)] + known.map { insight($0, s) }
+        return ([comeback(s), neglected(s), volume(s), balance(s), adherence(s), TrainingPlanner.fulfillment(s), effort(s)] + known.map { insight($0, s) }
             + [known.isEmpty ? unclear(s) : nil]).compactMap { $0 }
     }
 

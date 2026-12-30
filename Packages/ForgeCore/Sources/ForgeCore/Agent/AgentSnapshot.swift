@@ -45,11 +45,16 @@ public struct AgentSnapshot: Sendable {
     public var preferences: AgentPreferences
     /// Equipment of exercises that aren't in the catalog.
     public var ownEquipment: [String: Equipment]
+    /// The user's own plan in its order. Empty without one.
+    public var plan: [PlanDayRecord]
+    /// Workouts started from the plan, by the id of the session.
+    public var planned: [UUID: PlannedSession]
 
     public init(now: Date, calendar: Calendar = .current, sessions: [SessionRecord] = [], goal: FitnessGoal = .maintenance, weeklyWorkoutGoal: Int = 3,
                 weighting: MuscleWeighting = .init(), weeklySetTarget: Double = 10, weightUnit: WeightUnit = .kg, food: [FoodDay] = [], target: Macros = Macros(),
                 weight: [TracedSample] = [], waist: [TracedSample] = [], bodyFat: [TracedSample] = [], circumferences: [Circumference] = [],
-                sleep: [TracedSample] = [], restingHeartRate: [TracedSample] = [], preferences: AgentPreferences = .init(), ownEquipment: [String: Equipment] = [:]) {
+                sleep: [TracedSample] = [], restingHeartRate: [TracedSample] = [], preferences: AgentPreferences = .init(), ownEquipment: [String: Equipment] = [:],
+                plan: [PlanDayRecord] = [], planned: [UUID: PlannedSession] = [:]) {
         self.now = now
         self.calendar = calendar
         self.sessions = sessions.sorted { $0.date > $1.date }
@@ -68,6 +73,8 @@ public struct AgentSnapshot: Sendable {
         self.restingHeartRate = restingHeartRate.sorted { $0.date < $1.date }
         self.preferences = preferences
         self.ownEquipment = ownEquipment
+        self.plan = plan
+        self.planned = planned
     }
 
     /// Start of the day `days` before today.

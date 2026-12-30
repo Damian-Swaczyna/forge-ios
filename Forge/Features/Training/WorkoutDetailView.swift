@@ -17,6 +17,7 @@ struct WorkoutDetailView: View {
     @State private var confirmsDelete = false
     @State private var isLit = false
     @State private var showsModel = false
+    @State private var addedDay: String?
 
     var body: some View {
         // Same snapshot as the analytics use, so the numbers always agree with the charts.
@@ -54,6 +55,8 @@ struct WorkoutDetailView: View {
                     }
                 }
                 .forgeCard()
+
+                PlanResultCard(session: record)
 
                 if record.id == store.sessions.first?.id { CoachCard(session: record) }
 
@@ -112,6 +115,7 @@ struct WorkoutDetailView: View {
             if !isSummary {
                 Menu {
                     Button("Edytuj", systemImage: "pencil") { isEditing = true }
+                    Button("Dodaj do planu jako dzień", systemImage: "calendar.badge.plus") { addedDay = store.addToPlan(workout)?.name }
                     Button("Usuń trening", systemImage: "trash", role: .destructive) { confirmsDelete = true }
                 } label: { Label("Opcje treningu", systemImage: "ellipsis") }
             }
@@ -122,6 +126,9 @@ struct WorkoutDetailView: View {
                 store.delete(workout)
             }
         } message: { Text("Rekordy i wykresy zostaną przeliczone.") }
+        .alert("Dodano do planu", isPresented: Binding(get: { addedDay != nil }, set: { if !$0 { addedDay = nil } })) {
+            Button("OK") {}
+        } message: { Text("Dzień „\(addedDay ?? "")” znajdziesz w Trening → Plan treningowy. Możesz tam zmienić nazwę, serie i powtórzenia.") }
         .sheet(isPresented: $isEditing, onDismiss: health.reconcile) { WorkoutEditSheet(workout: workout) { isEditing = false } }
         .fullScreenCover(isPresented: $showsModel) {
             MuscleModelView(title: workout.name, intensities: settings.highlighter.byRole(loads), loads: loads, sessions: [record], scopeTitle: "W tym treningu")

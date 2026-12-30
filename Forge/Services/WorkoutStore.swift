@@ -15,6 +15,8 @@ final class WorkoutStore {
     /// Finished workouts as plain values, newest first. All analytics read from here.
     private(set) var sessions: [SessionRecord] = []
     private(set) var rest: Rest?
+    /// Workouts that were started from the plan, by their id.
+    private(set) var planned: [UUID: PlannedSession] = [:]
     /// A failed save, shown to the user by the root view.
     var errorMessage: String?
 
@@ -44,6 +46,7 @@ final class WorkoutStore {
         do {
             let running = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil }, sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
             active = try context.fetch(running).first
+            planned = Dictionary(try context.fetch(FetchDescriptor<PlanSession>()).map { ($0.workoutID, $0.record) }, uniquingKeysWith: { a, _ in a })
             let done = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }, sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
             let weights = try weightHistory()
             sessions = try context.fetch(done).map { workout in
@@ -105,6 +108,52 @@ final class WorkoutStore {
         save()
         return workout
     }
+
+    /// Starts the workout of a plan day, with its sets and the weights from last time.
+    @discardableResult
+    func start(_ day: PlanDay) -> Workout {
+        if let active { return active }
+        let library = Dictionary(((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).map { ($0.slug, $0) }, uniquingKeysWith: { a, _ in a })
+        // An exercise that is gone from the library can't be done, so it doesn't count as skipped either.
+        let targets = day.orderedItems.map(\.target).filter { library[$0.exerciseID] != nil }
+        let workout = start(name: day.name, exercises: targets.compactMap { library[$0.exerciseID] })
+        for (item, target) in zip(workout.orderedItems, targets) {
+            while item.orderedSets.count < target.sets { addSet(to: item) }
+            while item.orderedSets.count > target.sets, let last = item.orderedSets.last { delete(last) }
+        }
+        let record = PlannedSession(dayID: day.id, dayName: day.name, targets: targets)
+        context.insert(PlanSession(workoutID: workout.id, record))
+        planned[workout.id] = record
+        save()
+        return workout
+    }
+
+    /// Adds what was done in a workout to the plan as a new day.
+    @discardableResult
+    func addToPlan(_ workout: Workout) -> PlanDay? {
+        var seen = Set<String>()
+        let record = record(for: workout)
+        let targets = record.exercises.filter { seen.insert($0.exerciseID).inserted }.compactMap { record.performance(of: $0.exerciseID).flatMap { PlanTarget(from: $0) } }
+        guard !targets.isEmpty else { return nil }
+        let order = ((try? context.fetch(FetchDescriptor<PlanDay>())) ?? []).map(\.order).max() ?? -1
+        let day = PlanDay(name: workout.name, order: order + 1)
+        context.insert(day)
+        for (n, target) in targets.enumerated() {
+            let item = PlanItem(target, order: n)
+            context.insert(item)
+            item.day = day
+        }
+        save()
+        return day
+    }
+
+    private func forgetPlan(of workout: Workout) {
+        let id = workout.id
+        for row in (try? context.fetch(FetchDescriptor<PlanSession>(predicate: #Predicate { $0.workoutID == id }))) ?? [] { context.delete(row) }
+        planned[id] = nil
+    }
+
+    func target(for slug: String, in workout: Workout) -> PlanTarget? { planned[workout.id]?.targets.first { $0.exerciseID == slug } }
 
     func add(_ exercises: [Exercise], to workout: Workout) {
         var order = (workout.items ?? []).map(\.order).max() ?? -1
@@ -296,12 +345,14 @@ final class WorkoutStore {
     func discardActive() {
         guard let workout = active else { return }
         stopRest()
+        forgetPlan(of: workout)
         context.delete(workout)
         active = nil
         save()
     }
 
     func delete(_ workout: Workout) {
+        forgetPlan(of: workout)
         context.delete(workout)
         save()
         rebuildHistory()
@@ -344,9 +395,10 @@ final class WorkoutStore {
             .compactMap { session in session.performance(of: slug, kind: kind, variant: variant).map { (session.date, $0) } }.prefix(6)
         guard let (date, last) = past.first else { return nil }
         let previous = past.dropFirst().first { $0.1.kind == last.kind && $0.1.variant == last.variant }?.1
+        let goal = (workout?.id ?? session?.id).flatMap { planned[$0]?.targets.first { $0.exerciseID == slug } }, range = goal.flatMap { $0.kind == .timed ? nil : $0.range }
         let calendar = Calendar.current
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: workout?.startedAt ?? .now)).day
-        return Coach.nextStep(for: last, previous: previous, unit: settings.values.weightUnit, daysSince: days)
+        return Coach.nextStep(for: last, previous: previous, unit: settings.values.weightUnit, daysSince: days, range: range)
     }
 
     /// Puts the suggested weight into the sets that are not done yet.

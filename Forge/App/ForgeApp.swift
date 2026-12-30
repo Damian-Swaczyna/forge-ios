@@ -37,6 +37,7 @@ struct AppServices {
     let health: HealthSync
     let watch: WatchLink
     let agent: AgentStore
+    let restActivity: RestActivity
     let router = AppRouter()
     var foodCatalog: any FoodCatalog = OpenFoodFacts()
 
@@ -48,6 +49,7 @@ struct AppServices {
         workouts = WorkoutStore(context: container.mainContext, settings: settings, notifications: notifications)
         health = HealthSync(reader: reader, workouts: workouts, settings: settings)
         watch = WatchLink(workouts: workouts, settings: settings)
+        restActivity = RestActivity(workouts: workouts, watch: watch)
         agent = AgentStore(workouts: workouts, settings: settings, health: health)
     }
 
@@ -63,6 +65,7 @@ struct AppServices {
             rescue.opened()
             services.notifications.start()
             services.watch.start()
+            services.restActivity.start()
             return services
         }
     }

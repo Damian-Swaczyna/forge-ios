@@ -14,6 +14,8 @@
 	<string>FORGE odczytuje aparatem kod kreskowy produktu i robi zdjęcia sylwetki, jeśli tego chcesz. Zdjęcia zostają na tym iPhonie.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>FORGE pokazuje tętno, kalorie, kroki, dystans i masę ciała obok Twoich treningów, a sen bierze pod uwagę w zaleceniach. Dane zostają na tym iPhonie.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

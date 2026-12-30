@@ -123,11 +123,14 @@ public struct HealthTotals: Hashable, Sendable {
     public struct Part: Hashable, Sendable {
         public var duration: TimeInterval
         public var activeKcal: Double?
+        /// Energy the body would have used anyway during that time.
+        public var basalKcal: Double?
         public var averageHeartRate: Double?
         public var maxHeartRate: Double?
-        public init(duration: TimeInterval, activeKcal: Double? = nil, averageHeartRate: Double? = nil, maxHeartRate: Double? = nil) {
+        public init(duration: TimeInterval, activeKcal: Double? = nil, basalKcal: Double? = nil, averageHeartRate: Double? = nil, maxHeartRate: Double? = nil) {
             self.duration = duration
             self.activeKcal = activeKcal
+            self.basalKcal = basalKcal
             self.averageHeartRate = averageHeartRate
             self.maxHeartRate = maxHeartRate
         }
@@ -135,6 +138,8 @@ public struct HealthTotals: Hashable, Sendable {
     public var duration: TimeInterval
     /// Nil when no part has calories.
     public var activeKcal: Double?
+    /// Active and basal energy together. Nil unless every part has both, because half a sum would look like the whole.
+    public var totalKcal: Double?
     /// Weighted by the length of the parts.
     public var averageHeartRate: Double?
     public var maxHeartRate: Double?
@@ -146,6 +151,8 @@ public struct HealthTotals: Hashable, Sendable {
         duration = parts.map(\.duration).reduce(0, +)
         let kcal = parts.compactMap(\.activeKcal)
         activeKcal = kcal.isEmpty ? nil : kcal.reduce(0, +)
+        let whole = parts.compactMap { part in part.activeKcal.flatMap { active in part.basalKcal.map { active + $0 } } }
+        totalKcal = !whole.isEmpty && whole.count == parts.count ? whole.reduce(0, +) : nil
         isKcalIncomplete = !kcal.isEmpty && kcal.count < parts.count
         let heart = parts.filter { $0.averageHeartRate != nil && $0.duration > 0 }
         let time = heart.map(\.duration).reduce(0, +)

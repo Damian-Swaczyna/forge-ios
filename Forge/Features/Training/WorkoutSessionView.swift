@@ -217,6 +217,10 @@ struct ExerciseCard: View {
                 .accessibilityElement(children: .combine)
             }
 
+            if let target = store.target(for: item.exerciseSlug, in: workout) {
+                Text("Plan: \(target.text)").font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
+            }
+
             if workout.endedAt == nil, let step = store.nextStep(for: item.exerciseSlug, kind: item.kind, variant: item.variant, before: workout) {
                 HStack {
                     Label("Cel: \(settings.describe(step))", systemImage: "target").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.forgeAccentText)

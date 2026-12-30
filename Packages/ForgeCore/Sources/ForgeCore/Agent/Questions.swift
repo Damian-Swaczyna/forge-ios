@@ -64,7 +64,15 @@ public enum AgentAnswers {
 
     // MARK: Next workout
 
+    /// The next day of the user's own plan, with weights from the last results.
+    static func planned(_ day: PlanDayRecord, _ s: AgentSnapshot) -> AgentAnswer {
+        let exercises = day.targets.map { PlannedExercise(exerciseID: $0.exerciseID, name: $0.name, reason: "plan: \($0.text)", step: step($0.exerciseID, s, range: $0.kind == .timed ? nil : $0.range)) }
+        let insights = [TrainingAnalyst.comeback(s), RecoveryAnalyst.insights(s).first { $0.kind == .loadSpike }, TrainingPlanner.fulfillment(s)].compactMap { $0 }
+        return AgentAnswer(title: "", summary: "Według Twojego planu teraz kolej na „\(day.name)”. Ciężary wynikają z ostatnich wyników.", insights: insights, exercises: exercises)
+    }
+
     static func nextWorkout(_ s: AgentSnapshot) -> AgentAnswer {
+        if let day = TrainingPlanner.nextDay(s.plan, sessions: s.sessions, planned: s.planned) { return planned(day, s) }
         guard let last = s.sessions.first else {
             return AgentAnswer(title: "", summary: "Nie mam jeszcze żadnego treningu, więc nie ma z czego zaplanować następnego.", missing: ["pierwszy zapisany trening"], isAnswered: false)
         }
@@ -104,11 +112,11 @@ public enum AgentAnswers {
     }
 
     /// The same double progression as everywhere else, with the break taken into account.
-    public static func step(_ exerciseID: String, _ s: AgentSnapshot) -> NextStep? {
+    public static func step(_ exerciseID: String, _ s: AgentSnapshot, range: ClosedRange<Int>? = nil) -> NextStep? {
         let past = s.sessions.lazy.compactMap { session in session.performance(of: exerciseID).map { (session.date, $0) } }
         guard let last = past.first else { return nil }
         let previous = past.dropFirst().first { $0.1.kind == last.1.kind && $0.1.variant == last.1.variant }?.1
-        return Coach.nextStep(for: last.1, previous: previous, unit: s.weightUnit, daysSince: s.daysSince(last.0))
+        return Coach.nextStep(for: last.1, previous: previous, unit: s.weightUnit, daysSince: s.daysSince(last.0), range: range)
     }
 
     // MARK: Strength
@@ -154,7 +162,7 @@ public enum AgentAnswers {
     }
 
     static func lastMonth(_ s: AgentSnapshot, _ report: AgentReport) -> AgentAnswer {
-        let kinds: Set<Insight.Kind> = [.volumeChange, .strengthGrowing, .strengthStalled, .strengthFalling, .weightTrend, .waistTrend, .bodyFatTrend, .dietAverage, .dietRegularity, .planAdherence, .sleepAverage]
+        let kinds: Set<Insight.Kind> = [.volumeChange, .strengthGrowing, .strengthStalled, .strengthFalling, .weightTrend, .waistTrend, .bodyFatTrend, .dietAverage, .dietRegularity, .planAdherence, .planFulfillment, .sleepAverage]
         let found = report.insights.filter { kinds.contains($0.kind) }
         guard found.contains(where: { $0.kind != .dietRegularity }) else {
             return AgentAnswer(title: "", summary: "Za mało danych z dwóch kolejnych miesięcy, żeby je porównać.", missing: ["po 3 treningi w każdym z 2 ostatnich okresów po 28 dni"], isAnswered: false)
@@ -173,7 +181,7 @@ public enum AgentAnswers {
         }
         let stuck = trends.filter { $0.status == .stalled || $0.status == .falling }
         let own = stuck.map { TrainingAnalyst.insight($0, s) }
-        if let adherence = report.first(.planAdherence), adherence.suggestion != nil {
+        if let adherence = [report.first(.planAdherence), report.first(.planFulfillment)].compactMap({ $0 }).first(where: { $0.suggestion != nil }) {
             return AgentAnswer(title: "", summary: "Najpierw regularność. \(adherence.reason) Zmiana ćwiczeń niewiele da, dopóki plan nie jest wykonywany.", insights: [adherence] + own)
         }
         let structure = [report.first(.neglectedMuscles), report.first(.patternBalance)].compactMap { $0 }

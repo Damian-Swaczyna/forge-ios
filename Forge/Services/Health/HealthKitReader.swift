@@ -40,6 +40,7 @@ struct HealthKitReader: HealthReading {
                                  sourceName: workout.sourceRevision.source.name,
                                  isFromWatch: workout.sourceRevision.productType?.hasPrefix("Watch") ?? false,
                                  activeKcal: workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()),
+                                 basalKcal: workout.statistics(for: HKQuantityType(.basalEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()),
                                  distanceMeters: distances.max(),
                                  averageHeartRate: heart?.averageQuantity()?.doubleValue(for: bpm),
                                  maxHeartRate: heart?.maximumQuantity()?.doubleValue(for: bpm))

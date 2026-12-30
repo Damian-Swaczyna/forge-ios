@@ -40,10 +40,14 @@ struct TrainingView: View {
                 } label: { Label(store.active == nil ? "Rozpocznij trening" : "Wróć do treningu", systemImage: "play.fill") }
                     .buttonStyle(.forgePrimary)
 
+                NextPlanDayCard()
+
                 HStack(spacing: Space.m) {
                     NavigationLink { ExerciseLibraryView() } label: { Label("Ćwiczenia", systemImage: "list.bullet") }.buttonStyle(.forgeSecondary)
                     NavigationLink { WeeklyMusclesView() } label: { Label("Mapa mięśni", systemImage: "figure.stand") }.buttonStyle(.forgeSecondary)
                 }
+
+                NavigationLink { PlanView() } label: { Label("Plan treningowy", systemImage: "calendar") }.buttonStyle(.forgeSecondary)
 
                 NavigationLink { AssistantView() } label: { Label("Zapytaj asystenta", systemImage: "text.bubble") }.buttonStyle(.forgeSecondary)
 

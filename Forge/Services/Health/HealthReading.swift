@@ -9,6 +9,7 @@ struct HealthWorkoutData: Sendable {
     var sourceName = ""
     var isFromWatch = false
     var activeKcal: Double?
+    var basalKcal: Double?
     var distanceMeters: Double?
     var averageHeartRate: Double?
     var maxHeartRate: Double?

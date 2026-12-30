@@ -157,8 +157,9 @@ public enum Coach {
     public static let longBreak = 21, veryLongBreak = 28
 
     /// Double progression: first more repetitions with the same weight, then more weight.
+    /// `range` is the one from the plan. Without it, 6 or 12 repetitions are the aim, depending on what was done.
     /// After a long break the weight is never raised: first the old one is repeated, or a lighter one after more than four weeks.
-    public static func nextStep(for exercise: ExerciseRecord, previous: ExerciseRecord?, unit: WeightUnit = .kg, daysSince: Int? = nil) -> NextStep? {
+    public static func nextStep(for exercise: ExerciseRecord, previous: ExerciseRecord?, unit: WeightUnit = .kg, daysSince: Int? = nil, range: ClosedRange<Int>? = nil) -> NextStep? {
         let sets = exercise.workingSets
         guard !sets.isEmpty else { return nil }
         if let days = daysSince, days >= longBreak { return stepAfterBreak(exercise, sets, days: days, unit) }
@@ -182,14 +183,14 @@ public enum Coach {
         }
         if hard { return step(exercise, .keep, weight: top, reps: high, limit) }
 
-        let goal = high <= 6 ? 6 : 12
+        let goal = range?.upperBound ?? (high <= 6 ? 6 : 12), fresh = range?.lowerBound ?? (goal == 6 ? 4 : 8)
         guard low >= goal else { return step(exercise, .addReps, weight: top, reps: min(low + 1, goal), "Najsłabsza seria miała \(low) powt. Dojdź do \(goal) w każdej, a potem zwiększ trudność.") }
         let done = "Każda najcięższa seria miała co najmniej \(goal) powt."
         switch exercise.kind {
-        case .weighted: return step(exercise, .addWeight, weight: top + increment(exercise, unit), reps: goal == 6 ? 4 : 8, done)
-        case .assisted: return top > 0 ? step(exercise, .lessHelp, weight: max(0, top - (unit == .kg ? 5 : unit.toKg(10))), reps: 8, done) : step(exercise, .addReps, weight: 0, reps: low + 1, done)
+        case .weighted: return step(exercise, .addWeight, weight: top + increment(exercise, unit), reps: fresh, done)
+        case .assisted: return top > 0 ? step(exercise, .lessHelp, weight: max(0, top - (unit == .kg ? 5 : unit.toKg(10))), reps: fresh, done) : step(exercise, .addReps, weight: 0, reps: low + 1, done)
         // Crunches and similar have no useful added weight, so they simply grow in repetitions.
-        case .bodyweight: return exercise.bodyweightFraction > 0 ? step(exercise, .addWeight, weight: top + (unit == .kg ? 2.5 : unit.toKg(5)), reps: 8, done) : step(exercise, .addReps, weight: top, reps: high + 1, done)
+        case .bodyweight: return exercise.bodyweightFraction > 0 ? step(exercise, .addWeight, weight: top + (unit == .kg ? 2.5 : unit.toKg(5)), reps: fresh, done) : step(exercise, .addReps, weight: top, reps: high + 1, done)
         case .timed: return nil
         }
     }

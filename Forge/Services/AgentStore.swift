@@ -74,7 +74,8 @@ final class AgentStore {
             food: food, target: profile?.targets ?? Macros(), weight: body[.weight] ?? [], waist: body[.waist] ?? [], bodyFat: body[.bodyFat] ?? [],
             circumferences: [MeasurementKind.chest, .hips, .arm, .thigh, .calf, .neck].compactMap { kind in body[kind].map { .init(name: kind.title, samples: $0) } },
             sleep: sleep, restingHeartRate: heart.map { TracedSample(date: $0.startDate, value: $0.value, source: .appleHealth) }, preferences: preferences,
-            ownEquipment: Dictionary(exercises.filter(\.isCustom).map { ($0.slug, $0.equipment) }, uniquingKeysWith: { a, _ in a }))
+            ownEquipment: Dictionary(exercises.filter(\.isCustom).map { ($0.slug, $0.equipment) }, uniquingKeysWith: { a, _ in a }),
+            plan: try context.fetch(FetchDescriptor<PlanDay>(sortBy: [SortDescriptor(\.order)])).map(\.record), planned: workouts.planned)
     }
 
     // MARK: Questions

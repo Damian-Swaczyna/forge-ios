@@ -11,7 +11,7 @@ extension Insight.Kind {
         case .muscles, .neglectedMuscles, .patternBalance: "figure.stand"
         case .restingHeartRate: "heart"
         case .weightTrend, .waistTrend, .bodyFatTrend, .circumferenceTrend, .recomposition, .bodyUnclear: "scalemass"
-        case .planAdherence, .comeback: "calendar"
+        case .planAdherence, .planFulfillment, .comeback: "calendar"
         case .loadSpike, .volumeChange, .effort, .recoveryUnclear: "chart.bar"
         case .nextStep, .strengthGrowing, .strengthStalled, .strengthFalling, .strengthUnclear, .relativeStrength: "chart.line.uptrend.xyaxis"
         }

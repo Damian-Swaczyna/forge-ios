@@ -44,6 +44,9 @@ struct Backup: Codable, Sendable {
     /// `part` is the number of the picture in the file. Nil when FORGE had no picture for it.
     struct Photo: Codable { var id: UUID, date: Date, pose: String, note: String, part: Int? }
 
+    struct PlanDayItem: Codable { var id: UUID, name: String, order: Int, createdAt: Date, targets: [PlanTarget] }
+    struct PlannedWorkout: Codable { var workoutID: UUID, dayID: UUID, dayName: String, targets: [PlanTarget] }
+
     var version = Backup.currentVersion
     var exportedAt = Date.now
     var profile: Profile?
@@ -55,6 +58,8 @@ struct Backup: Codable, Sendable {
     var meals: [MealItem] = []
     var favoriteExercises: [String]?
     var photos: [Photo]?
+    var plan: [PlanDayItem]?
+    var plannedWorkouts: [PlannedWorkout]?
     /// JSON of `AppSettings.Values`, read as tolerantly as the settings themselves.
     var settings: Data?
 }
@@ -209,6 +214,8 @@ struct BackupService {
                       id: $0.id, unknown: $0.unknownRaw)
             }, dayKey: m.dayKey)
         }
+        backup.plan = try context.fetch(FetchDescriptor<PlanDay>(sortBy: [SortDescriptor(\.order)])).map { .init(id: $0.id, name: $0.name, order: $0.order, createdAt: $0.createdAt, targets: $0.record.targets) }
+        backup.plannedWorkouts = try context.fetch(FetchDescriptor<PlanSession>()).map { .init(workoutID: $0.workoutID, dayID: $0.dayID, dayName: $0.dayName, targets: $0.record.targets) }
         return backup
     }
 
@@ -251,6 +258,9 @@ struct BackupService {
             try check(m.dayKey.map { $0 == 0 || DayKey.date(from: $0) != nil } ?? true, "dni posiłków")
             try check(m.entries.allSatisfy { isAmount($0.amount) && isMacros($0.macros) }, "posiłki")
         }
+        for t in (backup.plan ?? []).flatMap(\.targets) + (backup.plannedWorkouts ?? []).flatMap(\.targets) {
+            try check((1...100).contains(t.sets) && (1...100_000).contains(t.low) && (t.low...100_000).contains(t.high), "plan treningowy")
+        }
         for part in (backup.photos ?? []).compactMap(\.part) + backup.exercises.compactMap(\.imagePart) { try check((0..<parts).contains(part), "zdjęcia") }
     }
 
@@ -288,6 +298,7 @@ struct BackupService {
             profile.targets = p.targets
         }
         try mergeWorkouts(opened, &summary)
+        try mergePlan(backup)
         try mergeMeasurements(backup, &summary)
         try mergeSupplements(backup, &summary)
         try mergeFood(backup, &summary)
@@ -363,6 +374,27 @@ struct BackupService {
                 }
             }
             summary.workouts += 1
+        }
+    }
+
+    private func mergePlan(_ backup: Backup) throws {
+        let present = try context.fetch(FetchDescriptor<PlanDay>()), known = Set(present.map(\.id))
+        var order = (present.map(\.order).max() ?? -1) + 1
+        for d in (backup.plan ?? []).sorted(by: { $0.order < $1.order }) where !known.contains(d.id) {
+            let day = PlanDay(name: d.name, order: order)
+            order += 1
+            context.insert(day)
+            (day.id, day.createdAt) = (d.id, d.createdAt)
+            for (n, target) in d.targets.enumerated() {
+                let item = PlanItem(target, order: n)
+                context.insert(item)
+                item.day = day
+            }
+        }
+        var linked = Set(try context.fetch(FetchDescriptor<PlanSession>()).map(\.workoutID))
+        let workouts = Set(try context.fetch(FetchDescriptor<Workout>()).map(\.id))
+        for p in backup.plannedWorkouts ?? [] where workouts.contains(p.workoutID) && linked.insert(p.workoutID).inserted {
+            context.insert(PlanSession(workoutID: p.workoutID, PlannedSession(dayID: p.dayID, dayName: p.dayName, targets: p.targets)))
         }
     }
 

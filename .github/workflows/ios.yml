@@ -21,18 +21,38 @@ jobs:
       # [live] also asks the real Open Food Facts, to notice when its answers change.
       - if: contains(github.event.head_commit.message, '[live]')
         run: FORGE_LIVE=1 swift test --package-path Packages/ForgeCore --filter realOpenFoodFacts
-  app:
+  # Macs are scarce, so a part without any wanted test doesn't ask for one.
+  parts:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]')
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.pick.outputs.tests }}
+    steps:
+      - id: pick
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os, re
+          # Every UI test has to be in one of the parts. The first one also runs the unit tests.
+          parts = ["unit testAssistantAndGymHelpers testLogWorkoutAndRelaunch testLightThemeWithLargeText testPlan",
+                   "testScreensWithSampleData testAppleHealth testBackup",
+                   "testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos"]
+          # [only testA testB] in the commit message limits the UI tests to those. The unit tests always run.
+          only = re.search(r"\[only ([A-Za-z ]+)\]", os.environ["MESSAGE"] or "")
+          if only:
+              names = set(only[1].split()) | {"unit"}
+              parts = [" ".join(t for t in p.split() if t in names) for p in parts]
+          print("tests=" + json.dumps([p for p in parts if p]))
+          PY
+  app:
+    needs: parts
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # Every UI test has to be in one of the parts. The first one also runs the unit tests.
-        tests:
-          - unit testAssistantAndGymHelpers testLogWorkoutAndRelaunch testLightThemeWithLargeText
-          - testScreensWithSampleData testAppleHealth testBackup
-          - testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos
+        tests: ${{ fromJSON(needs.parts.outputs.tests) }}
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -43,17 +63,11 @@ jobs:
             CODE_SIGN_IDENTITY=- > build.log 2>&1 || { grep -E "error:|warning: unre" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
           grep -E "warning:" build.log | sort -u | head -40 || true
       - name: Test
-        env:
-          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          # [only testA testB] in the commit message limits the UI tests to those. The unit tests always run.
-          names=$(printf '%s' "$MESSAGE" | sed -nE 's/.*\[only ([A-Za-z ]+)\].*/\1/p' | head -1)
           only=""
           for name in ${{ matrix.tests }}; do
-            if [ "$name" = unit ]; then only="$only -only-testing:ForgeTests"
-            elif [ -z "$names" ] || [[ " $names " == *" $name "* ]]; then only="$only -only-testing:ForgeUITests/ForgeUITests/$name"; fi
+            if [ "$name" = unit ]; then only="$only -only-testing:ForgeTests"; else only="$only -only-testing:ForgeUITests/ForgeUITests/$name"; fi
           done
-          [ -n "$only" ] || exit 0
           code=0
           xcodebuild test-without-building -project Forge.xcodeproj -scheme Forge \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
@@ -117,14 +131,19 @@ jobs:
           mkdir -p out/Payload
           cp -R build/Build/Products/Release-iphoneos/Forge.app out/Payload/
           # An ad-hoc signature carries the HealthKit entitlement, so that Sideloadly can ask Apple for it.
-          # Two files: signing with a free Apple account can fail on a watch app, so the usual one is for the iPhone only.
+          # The countdown on the lock screen is an extension with a signature of its own. FORGE-basic.ipa goes without it, in case signing it fails.
+          # The others: signing with a free Apple account can fail on a watch app, so the usual one is for the iPhone only.
+          codesign -f -s - out/Payload/Forge.app/PlugIns/ForgeWidgets.appex
           codesign -f -s - --entitlements Config/ForgeWatch.entitlements out/Payload/Forge.app/Watch/ForgeWatch.app
           codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
           (cd out && zip -qry FORGE-watch.ipa Payload)
           rm -rf out/Payload/Forge.app/Watch
           codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
           codesign -d --entitlements - out/Payload/Forge.app
-          cd out && zip -qry FORGE.ipa Payload && rm -rf Payload && ls -l
+          (cd out && zip -qry FORGE.ipa Payload)
+          rm -rf out/Payload/Forge.app/PlugIns
+          codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
+          cd out && zip -qry FORGE-basic.ipa Payload && rm -rf Payload && ls -l
           git init -q -b ci-ipa && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "FORGE.ipa of ${GITHUB_SHA}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-ipa

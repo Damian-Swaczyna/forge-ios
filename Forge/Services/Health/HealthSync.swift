@@ -136,7 +136,8 @@ final class HealthSync {
         do {
             // An anchor taken while access was refused would hide older workouts, so it only counts once something was imported.
             let hasWorkouts = try context.fetchCount(FetchDescriptor<HealthWorkout>()) > 0
-            let anchor = full || !hasWorkouts ? nil : settings.values.healthAnchor
+            // Workouts imported before 0.6.0 have no resting calories, so they are read once more.
+            let anchor = full || !hasWorkouts || !settings.values.healthHasBasal ? nil : settings.values.healthAnchor
             let changes = try await reader.workouts(from: year, anchor: anchor)
             var days: [HealthMetricKind: [Sample]] = [:]
             for kind in HealthMetricKind.allCases { days[kind] = try await reader.daily(kind, from: recent) }
@@ -159,6 +160,7 @@ final class HealthSync {
             settings.update {
                 $0.healthAnchor = changes.anchor
                 $0.healthLastSync = .now
+                $0.healthHasBasal = true
             }
             errorMessage = nil
             if weightChanged { workouts.rebuildHistory() }
@@ -231,6 +233,7 @@ final class HealthSync {
             row.startedAt = item.start
             row.endedAt = item.end
             row.activeKcal = item.activeKcal
+            row.basalKcal = item.basalKcal
             row.distanceMeters = item.distanceMeters
             row.averageHeartRate = item.averageHeartRate
             row.maxHeartRate = item.maxHeartRate

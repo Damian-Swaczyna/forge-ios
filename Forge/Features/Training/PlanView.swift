@@ -1,0 +1,254 @@
+import SwiftUI
+import SwiftData
+import ForgeCore
+
+/// The next day of the plan on the training screen. Without a plan it isn't there.
+struct NextPlanDayCard: View {
+    @Query(sort: \PlanDay.order) private var days: [PlanDay]
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let next = TrainingPlanner.nextDay(days.map(\.record), sessions: store.sessions, planned: store.planned)
+        if store.active == nil, let next, let day = days.first(where: { $0.id == next.id }) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Następny w planie").font(.forgeLabel).foregroundStyle(Color.forgeAccentText)
+                        Text(day.name).font(.forgeTitle)
+                    }
+                    Spacer()
+                    if days.count > 1 {
+                        Menu("Inny dzień") {
+                            ForEach(days.filter { $0.id != day.id && !$0.orderedItems.isEmpty }) { other in Button(other.name) { start(other) } }
+                        }
+                        .font(.subheadline.weight(.semibold)).tint(Color.forgeAccentText).frame(minHeight: 44)
+                    }
+                }
+                PlanTargets(targets: next.targets)
+                Button { start(day) } label: { Label("Zacznij: \(day.name)", systemImage: "play.fill") }.buttonStyle(.forgePrimary).accessibilityIdentifier("startPlanDay")
+            }
+            .forgeCard()
+        }
+    }
+
+    private func start(_ day: PlanDay) {
+        store.start(day)
+        router.isWorkoutOpen = true
+    }
+}
+
+private struct PlanTargets: View {
+    let targets: [PlanTarget]
+    var body: some View {
+        VStack(spacing: Space.s) {
+            ForEach(Array(targets.enumerated()), id: \.offset) { _, target in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(target.name)
+                    Spacer()
+                    Text(target.text).monospacedDigit().foregroundStyle(Color.forgeSecondary)
+                }
+                .font(.subheadline)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+/// How much of the plan a finished workout covered.
+struct PlanResultCard: View {
+    let session: SessionRecord
+    @Environment(WorkoutStore.self) private var store
+    var body: some View {
+        if let planned = store.planned[session.id], !planned.targets.isEmpty {
+            let result = PlanFulfillment(session, plan: planned)
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle(title: "Plan: \(planned.dayName)", detail: "\(result.doneSets) z \(Plural.sets(result.plannedSets))")
+                ProgressBar(value: result.share)
+                if !result.skipped.isEmpty {
+                    Text("Pominięte: \(result.skipped.map(\.name).joined(separator: ", ")).").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                }
+            }
+            .forgeCard()
+        }
+    }
+}
+
+struct PlanView: View {
+    @Query(sort: \PlanDay.order) private var days: [PlanDay]
+    @Environment(WorkoutStore.self) private var store
+    @Environment(\.modelContext) private var context
+    @State private var editing: PlanDay?
+    @State private var isReordering = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.l) {
+                if days.isEmpty {
+                    EmptyCard(icon: "calendar", title: "Nie masz jeszcze planu",
+                              message: "Dodaj dni, na przykład A i B. FORGE podpowie, który jest następny, i policzy, ile z planu robisz. Dzień możesz też utworzyć z minionego treningu, w jego menu.")
+                } else {
+                    Text("Dni robisz po kolei. Opuszczony tydzień niczego nie przeskakuje.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                }
+                ForEach(days) { day in
+                    Button { editing = day } label: {
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            HStack {
+                                Text(day.name).font(.forgeTitle)
+                                Spacer()
+                                Image(systemName: "pencil").foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
+                            }
+                            if day.orderedItems.isEmpty { Text("Brak ćwiczeń").font(.subheadline).foregroundStyle(Color.forgeSecondary) } else { PlanTargets(targets: day.record.targets) }
+                        }
+                        .forgeCard()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Otwiera edycję dnia")
+                }
+                Button(action: add) { Label("Dodaj dzień", systemImage: "plus") }.buttonStyle(.forgePrimary)
+                if days.count > 1 { Button { isReordering = true } label: { Label("Zmień kolejność", systemImage: "arrow.up.arrow.down") }.buttonStyle(.forgeSecondary) }
+            }
+            .padding(Space.l)
+        }
+        .forgeScreen()
+        .navigationTitle("Plan treningowy")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editing) { PlanDayEditor(day: $0) }
+        .sheet(isPresented: $isReordering) { PlanOrderSheet(days: days) }
+    }
+
+    private func add() {
+        let letters = ["A", "B", "C", "D", "E", "F", "G"], names = Set(days.map(\.name))
+        let name = letters.map { "Dzień \($0)" }.first { !names.contains($0) } ?? "Dzień \(days.count + 1)"
+        let day = PlanDay(name: name, order: (days.map(\.order).max() ?? -1) + 1)
+        context.insert(day)
+        store.save()
+        editing = day
+    }
+}
+
+private struct PlanOrderSheet: View {
+    let days: [PlanDay]
+    @Environment(WorkoutStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(days) { Text($0.name) }.onMove { from, to in
+                    var new = days
+                    new.move(fromOffsets: from, toOffset: to)
+                    for (n, day) in new.enumerated() { day.order = n }
+                    store.save()
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .forgeScreen()
+            .navigationTitle("Kolejność dni")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+private struct PlanDayEditor: View {
+    @Bindable var day: PlanDay
+    @Environment(WorkoutStore.self) private var store
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var isPicking = false
+    @State private var confirmsDelete = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.l) {
+                    TextField("Nazwa dnia", text: $day.name).font(.title2.bold()).padding(.horizontal, Space.xs)
+                    ForEach(day.orderedItems) { item in PlanItemCard(item: item, onMove: { move(item, by: $0) }) { remove(item) } }
+                    Button { isPicking = true } label: { Label("Dodaj ćwiczenie", systemImage: "plus") }.buttonStyle(.forgePrimary)
+                    Text("Gdy każda seria osiągnie górną granicę powtórzeń, FORGE zaproponuje większy ciężar.").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                    Button("Usuń dzień", role: .destructive) { confirmsDelete = true }
+                        .foregroundStyle(Color.forgeDanger).frame(maxWidth: .infinity, minHeight: 44)
+                        .confirmationDialog("Usunąć ten dzień planu?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                            Button("Usuń", role: .destructive) {
+                                context.delete(day)
+                                dismiss()
+                            }
+                        } message: { Text("Wykonane treningi zostaną w historii.") }
+                }
+                .padding(Space.l)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .forgeScreen()
+            .navigationTitle("Dzień planu")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { dismiss() }.fontWeight(.semibold) } }
+        }
+        .tint(Color.forgeAccentText)
+        .sheet(isPresented: $isPicking) { ExercisePicker(onAdd: add) }
+        .onDisappear {
+            if !day.isDeleted, day.modelContext != nil, day.name.trimmingCharacters(in: .whitespaces).isEmpty { day.name = "Dzień planu" }
+            store.save()
+        }
+    }
+
+    private func add(_ exercises: [Exercise]) {
+        var order = (day.items ?? []).map(\.order).max() ?? -1
+        for exercise in exercises {
+            order += 1
+            // What was done last time is a better start than a rule of thumb.
+            let last = store.sessions.lazy.compactMap { $0.performance(of: exercise.slug, kind: exercise.kind) }.first.flatMap { PlanTarget(from: $0) }
+            var target = last ?? PlanTarget(exerciseID: exercise.slug, name: exercise.name, kind: exercise.kind, low: exercise.kind == .timed ? 30 : 8, high: exercise.kind == .timed ? 45 : 12)
+            target.name = exercise.name
+            let item = PlanItem(target, order: order)
+            context.insert(item)
+            item.day = day
+        }
+        store.save()
+    }
+    private func remove(_ item: PlanItem) {
+        context.delete(item)
+        store.save()
+    }
+    private func move(_ item: PlanItem, by step: Int) {
+        var items = day.orderedItems
+        guard let index = items.firstIndex(where: { $0.id == item.id }), items.indices.contains(index + step) else { return }
+        items.swapAt(index, index + step)
+        for (n, item) in items.enumerated() { item.order = n }
+        store.save()
+    }
+}
+
+private struct PlanItemCard: View {
+    @Bindable var item: PlanItem
+    let onMove: (Int) -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        let isTimed = item.kindRaw == ExerciseKind.timed.rawValue, step = isTimed ? 5 : 1, top = isTimed ? 3600 : 100
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack {
+                Text(item.exerciseName).font(.headline)
+                Spacer()
+                Menu {
+                    Button("W górę", systemImage: "arrow.up") { onMove(-1) }
+                    Button("W dół", systemImage: "arrow.down") { onMove(1) }
+                    Button("Usuń ćwiczenie", systemImage: "trash", role: .destructive, action: onRemove)
+                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .accessibilityLabel("Opcje ćwiczenia \(item.exerciseName)")
+            }
+            Stepper("Serie: \(item.sets)", value: $item.sets, in: 1...20)
+            // The ends push each other, so the range can never be upside down.
+            Stepper("Od: \(item.low) \(isTimed ? "s" : "powt.")", value: Binding(get: { item.low }, set: {
+                item.low = $0
+                item.high = max(item.high, $0)
+            }), in: step...top, step: step)
+            Stepper("Do: \(item.high) \(isTimed ? "s" : "powt.")", value: Binding(get: { item.high }, set: {
+                item.high = $0
+                item.low = min(item.low, $0)
+            }), in: step...top, step: step)
+        }
+        .font(.subheadline).monospacedDigit()
+        .forgeCard()
+    }
+}

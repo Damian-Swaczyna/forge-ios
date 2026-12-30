@@ -76,6 +76,72 @@ final class ForgeUITests: XCTestCase {
     }
 
     /// Light theme with accessibility-sized text: nothing may be cut off or unreachable.
+    /// A plan day made from a past workout, edited, started, and the countdown outside of the app.
+    func testPlan() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestActivity")
+        app.tabBars.buttons["Trening"].tap()
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Nogi'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        app.buttons["Opcje treningu"].tap()
+        app.buttons["Dodaj do planu jako dzień"].tap()
+        XCTAssertTrue(app.alerts["Dodano do planu"].waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        app.swipeDown()
+        let start = app.buttons["startPlanDay"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "The next day of the plan must be offered")
+        sleep(1)
+        shot("60-next-day")
+
+        app.buttons["Plan treningowy"].tap()
+        app.buttons["Dodaj dzień"].tap()
+        app.buttons["Dodaj ćwiczenie"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Wyciskanie na maszynie")
+        let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
+        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        press.tap()
+        app.buttons["addPicked"].tap()
+        XCTAssertTrue(app.staticTexts["Serie: 3"].waitForExistence(timeout: 5))
+        shot("61-plan-day")
+        app.buttons["Gotowe"].firstMatch.tap()
+        sleep(1)
+        shot("62-plan")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        let reps = app.textFields["reps"].firstMatch
+        XCTAssertTrue(reps.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Plan: 3 ×'")).firstMatch.exists)
+        reps.tap()
+        reps.typeText("12")
+        app.buttons["Gotowe"].firstMatch.tap()
+        app.buttons["complete"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Pomiń"].waitForExistence(timeout: 3))
+        shot("63-plan-workout")
+        // What iOS shows of the countdown can only be looked at, not asserted.
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        shot("64-countdown-outside")
+        let island = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03))
+        island.press(forDuration: 1.2)
+        sleep(1)
+        shot("65-countdown-expanded")
+        app.activate()
+        app.buttons["Zakończ"].tap()
+        app.buttons["Zakończ i zapisz"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
+        let result = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Pominięte:'")).firstMatch
+        for _ in 0..<4 where !result.isHittable { app.swipeUp() }
+        XCTAssertTrue(result.isHittable, "The result of the plan must be shown")
+        shot("66-plan-result")
+    }
+
     func testLightThemeWithLargeText() {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestLight", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM")
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))

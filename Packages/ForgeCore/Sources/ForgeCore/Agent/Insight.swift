@@ -115,7 +115,7 @@ public struct Insight: Codable, Hashable, Sendable, Identifiable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         // Training
         case comeback, nextStep, strengthGrowing, strengthStalled, strengthFalling, strengthUnclear
-        case neglectedMuscles, volumeChange, patternBalance, planAdherence, effort, muscles
+        case neglectedMuscles, volumeChange, patternBalance, planAdherence, planFulfillment, effort, muscles
         // Diet
         case protein, calories, dietAverage, proteinShare, dietRegularity, dietUnclear
         // Body

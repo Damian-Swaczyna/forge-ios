@@ -76,7 +76,8 @@ struct HealthWorkoutDetailView: View {
                 }
                 HStack(alignment: .top) {
                     StatTile(label: "czas", value: NumberText.duration(Int(workout.duration)))
-                    if let kcal = workout.activeKcal { StatTile(label: "kcal aktywne", value: "\(Int(kcal))") }
+                    if let kcal = workout.activeKcal { StatTile(label: "kcal aktywne", value: "\(Int(kcal.rounded()))") }
+                    if let kcal = workout.totals.totalKcal { StatTile(label: "kcal razem", value: "\(Int(kcal.rounded()))") }
                     if let meters = workout.distanceMeters { StatTile(label: "dystans", value: settings.distance(meters)) }
                 }
                 .forgeCard()
@@ -319,7 +320,7 @@ struct HeartRateCard<Footer: View>: View {
     @State private var problem: String?
 
     var body: some View {
-        let totals = HealthTotals(parts.map { .init(duration: $0.duration, activeKcal: $0.activeKcal, averageHeartRate: $0.averageHeartRate, maxHeartRate: $0.maxHeartRate) })
+        let totals = HealthTotals(parts.map { .init(duration: $0.duration, activeKcal: $0.activeKcal, basalKcal: $0.basalKcal, averageHeartRate: $0.averageHeartRate, maxHeartRate: $0.maxHeartRate) })
         let average = totals.averageHeartRate ?? samples.flatMap { $0.isEmpty ? nil : $0.map(\.value).reduce(0, +) / Double($0.count) }
         let maximum = totals.maxHeartRate ?? samples?.map(\.value).max()
         VStack(alignment: .leading, spacing: Space.m) {
@@ -329,6 +330,7 @@ struct HeartRateCard<Footer: View>: View {
                     if let average { StatTile(label: "średnie", value: "\(Int(average.rounded()))") }
                     if let maximum { StatTile(label: "najwyższe", value: "\(Int(maximum.rounded()))") }
                     if showsRecording, let kcal = totals.activeKcal { StatTile(label: "kcal aktywne", value: "\(Int(kcal.rounded()))") }
+                    if showsRecording, let kcal = totals.totalKcal { StatTile(label: "kcal razem", value: "\(Int(kcal.rounded()))") }
                 }
             }
             if showsRecording, parts.count > 1 {
