@@ -30,4 +30,15 @@ import Testing
         let few = TrainingStatistics(sessions: [session(0, kg: 100, reps: 1)], calendar: calendar)
         #expect(few.gains.isEmpty && TrainingStatistics(sessions: []).setsPerWorkout == 0)
     }
+
+    @Test func gainsKeepMachinesApart() {
+        func session(_ n: Int, kg: Double, on machine: String) -> SessionRecord {
+            SessionRecord(date: start + Double(n) * 7 * day, exercises: [ExerciseRecord(exerciseID: "x", name: "X", kind: .weighted, muscles: [.init(.chest, .primary)],
+                                                                                        sets: [SetRecord(weightKg: kg, reps: 10)], variant: machine)])
+        }
+        // Forty kilos on one machine and eighty on the other is no gain of 100%.
+        let gains = TrainingStatistics(sessions: (0..<4).map { session($0, kg: 40, on: "") } + (4..<8).map { session($0, kg: 80, on: "Front") }).gains
+        #expect(gains.map(\.name) == ["X", "X (Front)"] && gains.allSatisfy { $0.sessions == 4 && abs($0.change) < 0.0001 } && Set(gains.map(\.id)).count == 2)
+        #expect(TrainingStatistics(sessions: [session(0, kg: 40, on: ""), session(1, kg: 40, on: ""), session(2, kg: 80, on: "Front"), session(3, kg: 80, on: "Front")]).gains.isEmpty)
+    }
 }

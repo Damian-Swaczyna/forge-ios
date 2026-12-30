@@ -25,6 +25,9 @@ Wersja 0.6.0, kompilacja 8. Baza danych w wersji 5. Nic nie było jeszcze sprawd
 - Gdy największym ciężarem była zrobiona tylko część serii, FORGE najpierw proponuje ten sam ciężar we wszystkich.
 - Krótki, lekki trening nie obniża punktu wyjścia.
 
+## Zmiana siły w statystykach
+- Lista liczy każdą maszynę osobno. Wcześniej wynik z jednej maszyny na początku i z innej na końcu dawał fałszywy przyrost.
+
 ## Nowe ćwiczenia w katalogu
 - Uginanie na maszynie, wyciskanie na triceps na maszynie, odwrotne rozpiętki na maszynie, ściąganie na maszynie (ręce niezależnie), ściąganie prostymi rękami. Każde ma mięśnie, opis i animację.
 

@@ -30,11 +30,13 @@ public struct TrainingStatistics: Sendable {
     }
     public struct Gain: Hashable, Sendable, Identifiable {
         public var exerciseID: String
+        /// The machine. Results of two machines are never compared.
+        public var variant: String
         public var name: String
         public var firstKg: Double
         public var lastKg: Double
         public var sessions: Int
-        public var id: String { exerciseID }
+        public var id: String { "\(exerciseID)|\(variant)" }
         public var change: Double { lastKg / firstKg - 1 }
     }
 
@@ -48,9 +50,10 @@ public struct TrainingStatistics: Sendable {
 
     public init(sessions: [SessionRecord], minSessions: Int = 4, calendar: Calendar = .current) {
         var ranges: [RepRange: Int] = [:]
-        var names: [String: String] = [:]
+        struct Machine: Hashable { let id: String; let variant: String }
+        var names: [Machine: String] = [:]
         for exercise in sessions.sorted(by: { $0.date < $1.date }).flatMap(\.exercises) {
-            names[exercise.exerciseID] = exercise.name
+            names[Machine(id: exercise.exerciseID, variant: exercise.variant)] = exercise.variant.isEmpty ? exercise.name : "\(exercise.name) (\(exercise.variant))"
             guard exercise.kind.usesReps else { continue }
             for set in exercise.workingSets { if let range = RepRange(reps: set.reps) { ranges[range, default: 0] += 1 } }
         }
@@ -61,10 +64,10 @@ public struct TrainingStatistics: Sendable {
             return (day, counts[day] ?? 0)
         }
         // The mean of two workouts at each end, so that one good or bad day doesn't decide.
-        gains = names.compactMap { id, name in
-            let points = StrengthAnalytics.progression(.estimatedOneRepMax, exerciseID: id, sessions: sessions).map(\.value)
+        gains = names.compactMap { machine, name in
+            let points = StrengthAnalytics.progression(.estimatedOneRepMax, exerciseID: machine.id, variant: machine.variant, sessions: sessions).map(\.value)
             guard points.count >= max(4, minSessions) else { return nil }
-            return Gain(exerciseID: id, name: name, firstKg: (points[0] + points[1]) / 2, lastKg: points.suffix(2).reduce(0, +) / 2, sessions: points.count)
+            return Gain(exerciseID: machine.id, variant: machine.variant, name: name, firstKg: (points[0] + points[1]) / 2, lastKg: points.suffix(2).reduce(0, +) / 2, sessions: points.count)
         }.sorted { ($1.change, $0.name) < ($0.change, $1.name) }
         let n = Double(max(1, sessions.count))
         setsPerWorkout = Double(sessions.map { StrengthAnalytics.totals($0).sets }.reduce(0, +)) / n
