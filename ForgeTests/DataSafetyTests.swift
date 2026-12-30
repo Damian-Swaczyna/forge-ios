@@ -115,9 +115,11 @@ final class DataSafetyTests {
         // Switched off while the older plan is still being written.
         var off = values
         off.remindsOfBackup = false
-        async let first: Void = service.syncBackup(workouts: dates, settings: values, now: now)
-        async let second: Void = service.syncBackup(workouts: dates, settings: off, now: now)
-        _ = await (first, second)
+        let on = values, switchedOff = off
+        let first = Task { await service.syncBackup(workouts: dates, settings: on, now: now) }
+        let second = Task { await service.syncBackup(workouts: dates, settings: switchedOff, now: now) }
+        await first.value
+        await second.value
         await service.syncBackup(workouts: dates, settings: off, now: now)
         #expect(queue.requests.isEmpty)
         await service.syncBackup(workouts: [], settings: values, now: now)
