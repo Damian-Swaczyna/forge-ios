@@ -274,8 +274,9 @@ struct ExerciseCard: View {
             Button { withAnimation(.snappy) { store.addSet(to: item) } } label: { Label("Dodaj serię", systemImage: "plus") }.buttonStyle(.forgeSecondary)
         }
         .forgeCard()
-        .overlay { LightFrame(pulse: frame, delay: 0.1) }
-        .lightPop(finished, scale: 1.015, delay: 0.45)
+        .overlay { LightFrame(pulse: frame, delay: frame.to >= 0.999 ? 0.35 : 0.1) }
+        // The card gets smaller when the last set is done, and the light waits for that.
+        .lightPop(finished, scale: 1.015, delay: 0.7)
         .onChange(of: ticked) { old, new in
             let all = item.orderedSets.count
             guard new > old, all > 0, workout.endedAt == nil, effects.isOn else { return }
@@ -407,7 +408,7 @@ struct SetRow: View {
             .buttonStyle(.plain)
             .lightPop(light, scale: 1.12)
             .overlay { Sparks(trigger: light, count: 12, radius: 44, hasRing: true) }
-            .overlay { Sparks(trigger: finished, count: 12, radius: 54, delay: 0.5, hasRing: true) }
+            .overlay { Sparks(trigger: finished, count: 12, radius: 54, delay: 0.75, hasRing: true) }
             .accessibilityLabel(set.isCompleted ? "Seria \(number) wykonana" : "Odhacz serię \(number)")
             .accessibilityIdentifier("complete")
         }
@@ -465,7 +466,7 @@ struct RestBar: View {
                     }
                     .font(.subheadline)
                     .frame(minHeight: 44)
-                    ProgressBar(value: left / total).shadow(color: .forgeAccent.opacity(beat), radius: 8)
+                    ProgressBar(value: left / total, isSmooth: !(isLit && RestLight.isRunning(left: left))).shadow(color: .forgeAccent.opacity(beat), radius: 8)
                 }
                 .padding(Space.l)
                 .overlay { if isLit, RestLight.isRunning(left: left) { RestGlow(left: left) } }

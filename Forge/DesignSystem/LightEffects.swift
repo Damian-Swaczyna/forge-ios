@@ -201,18 +201,26 @@ struct Embers: View {
     }
 }
 
+private struct LightPop: ViewModifier {
+    let trigger: Int
+    let scale: Double
+    let delay: Double
+    let anchor: UnitPoint
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: 1.0, trigger: trigger) { [anchor] content, value in
+            content.scaleEffect(value, anchor: anchor)
+        } keyframes: { _ in
+            LinearKeyframe(1, duration: max(delay, 0.001))
+            CubicKeyframe(scale, duration: 0.14)
+            SpringKeyframe(1, duration: 0.42, spring: .bouncy)
+        }
+    }
+}
+
 extension View {
     /// Swells for a moment whenever `trigger` changes.
     func lightPop(_ trigger: Int, scale: Double = 1.2, delay: Double = 0, anchor: UnitPoint = .center) -> some View {
-        keyframeAnimator(initialValue: 1.0, trigger: trigger) { content, value in
-            content.scaleEffect(value, anchor: anchor)
-        } keyframes: { _ in
-            KeyframeTrack {
-                LinearKeyframe(1, duration: max(delay, 0.001))
-                CubicKeyframe(scale, duration: 0.14)
-                SpringKeyframe(1, duration: 0.42, spring: .bouncy)
-            }
-        }
+        modifier(LightPop(trigger: trigger, scale: scale, delay: delay, anchor: anchor))
     }
 }
 

@@ -146,6 +146,8 @@ struct ProgressBar: View {
     /// Counts the times the bar should flash with sparks at its end.
     var light = 0
     var sparkDelay = 0.4
+    /// Off where the value itself is already updated on every frame, because the bar would trail behind.
+    var isSmooth = true
     var body: some View {
         GeometryReader { geo in
             let filled = geo.size.width * min(max(value, 0), 1)
@@ -161,7 +163,7 @@ struct ProgressBar: View {
             }
         }
         .frame(height: 8)
-        .animation(.smooth, value: value)
+        .animation(isSmooth ? .smooth : nil, value: value)
         .accessibilityHidden(true)
     }
 }

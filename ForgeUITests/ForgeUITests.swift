@@ -119,15 +119,30 @@ final class ForgeUITests: XCTestCase {
         let save = app.buttons["Zakończ i zapisz"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         save.tap()
-        for n in 0..<5 { shot("97-light-map-\(n)") }
+        XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
+        sleep(3)
+        shot("97-light-map")
         let records = app.staticTexts["Nowe rekordy"]
         for _ in 0..<6 where !(records.exists && records.isHittable) { app.swipeUp() }
-        for n in 0..<4 { shot("98-light-record-\(n)") }
+        sleep(3)
+        shot("98-light-record")
         app.buttons["Gotowe"].firstMatch.tap()
-        sleep(1)
+        sleep(3)
 
         app.tabBars.buttons["Postępy"].tap()
+        app.buttons["Siła"].tap()
         sleep(3)
+        shot("98-light-chart")
+
+        // Copying the day onto itself doubles it, which passes the protein goal.
+        app.tabBars.buttons["Dieta"].tap()
+        app.buttons["Kopiuj cały dzień"].tap()
+        let copy = app.buttons["Kopiuj"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        copy.tap()
+        XCTAssertTrue(app.buttons["undo"].waitForExistence(timeout: 5))
+        sleep(3)
+        shot("98-light-food")
         app.tabBars.buttons["Profil"].tap()
         let toggle = app.switches["lightEffects"]
         for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
