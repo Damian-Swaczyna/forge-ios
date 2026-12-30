@@ -7,6 +7,8 @@ struct MuscleFigure: View {
     let side: BodySide
     let intensities: [MuscleGroup: Double]
     var selected: MuscleGroup?
+    /// When set, light moves down the body from this moment on and turns the muscles on as it passes.
+    var scanStart: Date?
     var onTap: ((MuscleGroup) -> Void)?
 
     var body: some View {
@@ -14,8 +16,13 @@ struct MuscleFigure: View {
             let size = geo.size
             ZStack(alignment: .topLeading) {
                 Image(Anatomy.figureName(side)).resizable().interpolation(.high)
+                if let scanStart {
+                    TimelineView(.animation) { timeline in
+                        MuscleScan(side: side, intensities: intensities, time: timeline.date.timeIntervalSince(scanStart), size: size)
+                    }
+                }
                 ForEach(Anatomy.layers(side)) { layer in
-                    tinted(layer, color: .stageAccent, size: size).opacity(intensities[layer.muscle] ?? 0)
+                    if scanStart == nil { tinted(layer, color: .stageAccent, size: size).opacity(intensities[layer.muscle] ?? 0) }
                     if selected == layer.muscle {
                         tinted(layer, color: .white, size: size).opacity(0.55).transition(.opacity)
                     }
@@ -39,11 +46,93 @@ struct MuscleFigure: View {
         }
     }
 
-    private func tinted(_ layer: AnatomyLayer, color: Color, size: CGSize) -> some View {
+    private func tinted(_ layer: AnatomyLayer, color: Color, size: CGSize) -> some View { Self.tinted(layer, color: color, size: size) }
+    fileprivate static func tinted(_ layer: AnatomyLayer, color: Color, size: CGSize) -> some View {
         Image(layer.imageName).resizable().interpolation(.high)
             .colorMultiply(color)
             .frame(width: layer.width * size.width, height: layer.height * size.height)
             .offset(x: layer.x * size.width, y: layer.y * size.height)
+    }
+}
+
+/// The muscles of one side at one moment of the scan: dark at first, then lit from head to feet, and at the end the hardest working ones flash.
+private struct MuscleScan: View {
+    let side: BodySide
+    let intensities: [MuscleGroup: Double]
+    let time: Double
+    let size: CGSize
+
+    var body: some View {
+        let top = intensities.values.max() ?? 0
+        let layers = Anatomy.layers(side).filter { (intensities[$0.muscle] ?? 0) > 0 }
+        let main = layers.filter { (intensities[$0.muscle] ?? 0) >= top - 0.01 }
+        ZStack(alignment: .topLeading) {
+            ForEach(layers) { layer in
+                let since = time - ScanTiming.hit(layer)
+                let level = intensities[layer.muscle] ?? 0
+                MuscleFigure.tinted(layer, color: .stageAccent, size: size)
+                    .opacity(ScanTiming.opacity(level, since: since))
+                    .brightness(0.25 * ScanTiming.flash(since))
+            }
+            ForEach(main) { layer in
+                let glow = max(ScanTiming.flash(time - ScanTiming.hit(layer)), ScanTiming.flash(time - ScanTiming.finale))
+                if glow > 0 {
+                    MuscleFigure.tinted(layer, color: .stageAccent, size: size).blur(radius: 7).blendMode(.screen).opacity(glow)
+                }
+            }
+            if time < ScanTiming.length { band }
+            let ring = (time - ScanTiming.finale + 0.2) / 0.62
+            if ring > 0, ring < 1 {
+                let spread = RestLight.eased(ring)
+                Ellipse().strokeBorder(Color.stageAccent, lineWidth: 2).shadow(color: .stageAccent, radius: 8)
+                    .frame(width: size.width * 1.2 * spread, height: size.height * 0.07 * spread)
+                    .position(x: size.width / 2, y: size.height * 0.96)
+                    .opacity(1 - ring)
+            }
+            let ember = (time - ScanTiming.finale - 0.05) / 1.0
+            if ember > 0, ember < 1 {
+                Embers(progress: ember, points: main.prefix(3).flatMap(Self.sides), color: .stageAccent)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// The middle of a muscle on the left and on the right side of the body.
+    private static func sides(_ layer: AnatomyLayer) -> [UnitPoint] {
+        let y = layer.y + layer.height * 0.5
+        return [UnitPoint(x: layer.x + layer.width * 0.25, y: y), UnitPoint(x: layer.x + layer.width * 0.75, y: y)]
+    }
+
+    /// Light only on the body, not on the background.
+    private var band: some View {
+        let height = size.height * 0.26, edge = ScanTiming.edge(time) * size.height
+        return LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .stageAccent.opacity(0.25), location: 0.6), .init(color: .white, location: 1)], startPoint: .top, endPoint: .bottom)
+            .frame(width: size.width, height: height)
+            .offset(y: edge - height)
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .mask { Image(Anatomy.figureName(side)).resizable() }
+    }
+}
+
+enum ScanTiming {
+    private static let start = 0.12, sweep = 0.9
+    static let finale = start + sweep + 0.2
+    static let length = start + sweep
+    /// After this the figure looks the same as without a scan.
+    static let total = finale + 1.1
+
+    /// Lower edge of the light as a fraction of the height.
+    static func edge(_ time: Double) -> Double { 0.1 + max(0, time - start) / sweep }
+    static func hit(_ layer: AnatomyLayer) -> Double { start + max(0, layer.y + layer.height * 0.4 - 0.1) * sweep }
+    static func flash(_ since: Double) -> Double {
+        guard since > 0, since < 0.55 else { return 0 }
+        return since < 0.13 ? since / 0.13 : 1 - (since - 0.13) / 0.42
+    }
+    static func opacity(_ level: Double, since: Double) -> Double {
+        guard since > 0 else { return 0 }
+        return since < 0.13 ? min(1, level + 0.45) * since / 0.13 : level + (min(1, level + 0.45) - level) * flash(since)
     }
 }
 
@@ -53,6 +142,7 @@ struct MuscleStage: View {
     var selected: MuscleGroup?
     var height: CGFloat = 400
     var showsLabels = true
+    var scanStart: Date?
     /// Adds a button that opens the 3D model.
     var onOpenModel: (() -> Void)?
     var onTap: ((MuscleGroup) -> Void)?
@@ -61,7 +151,7 @@ struct MuscleStage: View {
         HStack(alignment: .top, spacing: Space.s) {
             ForEach(BodySide.allCases) { side in
                 VStack(spacing: Space.s) {
-                    MuscleFigure(side: side, intensities: intensities, selected: selected, onTap: onTap)
+                    MuscleFigure(side: side, intensities: intensities, selected: selected, scanStart: scanStart, onTap: onTap)
                     if showsLabels { Text(side.title).font(.forgeLabel).foregroundStyle(.white.opacity(0.65)) }
                 }
                 .frame(maxWidth: .infinity)

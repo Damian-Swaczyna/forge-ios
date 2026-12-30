@@ -10,6 +10,11 @@ struct TrendChart: View {
     let format: (Double) -> String
     var height: CGFloat = 200
     @State private var selectedDate: Date?
+    @State private var drawStart: Date?
+    @State private var didDraw = false
+    @State private var landed = 0
+    private let effects = LightEffects()
+    private static let drawTime = 1.0
 
     private var points: [Sample] { samples.sorted { $0.date < $1.date } }
     private var line: [Sample] { smooth ? Trends.smoothed(points) : points }
@@ -27,7 +32,14 @@ struct TrendChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack {
-                Text(selected.map { format($0.value) } ?? points.last.map { format($0.value) } ?? "").font(.forgeNumber).monospacedDigit()
+                Group {
+                    if let drawStart, selected == nil, let curve = lineCurve {
+                        TimelineView(.animation) { timeline in Text(format(curve.value(at: moment(curve, drawStart, timeline.date)))) }.accessibilityHidden(true)
+                    } else {
+                        Text(selected.map { format($0.value) } ?? points.last.map { format($0.value) } ?? "")
+                    }
+                }
+                .font(.forgeNumber).monospacedDigit().lightPop(landed, scale: 1.18, anchor: .leading)
                 Spacer()
                 Text((selected ?? points.last)?.date.formatted(.dateTime.day().month().year()) ?? "")
                     .font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
@@ -65,8 +77,74 @@ struct TrendChart: View {
                     AxisValueLabel().foregroundStyle(Color.forgeSecondary)
                 }
             }
+            .chartPlotStyle { plot in plot.mask(alignment: .leading) { reveal } }
+            .chartOverlay { proxy in light(proxy) }
             .frame(height: height)
         }
+        // Drawn once, when it is first seen. Later changes of the range show at once.
+        .onScrollVisibilityChange(threshold: 0.5) { isVisible in
+            guard isVisible, !didDraw else { return }
+            didDraw = true
+            guard effects.isOn, lineCurve != nil else { return }
+            drawStart = .now
+            Task {
+                try? await Task.sleep(for: .seconds(Self.drawTime))
+                drawStart = nil
+                landed += 1
+            }
+        }
+    }
+
+    private var lineCurve: MonotoneCurve? { MonotoneCurve(line.map { (x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) }) }
+
+    private static func progress(_ start: Date, _ now: Date) -> Double {
+        let t = min(max(now.timeIntervalSince(start) / drawTime, 0), 1)
+        return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)
+    }
+    /// The point on the time axis that the light has reached.
+    private func moment(_ curve: MonotoneCurve, _ start: Date, _ now: Date) -> Double {
+        curve.range.lowerBound + (curve.range.upperBound - curve.range.lowerBound) * Self.progress(start, now)
+    }
+
+    /// Shows the plot up to the light. A little more room than the plot, so that no point at the edge is cut.
+    private var reveal: some View {
+        GeometryReader { geo in
+            if let drawStart {
+                TimelineView(.animation) { timeline in
+                    Rectangle().frame(width: 8 + geo.size.width * Self.progress(drawStart, timeline.date))
+                }
+            } else {
+                Rectangle()
+            }
+        }
+        .padding(-8)
+    }
+
+    private func light(_ proxy: ChartProxy) -> some View {
+        GeometryReader { geo in
+            if let frame = proxy.plotFrame, let curve = lineCurve {
+                let area = geo[frame]
+                if let drawStart {
+                    TimelineView(.animation) { timeline in
+                        if let spot = position(curve, moment(curve, drawStart, timeline.date), proxy) {
+                            Circle().fill(.white).frame(width: 11, height: 11)
+                                .shadow(color: .forgeAccent, radius: 5).shadow(color: .forgeAccent, radius: 12)
+                                .position(x: area.minX + spot.x, y: area.minY + spot.y)
+                        }
+                    }
+                }
+                if let end = position(curve, curve.range.upperBound, proxy) {
+                    Sparks(trigger: landed, count: 18, radius: 48).position(x: area.minX + end.x, y: area.minY + end.y)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func position(_ curve: MonotoneCurve, _ x: Double, _ proxy: ChartProxy) -> CGPoint? {
+        guard let left = proxy.position(forX: Date(timeIntervalSinceReferenceDate: x)), let top = proxy.position(forY: curve.value(at: x)) else { return nil }
+        return CGPoint(x: left, y: top)
     }
 }
 

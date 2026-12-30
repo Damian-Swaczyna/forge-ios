@@ -143,11 +143,21 @@ struct Chip: View {
 struct ProgressBar: View {
     let value: Double
     var color: Color = .forgeAccent
+    /// Counts the times the bar should flash with sparks at its end.
+    var light = 0
+    var sparkDelay = 0.4
     var body: some View {
         GeometryReader { geo in
+            let filled = geo.size.width * min(max(value, 0), 1)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.forgeRaised)
-                Capsule().fill(color).frame(width: geo.size.width * min(max(value, 0), 1))
+                Capsule().fill(color).frame(width: filled)
+                    .overlay {
+                        OneShot(trigger: light, duration: 0.9) { p in
+                            Capsule().fill(.white.opacity(0.35 * (1 - p))).shadow(color: color, radius: 9 * (1 - p))
+                        }
+                    }
+                    .overlay(alignment: .trailing) { Color.clear.frame(width: 1, height: 1).overlay { Sparks(trigger: light, count: 12, radius: 34, delay: sparkDelay) } }
             }
         }
         .frame(height: 8)

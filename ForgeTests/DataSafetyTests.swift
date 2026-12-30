@@ -49,6 +49,17 @@ final class DataSafetyTests {
         try #require(try s.container.mainContext.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.slug == slug })).first)
     }
     private func count<T: PersistentModel>(_ type: T.Type, _ s: AppServices) throws -> Int { try s.container.mainContext.fetchCount(FetchDescriptor<T>()) }
+    /// Version 0.7.0: settings from before the light effects have them on, and the choice is kept.
+    @Test func lightEffectsStartOnAndStayOff() throws {
+        let defaults = try #require(UserDefaults(suiteName: "forge.light.\(UUID().uuidString)"))
+        defaults.set(Data(#"{"defaultRest":120}"#.utf8), forKey: "forge.settings")
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.values.lightEffects)
+        #expect(settings.values.defaultRest == 120)
+        settings.update { $0.lightEffects = false }
+        #expect(!AppSettings(defaults: defaults).values.lightEffects)
+    }
+
     /// A running workout with these sets, nothing ticked.
     private func running(_ sets: [(Double, Int)], _ s: AppServices, slug: String = "leg-press", variant: String = "") throws -> WorkoutExercise {
         let workout = s.workouts.start(name: "Test", exercises: [try exercise(slug, s)])

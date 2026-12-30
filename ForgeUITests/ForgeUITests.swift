@@ -75,6 +75,67 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["1 trening"].waitForExistence(timeout: 10), "The workout must survive a relaunch")
     }
 
+    /// The light effects of 0.7.0: they must not cover or block anything, and one switch turns them off.
+    func testLightEffects() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.buttons["startWorkout"].tap()
+        app.buttons["Dodaj ćwiczenie"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Wyciskanie na maszynie")
+        let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
+        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        press.tap()
+        app.buttons["addPicked"].tap()
+        let weight = app.textFields["weight"].firstMatch
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        // Heavy enough for a record in any sample.
+        weight.tap()
+        weight.press(forDuration: 1.2)
+        if app.menuItems["Zaznacz wszystko"].waitForExistence(timeout: 2) { app.menuItems["Zaznacz wszystko"].tap() }
+        weight.typeText("199")
+        let reps = app.textFields["reps"].firstMatch
+        reps.tap()
+        reps.typeText("12")
+        app.buttons["Gotowe"].firstMatch.tap()
+        let ticks = app.buttons.matching(identifier: "complete")
+        let count = ticks.count
+        for n in 0..<count { ticks.element(boundBy: n).tap() }
+        shot("95-light-set")
+
+        // Down to a few seconds of rest.
+        XCTAssertTrue(app.buttons["Pomiń"].waitForExistence(timeout: 3))
+        for _ in 0..<5 { app.buttons["−15 s"].tap() }
+        sleep(8)
+        for n in 0..<8 {
+            shot("96-light-rest-\(n)")
+            usleep(600_000)
+        }
+
+        app.buttons["Zakończ"].tap()
+        let save = app.buttons["Zakończ i zapisz"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        for n in 0..<5 { shot("97-light-map-\(n)") }
+        let records = app.staticTexts["Nowe rekordy"]
+        for _ in 0..<6 where !(records.exists && records.isHittable) { app.swipeUp() }
+        for n in 0..<4 { shot("98-light-record-\(n)") }
+        app.buttons["Gotowe"].firstMatch.tap()
+        sleep(1)
+
+        app.tabBars.buttons["Postępy"].tap()
+        sleep(3)
+        app.tabBars.buttons["Profil"].tap()
+        let toggle = app.switches["lightEffects"]
+        for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertEqual(toggle.value as? String, "1", "The effects start switched on")
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        shot("99-light-switch")
+    }
+
     /// Light theme with accessibility-sized text: nothing may be cut off or unreachable.
     /// A plan day made from a past workout, edited, started, and the countdown outside of the app.
     func testPlan() {

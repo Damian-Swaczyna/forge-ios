@@ -16,6 +16,8 @@ struct WorkoutDetailView: View {
     @State private var isEditing = false
     @State private var confirmsDelete = false
     @State private var isLit = false
+    @State private var scanStart: Date?
+    private let effects = LightEffects()
     @State private var showsModel = false
     @State private var addedDay: String?
 
@@ -35,10 +37,18 @@ struct WorkoutDetailView: View {
                 }
 
                 VStack(spacing: Space.m) {
-                    MuscleStage(intensities: isLit ? settings.highlighter.byRole(loads) : [:], selected: selected, height: 420, onOpenModel: { showsModel = true }) { selected = $0 }
+                    MuscleStage(intensities: isLit ? settings.highlighter.byRole(loads) : [:], selected: selected, height: 420, scanStart: scanStart, onOpenModel: { showsModel = true }) { selected = $0 }
                     MuscleLegend()
                 }
-                .onAppear { withAnimation(.easeInOut(duration: 0.8).delay(0.2)) { isLit = true } }
+                .task {
+                    guard !isLit else { return }
+                    guard isSummary, effects.isOn else { return withAnimation(.easeInOut(duration: 0.8).delay(0.2)) { isLit = true } }
+                    // The screen first has to slide in.
+                    try? await Task.sleep(for: .seconds(0.35))
+                    (isLit, scanStart) = (true, .now)
+                    try? await Task.sleep(for: .seconds(ScanTiming.total))
+                    scanStart = nil
+                }
 
                 if totals.setsWithoutLoad > 0 {
                     Text("Objętość nie obejmuje \(Plural.sets(totals.setsWithoutLoad)) z masą ciała, bo FORGE nie zna Twojej wagi z tego dnia. Dodasz ją w Postępach.")
@@ -63,11 +73,7 @@ struct WorkoutDetailView: View {
                 SessionHealthCard(workout: workout)
 
                 if !records.isEmpty {
-                    VStack(alignment: .leading, spacing: Space.m) {
-                        SectionTitle(title: "Nowe rekordy")
-                        ForEach(records) { RecordRow(record: $0) }
-                    }
-                    .forgeCard()
+                    NewRecordsCard(records: records, isLit: isSummary && effects.isOn)
                 }
 
                 ForEach(Array(record.exercises.enumerated()), id: \.offset) { index, exercise in
@@ -190,13 +196,67 @@ struct WorkoutEditSheet: View {
     }
 }
 
+/// The records of the workout that has just ended. When the card comes into view, they are set one after another.
+private struct NewRecordsCard: View {
+    let records: [PersonalRecord]
+    let isLit: Bool
+    @State private var didPlay = false
+    @State private var landed: [UUID: Int] = [:]
+    @State private var old: Set<UUID> = []
+    @State private var charging: [UUID: Int] = [:]
+    @State private var frame = FramePulse()
+    @State private var closed = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "Nowe rekordy")
+            ForEach(records) { record in
+                RecordRow(record: record, showsOldValue: old.contains(record.id), charging: charging[record.id] ?? 0, landed: landed[record.id] ?? 0)
+            }
+        }
+        .forgeCard()
+        .overlay { LightFrame(pulse: frame) }
+        .overlay { OneShot(trigger: closed, duration: 1.1, delay: 0.3) { Embers(progress: $0, points: [0.12, 0.35, 0.6, 0.86].map { UnitPoint(x: $0, y: 0.95) }, rise: 110) } }
+        .lightPop(closed, scale: 1.018, delay: 0.3)
+        .onScrollVisibilityChange(threshold: 0.4) { isVisible in
+            guard isVisible, isLit, !didPlay else { return }
+            didPlay = true
+            Task { await play() }
+        }
+    }
+
+    private func play() async {
+        // Many records together take no longer than about four seconds.
+        let pause = min(0.2, max(0, 4 / Double(records.count) - 0.56))
+        old = Set(records.map(\.id))
+        try? await Task.sleep(for: .seconds(0.2))
+        for (n, record) in records.enumerated() {
+            charging[record.id, default: 0] += 1
+            withAnimation(.snappy(duration: 0.55)) { _ = old.remove(record.id) }
+            try? await Task.sleep(for: .seconds(0.56))
+            landed[record.id, default: 0] += 1
+            frame.draw(from: Double(n) / Double(records.count), to: Double(n + 1) / Double(records.count))
+            if n == records.count - 1 { closed += 1 }
+            try? await Task.sleep(for: .seconds(pause))
+        }
+    }
+}
+
 struct RecordRow: View {
     let record: PersonalRecord
     var showsDate = false
+    /// Shows the value before the record. When this turns off inside an animation, the digits roll to the new one.
+    var showsOldValue = false
+    var charging = 0
+    var landed = 0
     @Environment(AppSettings.self) private var settings
     var body: some View {
+        let value = showsOldValue ? record.previousValue : record.value
         HStack(spacing: Space.m) {
             Image(systemName: "trophy.fill").foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
+                .lightPop(landed, scale: 1.7)
+                .overlay { Sparks(trigger: charging, count: 16, radius: 38, duration: 0.56, path: .inward) }
+                .overlay { Sparks(trigger: landed, count: 18, radius: 58, hasRing: true) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.exerciseName).font(.subheadline.weight(.medium))
                 Text(showsDate ? "\(record.metric.title), \(record.date.formatted(.dateTime.day().month()))" : record.metric.title)
@@ -204,11 +264,15 @@ struct RecordRow: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                Text(settings.text(record.value, metric: record.metric)).font(.headline).monospacedDigit()
+                Text(settings.text(value, metric: record.metric)).font(.headline).monospacedDigit()
+                    .contentTransition(.numericText(value: value))
+                    .lightPop(landed, scale: 1.4, anchor: .trailing)
                 Text("+\(settings.text(record.value - record.previousValue, metric: record.metric))")
                     .font(.footnote).monospacedDigit().foregroundStyle(Color.forgeAccentText)
+                    .opacity(showsOldValue ? 0 : 1)
             }
         }
+        .background { LightSweep(trigger: landed, strength: 0.4).padding(.horizontal, -Space.s).padding(.vertical, -6) }
         .accessibilityElement(children: .combine)
     }
 }

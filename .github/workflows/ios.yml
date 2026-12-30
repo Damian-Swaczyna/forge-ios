@@ -36,7 +36,7 @@ jobs:
           import json, os, re
           # Every UI test has to be in one of the parts. The first one also runs the unit tests.
           parts = ["unit testAssistantAndGymHelpers testLogWorkoutAndRelaunch testLightThemeWithLargeText testPlan",
-                   "testScreensWithSampleData testAppleHealth testBackup testAppLock",
+                   "testScreensWithSampleData testAppleHealth testBackup testAppLock testLightEffects",
                    "testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos testWorkoutSafety"]
           # [only testA testB] in the commit message limits the UI tests to those. The unit tests always run.
           only = re.search(r"\[only ([A-Za-z ]+)\]", os.environ["MESSAGE"] or "")

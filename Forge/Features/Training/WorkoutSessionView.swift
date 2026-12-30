@@ -195,8 +195,12 @@ struct ExerciseCard: View {
     @State private var variantText = ""
     @State private var asksForStep = false
     @State private var stepText = ""
+    @State private var frame = FramePulse()
+    @State private var finished = 0
+    private let effects = LightEffects()
 
     var body: some View {
+        let ticked = item.orderedSets.count(where: \.isCompleted)
         let previous = store.previousPerformance(of: item.exerciseSlug, kind: item.kind, variant: item.variant, before: workout)
         VStack(alignment: .leading, spacing: Space.m) {
             HStack(alignment: .top) {
@@ -257,7 +261,7 @@ struct ExerciseCard: View {
                 ForEach(sets) { set in
                     let index = sets.prefix { $0.id != set.id }.filter { !$0.isWarmup }.count
                     SetRow(set: set, kind: item.kind, number: index + 1, isPerSide: item.isPerSide,
-                           hint: previous.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil })
+                           hint: previous.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil }, finished: finished)
                     if set.id == next?.id { QuickBar(set: set, item: item) }
                 }
             }
@@ -269,6 +273,14 @@ struct ExerciseCard: View {
             Button { withAnimation(.snappy) { store.addSet(to: item) } } label: { Label("Dodaj serię", systemImage: "plus") }.buttonStyle(.forgeSecondary)
         }
         .forgeCard()
+        .overlay { LightFrame(pulse: frame, delay: 0.1) }
+        .lightPop(finished, scale: 1.015, delay: 0.45)
+        .onChange(of: ticked) { old, new in
+            let all = item.orderedSets.count
+            guard new > old, all > 0, workout.endedAt == nil, effects.isOn else { return }
+            frame.draw(from: Double(new - 1) / Double(all), to: Double(new) / Double(all))
+            if new == all { finished += 1 }
+        }
         .confirmationDialog("Usunąć ćwiczenie z treningu?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
             Button("Usuń", role: .destructive) { withAnimation(.snappy) { store.remove(item) } }
         } message: { Text("Odhaczone serie tego ćwiczenia też znikną.") }
@@ -337,9 +349,13 @@ struct SetRow: View {
     let number: Int
     let isPerSide: Bool
     let hint: SetRecord?
+    /// Counts the times the whole exercise got done.
+    var finished = 0
     @Environment(WorkoutStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @State private var rejected = 0
+    @State private var light = 0
+    private let effects = LightEffects()
 
     var body: some View {
         HStack(spacing: Space.s) {
@@ -388,9 +404,13 @@ struct SetRow: View {
                     .background(set.isCompleted ? Color.forgeAccent : Color.forgeRaised, in: .rect(cornerRadius: Space.smallRadius))
             }
             .buttonStyle(.plain)
+            .lightPop(light, scale: 1.12)
+            .overlay { Sparks(trigger: light, count: 12, radius: 44, hasRing: true) }
+            .overlay { Sparks(trigger: finished, count: 12, radius: 54, delay: 0.5, hasRing: true) }
             .accessibilityLabel(set.isCompleted ? "Seria \(number) wykonana" : "Odhacz serię \(number)")
             .accessibilityIdentifier("complete")
         }
+        .overlay { LightSweep(trigger: light, isReversed: true, strength: 0.55) }
         .sensoryFeedback(.impact, trigger: set.isCompleted) { _, new in new }
         .sensoryFeedback(.error, trigger: rejected)
     }
@@ -402,6 +422,7 @@ struct SetRow: View {
             if kind == .timed, set.seconds == 0 { set.seconds = hint.seconds }
         }
         withAnimation(.snappy) { if !store.toggle(set) { rejected += 1 } }
+        if set.isCompleted, effects.isOn { light += 1 }
     }
 
     private func field(_ label: String, unit: String, value: Double, placeholder: String, decimals: Int, maximum: Double,
@@ -419,16 +440,21 @@ struct SetRow: View {
 /// Countdown between sets.
 struct RestBar: View {
     @Environment(WorkoutStore.self) private var store
+    private let effects = LightEffects()
     var body: some View {
         if let rest = store.rest {
-            TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
+            let isLit = effects.isOn
+            TimelineView(RestSchedule(endsAt: rest.endsAt, isLit: isLit)) { timeline in
                 let left = rest.endsAt.timeIntervalSince(timeline.date)
                 let total = max(1, rest.endsAt.timeIntervalSince(rest.startedAt))
+                let beat = isLit ? RestLight.beat(left: left) : 0
                 VStack(spacing: Space.s) {
                     HStack(spacing: Space.m) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(left > 0 ? "Przerwa" : "Czas na serię").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
                             Text(NumberText.duration(Int(left.rounded(.up)))).font(.forgeNumber).monospacedDigit()
+                                .foregroundStyle(beat > 0.5 ? Color.forgeAccentText : Color.forgeText)
+                                .scaleEffect(1 + 0.3 * beat, anchor: .leading)
                         }
                         Spacer()
                         // Whole 44-point fields, easy to hit between sets.
@@ -438,15 +464,32 @@ struct RestBar: View {
                     }
                     .font(.subheadline)
                     .frame(minHeight: 44)
-                    ProgressBar(value: left / total)
+                    ProgressBar(value: left / total).shadow(color: .forgeAccent.opacity(beat), radius: 8)
                 }
+                .padding(Space.l)
+                .overlay { if isLit, RestLight.isRunning(left: left) { RestGlow(left: left) } }
                 .sensoryFeedback(.success, trigger: left <= 0) { _, done in done }
             }
-            .padding(Space.l)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: Space.radius))
             .padding(.horizontal, Space.m)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+}
+
+/// The light on the countdown at one moment.
+private struct RestGlow: View {
+    let left: Double
+    var body: some View {
+        let after = -left
+        ZStack {
+            if after > 0, after < 0.65 { SweepBand(progress: after / 0.65, strength: 0.4).clipShape(.rect(cornerRadius: Space.radius)) }
+            LightOutline(end: RestLight.frame(left: left), flare: after > 0 ? max(0, 1 - after / 0.6) : 0)
+                .opacity(after > 0 ? min(1, max(0, (RestLight.afterglow - after) / 0.5)) : 1)
+            if after > 0, after < 1.2 { Embers(progress: after / 1.2, points: [0.1, 0.3, 0.5, 0.7, 0.9].map { UnitPoint(x: $0, y: 0.94) }, rise: 90) }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

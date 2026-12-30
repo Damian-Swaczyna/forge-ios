@@ -82,6 +82,8 @@ final class AppSettings {
         var weightUnit: WeightUnit = .kg
         var lengthUnit: LengthUnit = .cm
         var theme: AppTheme = .dark
+        /// Light around sets, records, the rest countdown and charts.
+        var lightEffects = true
         var didOnboard = false
         var cards: [DashboardCard] = DashboardCard.allCases
         var weighting = MuscleWeighting()
