@@ -92,3 +92,18 @@ Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 - [ ] Trening z Apple Zdrowia pokazuje kalorie aktywne i razem. Liczby zgadzają się z aplikacją Kondycja. Jeśli „razem” nie ma, Apple nie podało kalorii spoczynkowych.
 - [ ] Wyszukaj „biceps curl”, „seated triceps press”, „rear delt”, „iso lateral” i „arm down”: są w katalogu i mają animację.
 - [ ] Dzień przed końcem 7 dni od instalacji przychodzi powiadomienie „Odnów FORGE w Sideloadly”, a na ekranie Start jest karta z tą samą godziną co w Sideloadly.
+
+## 14. Nowości 0.6.1
+- [ ] Profil › Blokada i podgląd: włącz blokadę. iPhone pyta o Face ID, a po zamknięciu i otwarciu FORGE pyta ponownie.
+- [ ] Zasłoń twarz: po nieudanym Face ID można wpisać kod iPhone'a. Anulowanie zostawia blokadę i przycisk „Odblokuj”.
+- [ ] Przełącznik aplikacji pokazuje tylko napis FORGE, także z otwartymi zdjęciami sylwetki i w trakcie treningu.
+- [ ] Z włączoną blokadą zacznij przerwę i zablokuj iPhone'a. Odliczanie i powiadomienie o końcu przerwy działają, a po odblokowaniu trening trwa dalej.
+- [ ] Zrób kopię, zapisz ją w iCloud Drive. FORGE pisze „sprawdzona”, a plik widać na innym urządzeniu.
+- [ ] Udostępnij kopię przez AirDrop. FORGE pisze, że nie wie, dokąd plik trafił.
+- [ ] Otwórz „Przywróć z kopii” z tym plikiem: liczby się zgadzają, a po przywróceniu nic się nie podwoiło.
+- [ ] Przypomnienie o kopii przychodzi raz, o 18:00. Dotknięcie otwiera tworzenie kopii.
+- [ ] Usuń serię i wpis posiłku, dotknij „Cofnij”. Po 15 sekundach przycisk znika.
+- [ ] Wpisz serię bez odhaczenia i zakończ trening. Sprawdź wszystkie trzy odpowiedzi.
+- [ ] Ustaw skok ciężaru maszyny. Przyciski plus i minus oraz podpowiedź go używają, także na zegarku.
+- [ ] Ćwiczenie z seriami po 13 i więcej powtórzeń ma wykres „Powtórzenia przy ciężarze”.
+- [ ] Apple Zdrowie: połącz, potem wyłącz zgodę w Ustawieniach i zsynchronizuj. Treningi w FORGE zostają.
