@@ -129,6 +129,9 @@ final class ForgeUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(3)
         shot("64-countdown-outside")
+        // The first time, a busy simulator needs a while to start the widget that draws it.
+        sleep(20)
+        shot("67-countdown-later")
         let island = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03))
         island.press(forDuration: 1.2)
         sleep(1)
