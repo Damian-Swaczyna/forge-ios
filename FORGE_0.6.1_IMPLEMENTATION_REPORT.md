@@ -5,7 +5,9 @@
 - Gałąź `claude/project-thread-fe0j4d`, commit `b6c43b5`, bez niezatwierdzonych zmian. Na tej samej gałęzi powstaje 0.6.1.
 - Wersja 0.6.0, build 8. Wszystkie zmiany 0.6.0 są w repozytorium.
 - Testy `ForgeCore` na Linuksie: 138 z 138 przechodzi.
-- Kompilacja iOS i watchOS wersji 0.6.0: jeszcze bez wyniku. Jedyny błąd z pierwszej próby (`NutritionProgress.swift`) jest poprawiony w `c9fbe44`, ale GitHub nie przydzielił potem Maca.
+- Kompilacja 0.6.0 na iOS i watchOS (symulator, Xcode 26.6, commit `a695474`): przechodzi.
+- Testy aplikacji 0.6.0: 74 z 74 przechodzi, do tego rysowanie ćwiczeń. Test ekranowy `testFoodLookup`, który nie przechodził w 0.5.0, przechodzi.
+- Test ekranowy `testPlan` zatrzymał się na błędzie w samym teście: szukał napisu „Serie: 3", a to etykieta przełącznika ilości. Ekran był poprawny. Test poprawiony, warunek bez zmian.
 
 Problemy z audytu sprawdzone w kodzie:
 
@@ -18,3 +20,64 @@ Problemy z audytu sprawdzone w kodzie:
 | Postęp liczony tylko z serii do 12 powtórzeń | nadal jest |
 | Skok ciężaru zgadywany, bez ustawienia dla maszyny | nadal jest |
 | „Zmiana siły" mieszała różne maszyny | poprawione w `b6c43b5` |
+
+## 2. Wdrożone funkcje
+
+| Funkcja | Gdzie w kodzie |
+|---|---|
+| Przypomnienie o kopii: domyślnie co tydzień, do wyboru co 2 tygodnie lub co 30 dni, do wyłączenia | `BackupFrequency`, `BackupReminder.isDue`, `BackupReminder.nextNotice` (ForgeCore), `NotificationService.syncBackup`, `NotificationSettingsView`, `BackupReminderCard` |
+| Przejście z powiadomienia i z karty prosto do tworzenia kopii | `AppRouter.isMakingBackup`, `NotificationPresenter.userNotificationCenter(_:didReceive:)` |
+| Sprawdzenie zapisanego pliku i informacja o wyniku | `BackupService.isSame(_:as:)`, `BackupCheck`, `CreateBackupView.finish`, `DataView` |
+| Zapis do Plików i iCloud Drive albo systemowe udostępnianie | `CreateBackupView`, `ShareSheet` |
+| Blokada Face ID, Touch ID lub kodem | `AppLock`, `SystemOwnerCheck`, `LockSettingsView` |
+| Zasłona w przełączniku aplikacji | `PrivacyCover`, `LockWindow` |
+| Cofnięcie usuniętej serii i wpisu posiłku przez 15 sekund | `WorkoutStore.deleteWithUndo`, `undoDelete`, `NutritionStore.delete`, `restore(_:)`, `UndoBar` |
+| Pytanie o wpisane, a nieodhaczone serie | `WorkoutSessionView`, `WorkoutStore.unticked`, `finish(keepingUnticked:)` |
+| Analiza serii powyżej 12 powtórzeń | `StrengthAnalytics.repsAtWeights`, `compare`, `lastChange`, `suggestedMetric`, `StrengthTrend`, `TrainingStatistics.repGains`, `StrengthProgressCard` |
+| Skok ciężaru dla maszyny | `WeightSteps`, `Coach.nextStep(machineStep:)`, `WorkoutStore.setWeightStep`, menu ćwiczenia w `ExerciseCard` |
+
+## 3. Naprawione błędy
+
+- „Zmiana siły" łączyła wyniki różnych maszyn (`TrainingStatistics.gains`).
+- Pełna synchronizacja z Apple Zdrowiem mogła usunąć z FORGE kopie treningów innych aplikacji, gdy po cofnięciu zgody iOS oddawał tylko treningi nagrane przez FORGE. Teraz brak treningu liczy się jako usunięcie tylko dla źródeł, które są w odpowiedzi (`HealthSync.store`).
+- Treningu, w którym wszystko było wpisane, a nic nie odhaczone, nie dało się zakończyć. Teraz można zachować wpisane serie.
+- Lżejszy ciężar liczony po przerwie mógł być mniejszy od skoku i przez to nie do ustawienia. Teraz schodzi się od ciężaru, który był naprawdę użyty (`Coach.lighter`).
+
+## 4. Baza danych i migracja
+
+Schemat bazy się nie zmienił (nadal `ForgeSchemaV5`), więc 0.6.1 nie potrzebuje migracji. Skoki ciężaru, częstotliwość przypomnień i blokada są w ustawieniach (`AppSettings.Values`). Starsze ustawienia dostają dla nich wartości domyślne. Skoki ciężaru trafiają do kopii. Blokada, zasłona i data ostatniej kopii zostają na danym telefonie i kopia ich nie przenosi.
+
+Przejście ze starszych wersji bazy (1, 3, 4 i plik zapisany przez 0.5.0) sprawdzają istniejące testy.
+
+## 5. Kopie zapasowe
+
+- Szyfrowanie bez zmian: AES-256-GCM, klucz z hasła przez PBKDF2 (600 000 powtórzeń). FORGE nie zapisuje hasła.
+- Kopię zawsze robi się ręcznie, bo wymaga hasła. FORGE niczego nie wysyła sam.
+- Zaraz po zaszyfrowaniu FORGE otwiera plik i sprawdza, czy da się go przywrócić. Po zapisaniu porównuje skrót SHA-256 pliku w wybranym miejscu z przygotowaną kopią. Jeśli się różnią, kopia się nie liczy.
+- Trzy wyniki: „sprawdzona", „nie udało się sprawdzić" (miejsce nie pozwala odczytać pliku) i „udostępniona, bez sprawdzenia" (iOS nie mówi, dokąd plik trafił).
+- Powiadomienie jest jedno, o 18:00, pod stałym identyfikatorem. Termin zależy od ostatniej kopii, a nie od otwierania aplikacji. Zignorowane wraca dopiero po kolejnym okresie.
+
+## 6. Blokada i zasłona
+
+- Tożsamość sprawdza iOS (`LAPolicy.deviceOwnerAuthentication`), więc gdy Face ID nie działa, zostaje kod iPhone'a. FORGE dostaje tylko odpowiedź i nie zapisuje danych biometrycznych.
+- Po uruchomieniu blokada pyta zawsze. Po powrocie od razu, po minucie, 5 minutach, 15 minutach lub godzinie.
+- Włączenie i wyłączenie też wymaga potwierdzenia. Bez kodu w iPhonie blokady nie da się włączyć. Gdy kod zostanie usunięty później, blokada się wyłącza, żeby nie odciąć od danych.
+- Zasłona leży w osobnym oknie nad arkuszami i nad treningiem. Jest domyślnie włączona i można ją wyłączyć.
+- Blokada zasłania tylko ekran. Licznik przerwy, powiadomienia, zegarek i Apple Zdrowie działają poza widokami.
+- Ograniczenie: ekran awarii bazy danych (`DatabaseErrorView`) pojawia się przed blokadą.
+
+## 7. Cofanie
+
+Cofnąć można ostatnio usuniętą serię i ostatnio usunięty wpis, przez 15 sekund. Wraca ten sam identyfikator, miejsce, czas i wszystkie wartości, a drugie cofnięcie nic nie robi. Gdy z wpisem zniknął cały posiłek, wraca razem z nim. Statystyki i rekordy są zawsze liczone od nowa z zapisanych treningów.
+
+## 8. Siła
+
+- Szacowany 1RM (Epley) nadal tylko do 12 powtórzeń.
+- „Powtórzenia przy ciężarze" to rzeczywiste wyniki przy jednym ciężarze na jednej maszynie. Wykres wybiera tę miarę sam, gdy szacunek obejmuje mniej niż połowę treningów. Pod szacunkiem widać, ile treningów pomija.
+- Ostatnie dwa treningi porównuje najcięższa seria: 40 kg × 15 → 40 kg × 17 to poprawa. Więcej kilogramów przy mniejszej liczbie powtórzeń dostaje „nie da się wprost porównać".
+- Asystent ocenia trend z tych powtórzeń, gdy nie ma dość szacunków. Potrzebuje 6 treningów, w których dany ciężar był najcięższy.
+- Inna maszyna, wariant lub sposób wykonania nigdy nie wchodzi do porównania. Za mało danych daje komunikat, a nie wynik.
+
+## 9. Maszyny
+
+Skok ustawia się w menu ćwiczenia w trakcie treningu, osobno dla każdej maszyny, z listy albo własną wartość. Można go zmienić i usunąć. Używają go podpowiedź kolejnego ciężaru, przyciski plus i minus, zegarek i asystent. Zapisane ciężary się nie zmieniają. Bez ustawienia FORGE używa skoku widocznego w historii, a potem zwykłego. Gdy ciężar nie pasuje do zwykłego skoku (na przykład 48,4 kg), podpowiedź mówi, żeby wziąć najbliższy ciężar maszyny.

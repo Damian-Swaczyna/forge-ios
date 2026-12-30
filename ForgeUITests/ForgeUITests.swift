@@ -106,7 +106,7 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(press.waitForExistence(timeout: 5))
         press.tap()
         app.buttons["addPicked"].tap()
-        XCTAssertTrue(app.staticTexts["Serie: 3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.steppers["Serie: 3"].waitForExistence(timeout: 5))
         shot("61-plan-day")
         app.buttons["Gotowe"].firstMatch.tap()
         sleep(1)
