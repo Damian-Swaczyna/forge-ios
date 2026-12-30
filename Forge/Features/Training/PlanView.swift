@@ -227,10 +227,13 @@ private struct PlanItemCard: View {
     let onMove: (Int) -> Void
     let onRemove: () -> Void
 
+    private var kind: ExerciseKind { ExerciseKind(rawValue: item.kindRaw) ?? .weighted }
+    private func text(_ value: Int) -> String {
+        kind == .cardio ? NumberText.duration(value) : "\(value) \(kind == .timed ? "s" : "powt.")"
+    }
+
     var body: some View {
-        let kind = ExerciseKind(rawValue: item.kindRaw) ?? .weighted
         let step = kind == .cardio ? 60 : kind == .timed ? 5 : 1, top = kind == .cardio ? 36_000 : kind == .timed ? 3600 : 100
-        func text(_ value: Int) -> String { kind == .cardio ? NumberText.duration(value) : "\(value) \(kind == .timed ? "s" : "powt.")" }
         VStack(alignment: .leading, spacing: Space.s) {
             HStack {
                 Text(item.exerciseName).font(.headline)
