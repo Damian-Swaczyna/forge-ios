@@ -7,6 +7,7 @@ struct NutritionView: View {
     @State private var dayKey = DayKey.key(for: .now)
     @State private var isAdding = false
     @State private var copied: [UUID]?
+    @State private var deleted: NutritionStore.DeletedEntry?
     @Environment(\.modelContext) private var context
 
     private var day: Date { DayKey.date(from: dayKey) ?? .now }
@@ -24,16 +25,33 @@ struct NutritionView: View {
                         .disabled(isToday).opacity(isToday ? 0.3 : 1).accessibilityLabel("Następny dzień")
                 }
                 .tint(Color.forgeAccentText)
-                DayNutrition(dayKey: dayKey) { ids, key in
+                DayNutrition(dayKey: dayKey, onCopied: { ids, key in
                     copied = ids.isEmpty ? nil : ids
                     dayKey = key
-                }.id(dayKey)
+                }, onDeleted: { entry in withAnimation(.snappy) { deleted = entry } }).id(dayKey)
                 if let copied { undoBar(copied) }
                 Button { isAdding = true } label: { Label("Dodaj jedzenie", systemImage: "plus") }.buttonStyle(.forgePrimary)
                 WeekCaloriesCard().id(router.today)
                 NavigationLink { NutritionHistoryView() } label: { Label("Historia i wykresy", systemImage: "chart.bar.xaxis") }.buttonStyle(.forgeSecondary)
             }
             .padding(Space.l)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let deleted {
+                UndoBar(text: "Usunięto: \(deleted.name).") {
+                    withAnimation(.snappy) {
+                        NutritionStore(context: context).restore(deleted)
+                        dayKey = deleted.dayKey
+                        self.deleted = nil
+                    }
+                }
+                .forgeCard(padding: Space.m)
+                .padding(.horizontal, Space.l).padding(.bottom, Space.s)
+                .task(id: deleted.id) {
+                    guard (try? await Task.sleep(for: NutritionStore.undoTime)) != nil else { return }
+                    withAnimation(.snappy) { self.deleted = nil }
+                }
+            }
         }
         .forgeScreen()
         .navigationTitle("Dieta")
@@ -43,14 +61,9 @@ struct NutritionView: View {
     }
 
     private func undoBar(_ ids: [UUID]) -> some View {
-        HStack {
-            Text("Skopiowano \(Plural.text(ids.count, "wpis", "wpisy", "wpisów")).").font(.subheadline)
-            Spacer()
-            Button("Cofnij") {
-                NutritionStore(context: context).undoCopy(ids)
-                copied = nil
-            }
-            .font(.subheadline.weight(.semibold)).tint(Color.forgeAccentText).frame(minHeight: 44)
+        UndoBar(text: "Skopiowano \(Plural.text(ids.count, "wpis", "wpisy", "wpisów")).") {
+            NutritionStore(context: context).undoCopy(ids)
+            copied = nil
         }
         .forgeCard(padding: Space.m)
     }
@@ -67,10 +80,12 @@ private struct DayNutrition: View {
     private let dayKey: Int
     /// The new entries and the day they went to.
     private let onCopied: ([UUID], Int) -> Void
+    private let onDeleted: (NutritionStore.DeletedEntry) -> Void
 
-    init(dayKey: Int, onCopied: @escaping ([UUID], Int) -> Void) {
+    init(dayKey: Int, onCopied: @escaping ([UUID], Int) -> Void, onDeleted: @escaping (NutritionStore.DeletedEntry) -> Void) {
         self.dayKey = dayKey
         self.onCopied = onCopied
+        self.onDeleted = onDeleted
         _meals = Query(filter: #Predicate { $0.dayKey == dayKey }, sort: \.order)
     }
 
@@ -133,7 +148,7 @@ private struct DayNutrition: View {
             }
             .forgeCard()
         }
-        .sheet(item: $editing) { EntryEditor(entry: $0) }
+        .sheet(item: $editing) { EntryEditor(entry: $0, onDeleted: onDeleted) }
         .sheet(item: $copying) { source in
             CopySheet(source: source) { target in onCopied(store.copy(source.meals, to: target), DayKey.key(for: target)) }
         }
@@ -240,6 +255,7 @@ private struct WeekCaloriesCard: View {
 
 private struct EntryEditor: View {
     let entry: FoodEntry
+    let onDeleted: (NutritionStore.DeletedEntry) -> Void
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var amount = 0.0
@@ -263,7 +279,7 @@ private struct EntryEditor: View {
                 }
                 Button("Usuń wpis", role: .destructive) {
                     dismiss()
-                    NutritionStore(context: context).delete(entry)
+                    if let deleted = NutritionStore(context: context).delete(entry) { onDeleted(deleted) }
                 }
             }
             .forgeScreen()

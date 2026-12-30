@@ -32,8 +32,9 @@ struct DataView: View {
                 Button { isCreating = true } label: { Label("Utwórz kopię danych", systemImage: "lock.doc") }.accessibilityIdentifier("createBackup")
                 Button { isImporting = true } label: { Label("Przywróć z kopii", systemImage: "square.and.arrow.down") }.accessibilityIdentifier("restoreBackup")
                 LabeledContent("Ostatnia kopia", value: settings.values.lastBackup?.formatted(.dateTime.day().month().year().hour().minute()) ?? "jeszcze nie było")
+                if settings.values.lastBackup != nil, let check = settings.values.lastBackupCheck { LabeledContent("Zapisany plik", value: check.text) }
             } header: { Text("Kopia") } footer: {
-                Text("Zaszyfrowany plik z całym FORGE: profil, treningi, ćwiczenia, pomiary, suplementy, dieta, zdjęcia sylwetki i ustawienia. Dane z Apple Zdrowia wrócą po ponownym połączeniu. Usunięcie aplikacji usuwa dane z iPhone'a, więc trzymaj kopię w innym miejscu, na przykład w iCloud Drive lub na komputerze.")
+                Text("Zaszyfrowany plik z całym FORGE: profil, treningi, ćwiczenia, pomiary, suplementy, dieta, zdjęcia sylwetki i ustawienia. Dane z Apple Zdrowia wrócą po ponownym połączeniu. Usunięcie aplikacji usuwa dane z iPhone'a, więc trzymaj kopię w innym miejscu, na przykład w iCloud Drive lub na komputerze. Kopia tylko na tym iPhonie nie pomoże, gdy go stracisz. Jak często przypominać, ustawisz w Powiadomieniach.")
             }
             Section {
                 Button(action: exportCSV) { Label("Eksportuj treningi do CSV", systemImage: "tablecells") }
@@ -84,7 +85,7 @@ struct PickedBackup: Identifiable {
 
 /// Password, encryption, saving, confirmation.
 struct CreateBackupView: View {
-    private enum Stage: Equatable { case password, working, ready, saved(String) }
+    private enum Stage: Equatable { case password, working, ready, checking, saved(String, BackupCheck) }
     static let minimumLength = 8
 
     @Environment(\.modelContext) private var context
@@ -97,6 +98,7 @@ struct CreateBackupView: View {
     @State private var error: String?
     @State private var document: ExportDocument?
     @State private var isExporting = false
+    @State private var isSharing = false
 
     private var isValid: Bool { password.count >= Self.minimumLength && password == repeated }
 
@@ -112,24 +114,49 @@ struct CreateBackupView: View {
                     }
                 case .ready:
                     Text("Kopia jest gotowa, ale jeszcze nie jest zapisana.")
-                    Button("Wybierz miejsce i zapisz") { isExporting = true }.buttonStyle(.forgePrimary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                case .saved(let name):
+                    if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.forgeDanger) }
+                    Section {
+                        Button("Zapisz w Plikach lub iCloud Drive") { isExporting = true }.buttonStyle(.forgePrimary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                    }
+                    Section {
+                        Button("Udostępnij, na przykład przez AirDrop") { isSharing = true }.buttonStyle(.forgeSecondary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear).accessibilityIdentifier("shareBackup")
+                    } footer: { Text("Wybierz miejsce poza tym iPhone'em. Plik jest zaszyfrowany Twoim hasłem.") }
+                case .checking:
+                    HStack(spacing: Space.m) {
+                        ProgressView()
+                        Text("Sprawdzam zapisany plik…")
+                    }
+                case .saved(let name, let check):
                     Label("Kopia zapisana", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Color.forgeAccentText).accessibilityIdentifier("backupSaved")
                     Text(name).font(.footnote).foregroundStyle(Color.forgeSecondary)
+                    switch check {
+                    case .verified: Text("FORGE otworzył zaszyfrowany plik i sprawdził, że w wybranym miejscu jest taki sam.")
+                    case .unchecked: Text("Plik był sprawdzony przed zapisaniem, ale z wybranego miejsca nie udało się go odczytać. Zajrzyj tam i upewnij się, że jest.")
+                    case .shared: Text("Plik był sprawdzony przed udostępnieniem. iOS nie mówi, gdzie trafił, więc upewnij się, że dotarł.")
+                    }
                     Text("Zapamiętaj hasło albo zapisz je w menedżerze haseł. Bez niego nikt nie otworzy tego pliku, FORGE też nie.")
                 }
             }
             .forgeScreen()
             .navigationTitle("Kopia danych")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(isSaved ? "Gotowe" : "Anuluj") { dismiss() }.disabled(stage == .working) } }
-            .interactiveDismissDisabled(stage == .working)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(isSaved ? "Gotowe" : "Anuluj") { dismiss() }.disabled(isBusy) } }
+            .interactiveDismissDisabled(isBusy)
             .fileExporter(isPresented: $isExporting, document: document, contentTypes: [.forgeBackup], defaultFilename: "FORGE \(BackupService.stamp)", onCompletion: finish) {}
+            .sheet(isPresented: $isSharing) {
+                if let document {
+                    ShareSheet(url: document.url) { completed in
+                        isSharing = false
+                        if completed { done(document.url.lastPathComponent, .shared) }
+                    }
+                }
+            }
             .onDisappear(perform: ExportFolder.empty)
         }
         .tint(Color.forgeAccentText)
     }
 
+    private var isBusy: Bool { stage == .working || stage == .checking }
     private var isSaved: Bool { if case .saved = stage { true } else { false } }
 
     @ViewBuilder private var form: some View {
@@ -180,13 +207,41 @@ struct CreateBackupView: View {
     private func finish(_ result: Result<URL, any Error>) {
         switch result {
         case .success(let url):
-            settings.update { $0.lastBackup = .now }
-            stage = .saved(url.lastPathComponent)
-            document = nil
-            ExportFolder.empty()
+            guard let prepared = document?.url else { return }
+            error = nil
+            stage = .checking
+            Task {
+                switch await Task.detached(priority: .userInitiated, operation: { BackupService.isSame(url, as: prepared) }).value {
+                case true?: done(url.lastPathComponent, .verified)
+                case nil: done(url.lastPathComponent, .unchecked)
+                case false?:
+                    // Nothing counts as a copy here, so the reminder stays as well.
+                    error = "Zapisany plik różni się od przygotowanej kopii. Zapisz go jeszcze raz, najlepiej w innym miejscu."
+                    stage = .ready
+                }
+            }
         case .failure(let error): self.error = "Nie udało się zapisać kopii. \(error.localizedDescription)"
         }
     }
+
+    private func done(_ name: String, _ check: BackupCheck) {
+        settings.update { ($0.lastBackup, $0.lastBackupCheck, $0.backupSnoozedUntil) = (.now, check, nil) }
+        stage = .saved(name, check)
+        document = nil
+        ExportFolder.empty()
+    }
+}
+
+/// The share sheet of iOS. `ShareLink` doesn't tell whether anything was shared.
+private struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    let onEnd: (Bool) -> Void
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, completed, _, _ in onEnd(completed) }
+        return controller
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// Password, check of the whole file, summary, and only then the database.

@@ -36,6 +36,19 @@ extension View {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }
 
+/// What was just done, with a way back.
+struct UndoBar: View {
+    let text: String
+    let action: () -> Void
+    var body: some View {
+        HStack {
+            Text(text).font(.subheadline)
+            Spacer()
+            Button("Cofnij", action: action).font(.subheadline.weight(.semibold)).tint(Color.forgeAccentText).frame(minHeight: 44).accessibilityIdentifier("undo")
+        }
+    }
+}
+
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {

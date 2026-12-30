@@ -118,6 +118,7 @@ struct StrengthProgressCard: View {
     @Environment(AppSettings.self) private var settings
     @State private var choice: StrengthMetric?
     @State private var chosenVariant: String?
+    @State private var chosenWeight: Double?
 
     /// Machines used for this exercise, latest first.
     private var variants: [String] {
@@ -128,9 +129,12 @@ struct StrengthProgressCard: View {
     var body: some View {
         let variants = variants
         let variant = chosenVariant ?? variants.first ?? ""
+        let sessions = store.sessions(from: range.start(from: .now))
         let metrics = kind.metrics(bodyweightFraction: bodyweightFraction)
-        let metric = choice.flatMap { metrics.contains($0) ? $0 : nil } ?? metrics[0]
-        let points = StrengthAnalytics.progression(metric, exerciseID: slug, variant: variant, sessions: store.sessions(from: range.start(from: .now)))
+        let metric = choice.flatMap { metrics.contains($0) ? $0 : nil } ?? StrengthAnalytics.suggestedMetric(kind: kind, bodyweightFraction: bodyweightFraction, exerciseID: slug, variant: variant, sessions: sessions)
+        let weights = metric == .repsAtWeight ? StrengthAnalytics.repsAtWeights(exerciseID: slug, variant: variant, sessions: sessions) : []
+        let series = weights.first { $0.weightKg == chosenWeight } ?? weights.first
+        let points = metric == .repsAtWeight ? series?.points ?? [] : StrengthAnalytics.progression(metric, exerciseID: slug, variant: variant, sessions: sessions)
         VStack(alignment: .leading, spacing: Space.m) {
             HStack {
                 SectionTitle(title: "Postęp")
@@ -145,20 +149,48 @@ struct StrengthProgressCard: View {
                 Picker("Maszyna", selection: Binding(get: { variant }, set: { chosenVariant = $0 })) { ForEach(variants, id: \.self) { Text($0.isEmpty ? "Bez nazwy maszyny" : $0).tag($0) } }
                     .tint(Color.forgeAccentText)
             }
+            if weights.count > 1, let series {
+                Picker("Ciężar", selection: Binding(get: { series.weightKg }, set: { chosenWeight = $0 })) {
+                    ForEach(weights) { Text("\(settings.weight($0.weightKg, decimals: 2)), \(Plural.workouts($0.points.count))").tag($0.weightKg) }
+                }
+                .tint(Color.forgeAccentText)
+            }
             if points.isEmpty {
-                Text(metric == .estimatedOneRepMax ? "Szacowany 1RM pojawi się po serii od 1 do \(StrengthAnalytics.maxRepsForOneRepMax) powtórzeń."
+                Text(metric == .estimatedOneRepMax ? "Szacowany 1RM pojawi się po serii od 1 do \(StrengthAnalytics.maxRepsForOneRepMax) powtórzeń. Przy dłuższych seriach wybierz „Powtórzenia przy ciężarze”."
                     : "Brak danych z tego okresu.")
                     .font(.subheadline).foregroundStyle(Color.forgeSecondary)
             } else {
                 TrendChart(samples: points.map { Sample(date: $0.date, value: settings.display($0.value, metric: metric)) }, format: { text($0, metric) })
                 if let first = points.first, let last = points.last, points.count > 1 {
                     let change = last.value - first.value
-                    Text("Zmiana w tym okresie: \(change < 0 ? "−" : "+")\(settings.text(abs(change), metric: metric))")
+                    Text("\(series.map { "Przy \(settings.weight($0.weightKg, decimals: 2)). " } ?? "")Zmiana w tym okresie: \(change < 0 ? "−" : "+")\(settings.text(abs(change), metric: metric))")
+                        .font(.footnote).foregroundStyle(Color.forgeSecondary)
+                } else {
+                    Text("\(series.map { "Przy \(settings.weight($0.weightKg, decimals: 2)). " } ?? "")To jeden wynik. Zmianę zobaczysz po drugim treningu\(metric == .repsAtWeight ? " z tym ciężarem" : "").")
+                        .font(.footnote).foregroundStyle(Color.forgeSecondary)
+                }
+                if metric == .estimatedOneRepMax || metric == .repsAtWeight {
+                    Text(metric == .estimatedOneRepMax ? "To szacunek ze wzoru, liczony z serii do \(StrengthAnalytics.maxRepsForOneRepMax) powtórzeń, a nie zmierzony wynik." : "To rzeczywiste wyniki, bez wzoru.")
                         .font(.footnote).foregroundStyle(Color.forgeSecondary)
                 }
             }
+            if !sessions.isEmpty { Text(comparison(variant)).font(.subheadline).accessibilityIdentifier("lastComparison") }
         }
         .forgeCard()
+    }
+
+    /// What was really done in the last two workouts, whatever the chart shows.
+    private func comparison(_ variant: String) -> String {
+        guard let last = StrengthAnalytics.lastChange(exerciseID: slug, variant: variant, sessions: store.sessions) else {
+            return "Za mało danych do porównania. Potrzeba dwóch treningów z tym ćwiczeniem na tej samej maszynie."
+        }
+        let change = "\(settings.describe(last.old, kind: last.kind)) → \(settings.describe(last.new, kind: last.kind))"
+        return switch last.result {
+        case .better: "Ostatnio lepiej niż poprzednio: \(change)."
+        case .same: "Ostatnio tak samo jak poprzednio: \(settings.describe(last.new, kind: last.kind))."
+        case .worse: "Ostatnio słabiej niż poprzednio: \(change)."
+        case .unclear: "Ostatnich dwóch treningów nie da się wprost porównać, bo ciężar i powtórzenia zmieniły się w różne strony: \(change)."
+        }
     }
 
     /// Chart values are already in display units.

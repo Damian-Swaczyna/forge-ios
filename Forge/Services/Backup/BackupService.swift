@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SwiftData
 import ForgeCore
@@ -113,6 +114,21 @@ struct BackupService {
 
     static let fileExtension = "forgebackup"
     static var stamp: String { Date.now.formatted(.iso8601.year().month().day()) }
+
+    /// Compares the file at its destination with the prepared one. Nil when the destination can't be read.
+    static func isSame(_ saved: URL, as prepared: URL) -> Bool? {
+        let isScoped = saved.startAccessingSecurityScopedResource()
+        defer { if isScoped { saved.stopAccessingSecurityScopedResource() } }
+        guard let a = try? digest(saved), let b = try? digest(prepared) else { return nil }
+        return a == b
+    }
+    private static func digest(_ url: URL) throws -> SHA256.Digest {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        while let data = try autoreleasepool(invoking: { try handle.read(upToCount: 1 << 20) }), !data.isEmpty { hash.update(data: data) }
+        return hash.finalize()
+    }
 
     // MARK: Creating
 

@@ -531,6 +531,103 @@ final class ForgeUITests: XCTestCase {
         shot("49-apple-workout-card")
     }
 
+    /// The lock with a stand-in for Face ID that refuses the first try, also above the running workout.
+    func testAppLock() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestLock")
+        app.tabBars.buttons["Profil"].tap()
+        let row = app.staticTexts["Blokada i podgląd"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        let toggle = app.switches["locksApp"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Pytaj ponownie"].firstMatch.waitForExistence(timeout: 5), "The lock must be on")
+        shot("95-lock-settings")
+        app.tabBars.buttons["Start"].tap()
+        app.buttons["startWorkout"].tap()
+        XCTAssertTrue(app.buttons["Dodaj ćwiczenie"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        let unlock = app.buttons["unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        shot("96-locked")
+        XCTAssertFalse(app.buttons["Dodaj ćwiczenie"].isHittable, "The workout must be covered")
+        unlock.tap()
+        XCTAssertTrue(unlock.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Dodaj ćwiczenie"].isHittable, "The workout must still be there")
+    }
+
+    /// Undoing a deleted set, the step of a machine, long sets on the chart, and the question about sets without a tick.
+    func testWorkoutSafety() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.buttons["startWorkout"].tap()
+        app.buttons["Dodaj ćwiczenie"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Wyciskanie na maszynie")
+        let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
+        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        press.tap()
+        app.buttons["addPicked"].tap()
+        let reps = app.textFields.matching(identifier: "reps")
+        XCTAssertTrue(reps.firstMatch.waitForExistence(timeout: 5))
+        for (n, value) in ["15", "14"].enumerated() {
+            reps.element(boundBy: n).tap()
+            reps.element(boundBy: n).typeText(value)
+        }
+        app.buttons["Gotowe"].firstMatch.tap()
+
+        app.buttons["Seria 1, opcje"].tap()
+        app.buttons["Usuń serię"].tap()
+        let undo = app.buttons["undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertEqual(reps.count, 2)
+        shot("90-undo-set")
+        undo.tap()
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(reps.count, 3)
+        XCTAssertEqual(reps.firstMatch.value as? String, "15", "The same set must come back to the same place")
+
+        app.buttons["Opcje ćwiczenia Wyciskanie na maszynie"].tap()
+        app.buttons["Skok ciężaru…"].tap()
+        let ten = app.buttons["10 kg"]
+        XCTAssertTrue(ten.waitForExistence(timeout: 5), app.debugDescription)
+        shot("91-step")
+        ten.tap()
+        XCTAssertTrue(app.buttons["Więcej o 10 kg"].waitForExistence(timeout: 5), "The quick buttons must use the step of the machine")
+
+        app.staticTexts["Wyciskanie na maszynie"].firstMatch.tap()
+        let metric = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Szacowany 1RM'")).firstMatch
+        XCTAssertTrue(metric.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<5 where !metric.isHittable { app.swipeUp() }
+        metric.tap()
+        app.buttons["Powtórzenia przy ciężarze"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["lastComparison"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("92-reps-at-weight")
+        app.buttons["Zamknij"].tap()
+
+        app.buttons["complete"].firstMatch.tap()
+        app.buttons["Zakończ"].tap()
+        let keep = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Zakończ i zachowaj'")).firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 5), app.debugDescription)
+        sleep(1)
+        shot("93-unticked")
+        app.buttons["Usuń nieukończone i zakończ"].firstMatch.tap()
+        XCTAssertTrue(app.alerts.buttons["Usuń i zakończ"].waitForExistence(timeout: 5), "Deleting must be confirmed")
+        shot("94-confirm")
+        app.alerts.buttons["Wróć do treningu"].tap()
+        app.buttons["Zakończ"].tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+        XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
+    }
+
     /// A password typed twice, encryption, and the system's save dialog.
     func testBackup() {
         let app = launch("-forgeTestReset", "-forgeTestSample")

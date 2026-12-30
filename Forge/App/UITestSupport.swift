@@ -10,6 +10,7 @@ import ForgeCore
 ///   -forgeTestSample     fill it with ten weeks of sample training
 ///   -forgeTestFood       answer product lookups from the phone instead of the internet
 ///   -forgeTestActivity   show the countdown on the lock screen
+///   -forgeTestLock       a stand-in for Face ID: refuses every first try, accepts the second
 ///   -forgeTestHealth     write sample data to the simulator's Apple Health when it is connected
 @MainActor
 enum UITestSupport {
@@ -34,7 +35,7 @@ enum UITestSupport {
             let last = try container.mainContext.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])).first
             reader = HealthTestData.reader(session: last.flatMap { w in w.endedAt.map { DateInterval(start: w.startedAt, end: $0) } })
         }
-        var services = try AppServices(container: container, settings: settings, health: reader)
+        var services = try AppServices(container: container, settings: settings, health: reader, owner: arguments.contains("-forgeTestLock") ? TestOwner() : SystemOwnerCheck())
         if arguments.contains("-forgeTestActivity") { services.restActivity.start() }
         if arguments.contains("-forgeTestFood") { services.foodCatalog = TestCatalog() }
         if arguments.contains("-forgeTestSample") {

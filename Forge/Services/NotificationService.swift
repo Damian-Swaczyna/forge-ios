@@ -33,6 +33,8 @@ final class NotificationService {
 
     /// Without a delegate iOS shows and plays nothing while FORGE is open, not even the end of a rest.
     func start() { center.delegate = presenter }
+    /// What a tap on the reminder about a backup does.
+    func onBackupTap(_ action: @escaping @MainActor @Sendable () -> Void) { presenter.onBackup.withLock { $0 = action } }
     /// The workout screen shows the end of a rest itself, so a banner on top would only be in the way.
     func setWorkoutVisible(_ isVisible: Bool) { presenter.isWorkoutVisible.withLock { $0 = isVisible } }
 
@@ -47,8 +49,10 @@ final class NotificationService {
     private var center: UNUserNotificationCenter { .current() }
     nonisolated static let restID = "forge.rest"
     nonisolated static let signatureID = "forge.signature"
+    nonisolated static let backupID = "forge.backup"
     private static let supplementPrefix = "forge.supplement."
     private var syncing: Task<Void, Never>?
+    private var syncingBackup: Task<Void, Never>?
 
     func isDenied() async -> Bool { await center.notificationSettings().authorizationStatus == .denied }
 
@@ -134,6 +138,24 @@ final class NotificationService {
         try? await queue.add(UNNotificationRequest(identifier: Self.signatureID, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
     }
 
+    /// Plans the one reminder about a backup, or takes it away. It has a fixed name, so there is never a second one. Asks for no permission.
+    func syncBackup(workouts: [Date], settings: AppSettings.Values, now: Date = .now) async {
+        let previous = syncingBackup
+        let task = Task {
+            await previous?.value
+            await queue.remove([Self.backupID])
+            guard settings.remindsOfBackup, let date = BackupReminder.nextNotice(workouts: workouts, last: settings.lastBackup, snoozedUntil: settings.backupSnoozedUntil, every: settings.backupFrequency, now: now) else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Zrób kopię danych FORGE"
+            content.body = settings.lastBackup.map { "Ostatnia kopia: \($0.formatted(.dateTime.day().month().year())). Zapisz nową poza iPhone'em." } ?? "Nie masz jeszcze kopii. Zapisz ją poza iPhone'em."
+            content.sound = .default
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            try? await queue.add(UNNotificationRequest(identifier: Self.backupID, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+        }
+        syncingBackup = task
+        await task.value
+    }
+
     nonisolated static func dates(for reminder: Reminder, days: Int, now: Date, calendar: Calendar = .current) -> [Date] {
         let today = calendar.startOfDay(for: now)
         return (0..<max(0, days)).compactMap { offset in
@@ -148,6 +170,7 @@ final class NotificationService {
 /// Decides what a notification does while FORGE is open.
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
     let isWorkoutVisible = Mutex(false)
+    let onBackup = Mutex<(@MainActor @Sendable () -> Void)?>(nil)
 
     static func options(for id: String, isWorkoutVisible: Bool) -> UNNotificationPresentationOptions {
         id == NotificationService.restID && isWorkoutVisible ? [.sound] : [.sound, .banner]
@@ -155,5 +178,9 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, S
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler(Self.options(for: notification.request.identifier, isWorkoutVisible: isWorkoutVisible.withLock { $0 }))
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.notification.request.identifier == NotificationService.backupID, let action = onBackup.withLock({ $0 }) { Task { @MainActor in action() } }
+        completionHandler()
     }
 }

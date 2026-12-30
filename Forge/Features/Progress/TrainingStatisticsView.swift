@@ -56,7 +56,7 @@ struct TrainingStatisticsView: View {
     private func gains(_ stats: TrainingStatistics) -> some View {
         VStack(alignment: .leading, spacing: Space.m) {
             SectionTitle(title: "Zmiana siły", detail: "szacowany 1RM")
-            if stats.gains.isEmpty {
+            if stats.gains.isEmpty, stats.repGains.isEmpty {
                 Text("Pojawi się po czterech treningach z tym samym ćwiczeniem.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
             }
             ForEach(stats.gains.prefix(12)) { gain in
@@ -70,6 +70,21 @@ struct TrainingStatisticsView: View {
                         .font(.headline).monospacedDigit().foregroundStyle(gain.change > 0 ? Color.forgeAccentText : Color.forgeSecondary)
                 }
                 .accessibilityElement(children: .combine)
+            }
+            if !stats.repGains.isEmpty {
+                SectionTitle(title: "Długie serie", detail: "powtórzenia przy tym samym ciężarze")
+                ForEach(stats.repGains.prefix(12)) { gain in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(gain.name).font(.subheadline.weight(.medium))
+                            Text("\(settings.weight(gain.weightKg, decimals: 2)): \(NumberText.short(gain.firstReps)) na początku, \(NumberText.short(gain.lastReps)) teraz").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                        }
+                        Spacer()
+                        Text("\(gain.change < 0 ? "−" : "+")\(NumberText.short(abs(gain.change))) powt.")
+                            .font(.headline).monospacedDigit().foregroundStyle(gain.change > 0 ? Color.forgeAccentText : Color.forgeSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
         .forgeCard()

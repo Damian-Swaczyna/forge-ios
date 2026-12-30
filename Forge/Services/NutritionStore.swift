@@ -129,10 +129,44 @@ struct NutritionStore {
         for entry in (try? context.fetch(FetchDescriptor<FoodEntry>(predicate: #Predicate { ids.contains($0.id) }))) ?? [] { delete(entry) }
     }
 
-    func delete(_ entry: FoodEntry) {
+    /// A deleted entry with its meal, complete enough to bring both back unchanged.
+    struct DeletedEntry: Equatable {
+        let id: UUID, name: String, amount: Double, unit: String, macros: Macros, unknownRaw: String, loggedAt: Date, productID: UUID?
+        let mealID: UUID, mealName: String, mealOrder: Int, day: Date, dayKey: Int
+    }
+    static let undoTime = Duration.seconds(15)
+
+    /// Does nothing when the entry is already there. A meal that was deleted together with its last entry comes back too,
+    /// unless the day has got a new one with the same name.
+    @discardableResult
+    func restore(_ old: DeletedEntry) -> Bool {
+        let (id, mealID, dayKey, mealName, productID) = (old.id, old.mealID, old.dayKey, old.mealName, old.productID)
+        guard (try? context.fetchCount(FetchDescriptor<FoodEntry>(predicate: #Predicate { $0.id == id }))) == 0 else { return false }
+        var meal = (try? context.fetch(FetchDescriptor<Meal>(predicate: #Predicate { $0.id == mealID })))?.first
+            ?? (try? context.fetch(FetchDescriptor<Meal>(predicate: #Predicate { $0.dayKey == dayKey && $0.name == mealName })))?.first
+        if meal == nil {
+            let new = Meal(name: old.mealName, order: old.mealOrder, day: old.day)
+            (new.id, new.dayKey) = (old.mealID, old.dayKey)
+            context.insert(new)
+            meal = new
+        }
+        let entry = FoodEntry(name: old.name, amount: old.amount, unit: old.unit, macros: old.macros)
+        (entry.id, entry.unknownRaw, entry.loggedAt) = (old.id, old.unknownRaw, old.loggedAt)
+        context.insert(entry)
+        entry.meal = meal
+        if let productID { entry.product = (try? context.fetch(FetchDescriptor<FoodProduct>(predicate: #Predicate { $0.id == productID })))?.first }
+        context.commit()
+        return true
+    }
+
+    @discardableResult
+    func delete(_ entry: FoodEntry) -> DeletedEntry? {
         let meal = entry.meal
+        let deleted = meal.map { DeletedEntry(id: entry.id, name: entry.name, amount: entry.amount, unit: entry.unit, macros: entry.macros, unknownRaw: entry.unknownRaw, loggedAt: entry.loggedAt, productID: entry.product?.id,
+                                              mealID: $0.id, mealName: $0.name, mealOrder: $0.order, day: $0.day, dayKey: $0.dayKey) }
         context.delete(entry)
         if let meal, (meal.entries ?? []).filter({ $0.id != entry.id }).isEmpty { context.delete(meal) }
         context.commit()
+        return deleted
     }
 }

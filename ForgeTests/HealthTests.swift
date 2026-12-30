@@ -1,4 +1,5 @@
 import Foundation
+import HealthKit
 import SwiftData
 import Testing
 import ForgeCore
@@ -126,6 +127,53 @@ struct HealthTests {
         fake.changes = HealthWorkoutChanges(anchor: Data([3]))
         await s.health.sync()
         #expect(fake.anchors.last == Data([2]))
+    }
+
+    /// A refusal hides other apps, but not what FORGE recorded itself.
+    @Test func anAnswerWithOnlyOwnWorkoutsKeepsTheOthers() async throws {
+        let s = try services()
+        var own = workout("own", .strength, day(4), minutes: 50)
+        own.sourceName = "FORGE"
+        let apple = workout("apple", .strength, day(3), minutes: 60), other = workout("apple-2", .running, day(2), minutes: 30)
+        fake.changes = HealthWorkoutChanges(workouts: [own, apple, other], anchor: Data([1]))
+        await s.health.connect()
+        #expect(try all(HealthWorkout.self, s).count == 3)
+        fake.changes = HealthWorkoutChanges(workouts: [own], anchor: Data([2]))
+        await s.health.sync(full: true)
+        #expect(Set(try all(HealthWorkout.self, s).map(\.healthUUID)) == ["own", "apple", "apple-2"])
+        // With access, a workout that is gone from Apple Health goes away here too, and a repeated import adds nothing.
+        fake.changes = HealthWorkoutChanges(workouts: [own, apple], anchor: Data([3]))
+        for _ in 0..<2 { await s.health.sync(full: true) }
+        #expect(try all(HealthWorkout.self, s).map(\.healthUUID).sorted() == ["apple", "own"])
+    }
+
+    @Test func withoutPermissionEverythingElseWorks() async throws {
+        let s = try services()
+        fake.error = HKError(.errorAuthorizationDenied)
+        await s.health.connect()
+        #expect(!s.health.isConnected && s.health.errorMessage?.contains("zgody") == true)
+        let own = try session(s, start: day(2).addingTimeInterval(36_000))
+        await s.health.sync(full: true)
+        #expect(s.workouts.sessions.map(\.id) == [own.id] && s.workouts.nextStep(for: "leg-press") != nil)
+        #expect(try s.agent.makeSnapshot().sessions.count == 1 && s.health.linkStatus(isLinked: false) == .notConnected)
+        fake.error = nil
+        fake.isAvailable = false
+        await s.health.connect()
+        #expect(!s.health.isConnected && s.workouts.sessions.count == 1)
+    }
+
+    /// Imported workouts keep the real dates, and linking never rewrites what was logged in FORGE.
+    @Test func realDatesAreReadAndOwnOnesAreLeftAlone() async throws {
+        let s = try services()
+        let start = day(5).addingTimeInterval(61_200), own = try session(s, start: start)
+        let before = s.workouts.sessions
+        let recording = workout("watch", .strength, start.addingTimeInterval(-300), minutes: 70), older = workout("older", .strength, day(40).addingTimeInterval(61_200), minutes: 55)
+        fake.changes = HealthWorkoutChanges(workouts: [recording, older])
+        await s.health.connect()
+        let rows = try all(HealthWorkout.self, s)
+        #expect(rows.first { $0.healthUUID == "older" }.map { $0.startedAt == older.start && $0.endedAt == older.end && $0.sessionID == nil } == true)
+        #expect(rows.first { $0.healthUUID == "watch" }?.sessionID == own.id)
+        #expect(s.workouts.sessions == before && own.startedAt == start && own.endedAt == start.addingTimeInterval(3600))
     }
 
     @Test func dailyTotalsAreUpdatedNotRepeated() async throws {

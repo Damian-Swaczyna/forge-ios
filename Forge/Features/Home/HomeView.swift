@@ -87,10 +87,11 @@ private struct SignatureCard: View {
 /// Everything lives on this phone only, so a lost phone without a copy means lost training data.
 private struct BackupReminderCard: View {
     @Environment(WorkoutStore.self) private var store
+    @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
     var body: some View {
         let values = settings.values
-        if values.remindsOfBackup, store.active == nil, BackupReminder.isDue(workouts: store.sessions.count, last: values.lastBackup, snoozedUntil: values.backupSnoozedUntil, now: .now) {
+        if values.remindsOfBackup, store.active == nil, BackupReminder.isDue(workouts: store.sessions.count, last: values.lastBackup, snoozedUntil: values.backupSnoozedUntil, every: values.backupFrequency, now: .now) {
             VStack(alignment: .leading, spacing: Space.m) {
                 HStack(alignment: .top, spacing: Space.m) {
                     Image(systemName: "externaldrive").font(.title3).foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
@@ -101,7 +102,7 @@ private struct BackupReminderCard: View {
                     }
                 }
                 HStack(spacing: Space.m) {
-                    NavigationLink("Zrób kopię") { DataView() }.buttonStyle(.forgeSecondary)
+                    Button("Zrób kopię") { router.isMakingBackup = true }.buttonStyle(.forgeSecondary)
                     Button("Za tydzień") { settings.update { $0.backupSnoozedUntil = .now.addingTimeInterval(7 * 86_400) } }.buttonStyle(.forgeSecondary)
                 }
             }

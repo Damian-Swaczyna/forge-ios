@@ -17,6 +17,8 @@ final class WorkoutStore {
     private(set) var rest: Rest?
     /// Workouts that were started from the plan, by their id.
     private(set) var planned: [UUID: PlannedSession] = [:]
+    /// The set that was deleted last, for as long as it can be brought back.
+    private(set) var deletedSet: DeletedSet?
     /// A failed save, shown to the user by the root view.
     var errorMessage: String?
 
@@ -201,6 +203,13 @@ final class WorkoutStore {
         save()
     }
 
+    /// The step of the weight that the user set for this exercise on this machine. Nil without one.
+    func weightStep(for item: WorkoutExercise) -> Double? { settings.values.weightSteps[WeightSteps.key(item.exerciseSlug, item.variant)] }
+    /// Changes suggestions only. Weights that were already lifted stay as they are.
+    func setWeightStep(_ kg: Double?, for item: WorkoutExercise) {
+        settings.update { $0.weightSteps[WeightSteps.key(item.exerciseSlug, item.variant)] = kg }
+    }
+
     func setVariant(_ name: String, for item: WorkoutExercise) {
         item.variant = name.trimmingCharacters(in: .whitespacesAndNewlines)
         save()
@@ -213,7 +222,47 @@ final class WorkoutStore {
         save()
     }
 
+    /// A deleted set, complete enough to bring it back unchanged.
+    struct DeletedSet: Equatable {
+        let id: UUID, itemID: UUID, order: Int
+        let weightKg: Double, reps: Int, seconds: Int, rpe: Double?, isWarmup: Bool, isCompleted: Bool, completedAt: Date?, restedSeconds: Int?
+    }
+    static let undoTime = Duration.seconds(15)
+
+    /// Deletes a set on the user's request and keeps it for a while. Only the last one, there is no bin.
+    func deleteWithUndo(_ set: WorkoutSet) {
+        guard let item = set.item else { return delete(set) }
+        let deleted = DeletedSet(id: set.id, itemID: item.id, order: item.orderedSets.firstIndex { $0.id == set.id } ?? set.order, weightKg: set.weightKg, reps: set.reps, seconds: set.seconds,
+                                 rpe: set.rpe, isWarmup: set.isWarmup, isCompleted: set.isCompleted, completedAt: set.completedAt, restedSeconds: set.restedSeconds)
+        delete(set)
+        deletedSet = deleted
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.undoTime)
+            self?.forget(deleted)
+        }
+    }
+    func forget(_ deleted: DeletedSet) { if deletedSet == deleted { deletedSet = nil } }
+
+    /// Puts the deleted set back at its place. Does nothing the second time, or when its exercise is gone.
+    @discardableResult
+    func undoDelete() -> Bool {
+        guard let old = deletedSet else { return false }
+        deletedSet = nil
+        let (id, itemID) = (old.id, old.itemID)
+        guard let item = try? context.fetch(FetchDescriptor<WorkoutExercise>(predicate: #Predicate { $0.id == itemID })).first,
+              (try? context.fetchCount(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == id }))) == 0 else { return false }
+        var siblings = item.orderedSets
+        let set = WorkoutSet(order: old.order, weightKg: old.weightKg, reps: old.reps, seconds: old.seconds, isWarmup: old.isWarmup)
+        (set.id, set.rpe, set.isCompleted, set.completedAt, set.restedSeconds) = (old.id, old.rpe, old.isCompleted, old.completedAt, old.restedSeconds)
+        insert(set, into: item)
+        siblings.insert(set, at: min(old.order, siblings.count))
+        for (n, s) in siblings.enumerated() { s.order = n }
+        save()
+        return true
+    }
+
     func remove(_ item: WorkoutExercise) {
+        if deletedSet?.itemID == item.id { deletedSet = nil }
         let siblings = (item.workout?.orderedItems ?? []).filter { $0.id != item.id }
         context.delete(item)
         for (n, i) in siblings.enumerated() { i.order = n }
@@ -272,9 +321,11 @@ final class WorkoutStore {
     /// After this long without a set, a workout counts as forgotten and ends at its last set.
     static let forgottenAfter: TimeInterval = 3 * 3600
 
-    /// Ends the running workout. Unticked sets and exercises without a completed set are dropped.
+    /// Ends the running workout. Unticked sets and exercises without a completed set are dropped,
+    /// so the user is asked first when some of them have a result, see `unticked`.
     @discardableResult
-    func finish() -> Workout? {
+    func finish(keepingUnticked keeps: Bool = false) -> Workout? {
+        if keeps, let active { tickAll(active) }
         guard let workout = active, workout.hasCompletedSets else { return nil }
         let last = workout.orderedItems.flatMap(\.orderedSets).compactMap { $0.isCompleted ? $0.completedAt : nil }.max()
         let end = last.map { Date.now.timeIntervalSince($0) > Self.forgottenAfter ? $0 : .now } ?? .now
@@ -287,7 +338,7 @@ final class WorkoutStore {
 
     // MARK: Corrections
 
-    /// Sets of a finished workout that have a result but no tick. The user decides what happens to them.
+    /// Sets that have a result but no tick. The user decides what happens to them.
     static func unticked(_ workout: Workout) -> [WorkoutSet] {
         workout.orderedItems.flatMap(\.orderedSets).filter { !$0.isCompleted && ($0.reps > 0 || $0.seconds > 0) }
     }
@@ -324,6 +375,7 @@ final class WorkoutStore {
 
     /// Cleans up a finished workout after it was edited, then refreshes records.
     func commitEdits(_ workout: Workout) {
+        deletedSet = nil
         // Unticking everything must not erase the workout. Deleting it is a separate, confirmed step.
         guard workout.hasCompletedSets else {
             for set in workout.orderedItems.flatMap(\.orderedSets) where (set.reps > 0 || set.seconds > 0) { set.isCompleted = true }
@@ -344,6 +396,7 @@ final class WorkoutStore {
 
     func discardActive() {
         guard let workout = active else { return }
+        deletedSet = nil
         stopRest()
         forgetPlan(of: workout)
         context.delete(workout)
@@ -398,7 +451,8 @@ final class WorkoutStore {
         let goal = (workout?.id ?? session?.id).flatMap { planned[$0]?.targets.first { $0.exerciseID == slug } }, range = goal.flatMap { $0.kind == .timed ? nil : $0.range }
         let calendar = Calendar.current
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: workout?.startedAt ?? .now)).day
-        return Coach.nextStep(for: last, previous: earlier.first, unit: settings.values.weightUnit, daysSince: days, range: range, history: Array(earlier))
+        return Coach.nextStep(for: last, previous: earlier.first, unit: settings.values.weightUnit, daysSince: days, range: range, history: Array(earlier),
+                              machineStep: settings.values.weightSteps[WeightSteps.key(slug, last.variant)])
     }
 
     /// Puts the suggested weight into the sets that are not done yet.

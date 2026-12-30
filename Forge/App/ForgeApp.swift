@@ -17,6 +17,7 @@ struct ForgeApp: App {
                     .environment(services.health)
                     .environment(services.watch)
                     .environment(services.agent)
+                    .environment(services.lock)
                     .environment(\.notifications, services.notifications)
                     .environment(\.foodCatalog, services.foodCatalog)
                     .modelContainer(services.container)
@@ -38,10 +39,11 @@ struct AppServices {
     let watch: WatchLink
     let agent: AgentStore
     let restActivity: RestActivity
+    let lock: AppLock
     let router = AppRouter()
     var foodCatalog: any FoodCatalog = OpenFoodFacts()
 
-    init(container: ModelContainer, settings: AppSettings, health reader: any HealthReading = HealthKitReader()) throws {
+    init(container: ModelContainer, settings: AppSettings, health reader: any HealthReading = HealthKitReader(), owner: any OwnerChecking = SystemOwnerCheck()) throws {
         self.container = container
         self.settings = settings
         try SeedService.syncCatalog(container.mainContext)
@@ -50,6 +52,7 @@ struct AppServices {
         health = HealthSync(reader: reader, workouts: workouts, settings: settings)
         watch = WatchLink(workouts: workouts, settings: settings)
         restActivity = RestActivity(workouts: workouts, watch: watch)
+        lock = AppLock(settings: settings, owner: owner)
         agent = AgentStore(workouts: workouts, settings: settings, health: health)
     }
 
@@ -64,6 +67,7 @@ struct AppServices {
             let services = try AppServices(container: Database.container(), settings: AppSettings())
             rescue.opened()
             services.notifications.start()
+            services.notifications.onBackupTap { [router = services.router] in if !router.isWorkoutOpen { router.isMakingBackup = true } }
             Task { await services.notifications.syncSignature() }
             services.watch.start()
             services.restActivity.start()

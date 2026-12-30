@@ -58,6 +58,23 @@ enum WorkoutRecording: String, Codable, CaseIterable, Identifiable {
     var title: String { self == .appleWorkout ? "Apple Trening" : "FORGE na zegarku" }
 }
 
+/// What FORGE knows about the last backup after it left the app.
+enum BackupCheck: String, Codable {
+    /// The saved file was read back and is the same as the one that was opened and checked after encryption.
+    case verified
+    /// It was saved, but the place didn't let FORGE read it back.
+    case unchecked
+    /// It went through the share sheet. iOS doesn't tell where to.
+    case shared
+    var text: String {
+        switch self {
+        case .verified: "sprawdzona"
+        case .unchecked: "nie udało się sprawdzić"
+        case .shared: "udostępniona, bez sprawdzenia"
+        }
+    }
+}
+
 /// Preferences, kept as one JSON value in UserDefaults. Personal data lives in SwiftData instead.
 @MainActor @Observable
 final class AppSettings {
@@ -86,12 +103,22 @@ final class AppSettings {
         var healthHasBasal = false
         /// When an encrypted backup was last saved.
         var lastBackup: Date?
+        var lastBackupCheck: BackupCheck?
         var remindsOfBackup = true
+        var backupFrequency = BackupFrequency.weekly
         var backupSnoozedUntil: Date?
         /// Keeps the screen on while the workout is open.
         var keepsScreenOn = true
         /// Rest chosen for an exercise, by its slug.
         var restByExercise: [String: Int] = [:]
+        /// Steps of the weight in kilograms, set for an exercise on one machine. The keys come from `WeightSteps`.
+        var weightSteps: [String: Double] = [:]
+        /// Asks for Face ID, Touch ID or the passcode of the phone.
+        var locksApp = false
+        /// Seconds away from FORGE after which it asks again.
+        var lockDelay = 0
+        /// Hides the screen in the app switcher.
+        var coversApp = true
         var recording = WorkoutRecording.appleWorkout
         /// Apple Health recordings that the user linked or separated by hand, by their id from Apple Health.
         var healthChoices: [String: HealthMatcher.Choice] = [:]
@@ -136,6 +163,8 @@ final class AppSettings {
         copy.healthAnchor = nil
         copy.healthHasBasal = false
         copy.lastBackup = nil
+        copy.lastBackupCheck = nil
+        (copy.locksApp, copy.lockDelay, copy.coversApp) = (false, 0, true)
         copy.backupSnoozedUntil = nil
         copy.decisions.removeAll(where: \.dependsOnAppleHealth)
         return try? JSONEncoder().encode(copy)
@@ -154,8 +183,11 @@ final class AppSettings {
             $0.healthAnchor = old.healthAnchor
             $0.healthHasBasal = old.healthHasBasal
             $0.lastBackup = old.lastBackup
+            $0.lastBackupCheck = old.lastBackupCheck
+            ($0.locksApp, $0.lockDelay, $0.coversApp) = (old.locksApp, old.lockDelay, old.coversApp)
             $0.backupSnoozedUntil = old.backupSnoozedUntil
             // What was decided on this phone wins.
+            $0.weightSteps.merge(old.weightSteps) { $1 }
             $0.healthChoices.merge(old.healthChoices) { $1 }
             let known = Set($0.decisions.map(\.id))
             $0.decisions += old.decisions.filter { !known.contains($0.id) }

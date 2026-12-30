@@ -42,6 +42,7 @@ struct ProfileView: View {
                 Picker(selection: settings.binding(\.weightUnit)) { ForEach(WeightUnit.allCases) { Text($0.rawValue).tag($0) } } label: { Label("Ciężar", systemImage: "scalemass") }
                 Picker(selection: settings.binding(\.lengthUnit)) { ForEach(LengthUnit.allCases) { Text($0.rawValue).tag($0) } } label: { Label("Długość", systemImage: "ruler") }
                 Picker(selection: settings.binding(\.theme)) { ForEach(AppTheme.allCases) { Text($0.title).tag($0) } } label: { Label("Motyw", systemImage: "circle.lefthalf.filled") }
+                NavigationLink { LockSettingsView() } label: { Label("Blokada i podgląd", systemImage: "faceid") }
                 NavigationLink { NotificationSettingsView() } label: { Label("Powiadomienia", systemImage: "bell") }
             }
             Section("Dane") {
@@ -169,8 +170,11 @@ struct NotificationSettingsView: View {
             Section {
                 Toggle("Koniec przerwy między seriami", isOn: settings.binding(\.restAlerts))
                 NavigationLink("Przypomnienia o suplementach") { SupplementsView() }
-                Toggle("Przypominaj o kopii danych", isOn: settings.binding(\.remindsOfBackup))
-            } footer: { Text("Powiadomienia planuje sam iPhone. Nic nie jest wysyłane na serwer. O kopii danych przypomina tylko karta na ekranie Start.") }
+                Toggle("Przypominaj o kopii danych", isOn: settings.binding(\.remindsOfBackup)).accessibilityIdentifier("remindsOfBackup")
+                if settings.values.remindsOfBackup {
+                    Picker("Jak często", selection: settings.binding(\.backupFrequency)) { ForEach(BackupFrequency.allCases) { Text($0.title).tag($0) } }.accessibilityIdentifier("backupFrequency")
+                }
+            } footer: { Text("Powiadomienia planuje sam iPhone. Nic nie jest wysyłane na serwer. O kopii danych przypomina jedno powiadomienie o 18:00 i karta na ekranie Start. Samą kopię zawsze robisz ręcznie, bo wymaga Twojego hasła.") }
             if isDenied {
                 Section {
                     Text("Powiadomienia dla FORGE są wyłączone w Ustawieniach iPhone'a.")
@@ -182,7 +186,7 @@ struct NotificationSettingsView: View {
         .navigationTitle("Powiadomienia")
         .task {
             guard let notifications else { return }
-            if settings.values.restAlerts { _ = await notifications.requestPermission() }
+            if settings.values.restAlerts || settings.values.remindsOfBackup { _ = await notifications.requestPermission() }
             isDenied = await notifications.isDenied()
         }
     }
@@ -208,6 +212,9 @@ struct PrivacyView: View {
             }
             Section("Apple Zdrowie") {
                 Text("Jeśli połączysz Apple Zdrowie, FORGE odczytuje dane i trzyma ich kopię na tym iPhonie. Nigdzie ich nie wysyła. Zapisuje tam tylko trening nagrany aplikacją na Apple Watch.")
+            }
+            Section("Blokada") {
+                Text("Face ID, Touch ID i kod sprawdza iOS. FORGE dostaje tylko odpowiedź, czy się udało, i nie ma dostępu do danych twarzy ani palca. Blokada chroni ekran aplikacji. Przypomnienia, licznik przerwy i synchronizacja działają także wtedy, gdy FORGE jest zablokowane.")
             }
             Section("Uprawnienia") {
                 Text("FORGE prosi o zgodę na powiadomienia dopiero wtedy, gdy zaczniesz pierwszą przerwę między seriami albo włączysz przypomnienie. Aparat służy do odczytania kodu kreskowego, z którego obraz nie jest zapisywany, i do zdjęć sylwetki. Dostęp do zdjęć obejmuje tylko te, które wybierzesz.")

@@ -207,6 +207,25 @@ public enum StrengthAnalytics {
         }
     }
 
+    /// The last two workouts with this exercise on this machine, each with its hardest set.
+    public struct LastChange: Hashable, Sendable {
+        public var result: SetComparison
+        public var old: SetRecord
+        public var new: SetRecord
+        public var kind: ExerciseKind
+    }
+    public static func lastChange(exerciseID: String, variant: String, sessions: [SessionRecord]) -> LastChange? {
+        let found = sessions.sorted { $0.date > $1.date }.lazy.compactMap { $0.performance(of: exerciseID, variant: variant) }.prefix(2)
+        guard found.count == 2, let new = found.first, let old = found.last, new.kind == old.kind else { return nil }
+        func hardest(_ e: ExerciseRecord) -> SetRecord? {
+            e.workingSets.max { a, b in
+                e.kind == .timed ? a.seconds < b.seconds : (e.kind == .assisted ? -a.weightKg : a.weightKg, a.reps) < (e.kind == .assisted ? -b.weightKg : b.weightKg, b.reps)
+            }
+        }
+        guard let a = hardest(old), let b = hardest(new) else { return nil }
+        return LastChange(result: compare(old, new), old: a, new: b, kind: new.kind)
+    }
+
     /// Every time a previous best was beaten, oldest first. The first time an exercise is done sets
     /// the baseline and is not celebrated as a record. Session volume is not a record metric.
     /// Where the body is part of the load, a heavier body alone is no record: the result must also win at the body weight of the old one.

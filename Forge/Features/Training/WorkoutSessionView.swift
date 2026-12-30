@@ -11,6 +11,8 @@ struct WorkoutSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var finished: Workout?
     @State private var confirmsFinish = false
+    @State private var asksAboutUnticked = false
+    @State private var confirmsDropping = false
 
     var body: some View {
         NavigationStack {
@@ -31,17 +33,27 @@ struct WorkoutSessionView: View {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Zakończ") {
                                 hideKeyboard()
-                                confirmsFinish = true
+                                if WorkoutStore.unticked(workout).isEmpty { confirmsFinish = true } else { asksAboutUnticked = true }
                             }
                             .fontWeight(.semibold)
-                            .disabled(!workout.hasCompletedSets)
+                            .disabled(!workout.hasCompletedSets && WorkoutStore.unticked(workout).isEmpty)
                         }
                     }
                     .safeAreaInset(edge: .bottom) { RestBar() }
                     .confirmationDialog("Zakończyć trening?", isPresented: $confirmsFinish, titleVisibility: .visible) {
                         Button("Zakończ i zapisz") { withAnimation { finished = store.finish() } }
                         Button("Ćwicz dalej", role: .cancel) {}
-                    } message: { Text("Nieodhaczone serie nie zostaną zapisane.") }
+                    } message: { Text("Puste serie nie zostaną zapisane.") }
+                    .confirmationDialog("Nie wszystkie wpisane serie zostały oznaczone jako wykonane. Co chcesz zrobić?", isPresented: $asksAboutUnticked, titleVisibility: .visible) {
+                        let open = WorkoutStore.unticked(workout).count
+                        Button("Zakończ i zachowaj \(Plural.sets(open))") { withAnimation { finished = store.finish(keepingUnticked: true) } }
+                        if workout.hasCompletedSets { Button("Usuń nieukończone i zakończ", role: .destructive) { confirmsDropping = true } }
+                        Button("Wróć do treningu", role: .cancel) {}
+                    }
+                    .alert("Usunąć \(Plural.sets(WorkoutStore.unticked(workout).count))?", isPresented: $confirmsDropping) {
+                        Button("Usuń i zakończ", role: .destructive) { withAnimation { finished = store.finish() } }
+                        Button("Wróć do treningu", role: .cancel) {}
+                    } message: { Text("Wpisane, ale nieodhaczone wyniki znikną z tego treningu. Tego nie da się cofnąć.") }
             } else {
                 Color.forgeBackground.onAppear { dismiss() }
             }
@@ -137,7 +149,7 @@ private struct QuickBar: View {
 
     var body: some View {
         let unit = settings.values.weightUnit
-        let step = Coach.increment(item.record, unit)
+        let step = store.weightStep(for: item) ?? Coach.increment(item.record, unit)
         HStack(spacing: Space.s) {
             if item.kind.weightLabel != nil {
                 button("−\(NumberText.short(unit.fromKg(step), decimals: 2))", label: "Mniej o \(settings.weight(step))") { store.nudge(set, by: -step) }
@@ -181,6 +193,8 @@ struct ExerciseCard: View {
     @State private var confirmsRemoval = false
     @State private var asksForVariant = false
     @State private var variantText = ""
+    @State private var asksForStep = false
+    @State private var stepText = ""
 
     var body: some View {
         let previous = store.previousPerformance(of: item.exerciseSlug, kind: item.kind, variant: item.variant, before: workout)
@@ -248,6 +262,10 @@ struct ExerciseCard: View {
                 }
             }
 
+            if let deleted = store.deletedSet, deleted.itemID == item.id {
+                UndoBar(text: deleted.reps == 0 && deleted.seconds == 0 ? "Usunięto pustą serię." : "Usunięto serię: \(settings.describe(SetRecord(weightKg: deleted.weightKg, reps: deleted.reps, seconds: deleted.seconds), kind: item.kind)).") { withAnimation(.snappy) { _ = store.undoDelete() } }
+            }
+
             Button { withAnimation(.snappy) { store.addSet(to: item) } } label: { Label("Dodaj serię", systemImage: "plus") }.buttonStyle(.forgeSecondary)
         }
         .forgeCard()
@@ -259,6 +277,11 @@ struct ExerciseCard: View {
             Button("Zapisz") { store.setVariant(variantText, for: item) }
             Button("Anuluj", role: .cancel) {}
         } message: { Text("FORGE porównuje wyniki tylko w ramach jednej maszyny, bo ten sam ciężar na dwóch maszynach to nie ten sam wysiłek. Puste pole usuwa nazwę.") }
+        .alert("Skok ciężaru", isPresented: $asksForStep) {
+            TextField("Na przykład 5", text: $stepText).keyboardType(.decimalPad)
+            Button("Zapisz") { if let value = Double(stepText.replacing(",", with: ".")), let kg = WeightSteps.kg(value, settings.values.weightUnit) { store.setWeightStep(kg, for: item) } }
+            Button("Anuluj", role: .cancel) {}
+        } message: { Text("O ile \(settings.values.weightUnit.rawValue) rośnie ciężar na tej maszynie? Od 0,1 do 100.") }
         .sheet(isPresented: $showsInfo) {
             if let exercise = item.exercise {
                 NavigationStack {
@@ -269,6 +292,24 @@ struct ExerciseCard: View {
         }
     }
 
+    /// Set for this exercise on this machine only, because two machines rarely have the same plates.
+    private var stepMenu: some View {
+        let unit = settings.values.weightUnit, current = store.weightStep(for: item)
+        // Whole steps stay whole also when they were stored as kilograms.
+        let shown = current.map { (unit.fromKg($0) * 100).rounded() / 100 }
+        let choices = WeightSteps.choices + (shown.map { WeightSteps.choices.contains($0) ? [] : [$0] } ?? [])
+        return Menu {
+            Picker("Skok ciężaru", selection: Binding(get: { shown }, set: { store.setWeightStep($0.flatMap { WeightSteps.kg($0, unit) }, for: item) })) {
+                Text("Nie ustawiony").tag(Double?.none)
+                ForEach(choices.sorted(), id: \.self) { Text("\(NumberText.short($0, decimals: 2)) \(unit.rawValue)").tag(Double?.some($0)) }
+            }
+            Button("Inny…", systemImage: "pencil") {
+                stepText = shown.map { NumberText.short($0, decimals: 2) } ?? ""
+                asksForStep = true
+            }
+        } label: { Label(shown.map { "Skok ciężaru: \(NumberText.short($0, decimals: 2)) \(unit.rawValue)" } ?? "Skok ciężaru…", systemImage: "plusminus") }
+    }
+
     private var menu: some View {
         Menu {
             Button("Dodaj notatkę", systemImage: "note.text") { showsNotes = true }
@@ -276,6 +317,7 @@ struct ExerciseCard: View {
                 variantText = item.variant
                 asksForVariant = true
             }
+            if item.kind.weightLabel != nil { stepMenu }
             Picker("Przerwa", systemImage: "timer", selection: Binding(get: { item.restSeconds }, set: { store.setRest($0, for: item) })) {
                 Text("Bez przerwy").tag(0)
                 ForEach([30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { Text(NumberText.duration($0)).tag($0) }
@@ -308,7 +350,7 @@ struct SetRow: View {
                     ForEach([6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10], id: \.self) { Text(NumberText.short($0)).tag(Double?.some($0)) }
                 }
                 .pickerStyle(.menu)
-                Button("Usuń serię", systemImage: "trash", role: .destructive) { withAnimation(.snappy) { store.delete(set) } }
+                Button("Usuń serię", systemImage: "trash", role: .destructive) { withAnimation(.snappy) { store.deleteWithUndo(set) } }
             } label: {
                 VStack(spacing: 0) {
                     Text(set.isWarmup ? "R" : "\(number)").font(.headline)

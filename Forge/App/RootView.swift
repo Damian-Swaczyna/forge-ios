@@ -10,6 +10,8 @@ final class AppRouter {
     var tab: AppTab = .home
     var isWorkoutOpen = false
     var isAddingFood = false
+    /// Opened by the reminder. The running workout is never covered by it.
+    var isMakingBackup = false
     /// Changes at midnight and after a journey, so that screens left open move on to the new day.
     private(set) var today = DayKey.key(for: .now)
     func refreshDay() {
@@ -23,6 +25,7 @@ struct RootView: View {
     @Environment(WorkoutStore.self) private var store
     @Environment(AppRouter.self) private var router
     @Environment(HealthSync.self) private var health
+    @Environment(AppLock.self) private var lock
     @Environment(\.scenePhase) private var phase
     @Environment(\.modelContext) private var context
     @Environment(\.notifications) private var notifications
@@ -44,6 +47,15 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { !settings.values.didOnboard }, set: { _ in })) {
             OnboardingView().interactiveDismissDisabled().preferredColorScheme(settings.values.theme.colorScheme)
         }
+        .sheet(isPresented: $router.isMakingBackup) { CreateBackupView().preferredColorScheme(settings.values.theme.colorScheme) }
+        // Hides the tabs from the first frame on. Sheets lie above it, so the window of the lock covers them.
+        .overlay { if lock.isCovering { PrivacyCover().accessibilityHidden(true) } }
+        .onChange(of: phase, initial: true) { _, new in lock.phaseChanged(to: new) }
+        .onChange(of: lock.isCovering, initial: true) { LockWindow.shared.update(lock, theme: settings.values.theme) }
+        .task(id: BackupPlan(workouts: store.sessions.count, day: router.today, last: settings.values.lastBackup, isOn: settings.values.remindsOfBackup,
+                             every: settings.values.backupFrequency, snoozed: settings.values.backupSnoozedUntil)) {
+            await notifications?.syncBackup(workouts: store.sessions.map(\.date), settings: settings.values)
+        }
         .alert("Coś poszło nie tak", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK") {}
         } message: { Text(store.errorMessage ?? "") }
@@ -61,6 +73,11 @@ struct RootView: View {
             // A Watch workout for the session that was just saved may already be in Apple Health.
             Task { await health.sync() }
         }
+    }
+
+    /// Everything that moves the reminder about a backup.
+    private struct BackupPlan: Hashable {
+        var workouts: Int, day: Int, last: Date?, isOn: Bool, every: BackupFrequency, snoozed: Date?
     }
 
     private func screen(@ViewBuilder _ content: () -> some View) -> some View {

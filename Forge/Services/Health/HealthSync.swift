@@ -241,7 +241,9 @@ final class HealthSync {
         var gone = Set(changes.deleted)
         if isComplete, !changes.workouts.isEmpty {
             let present = Set(changes.workouts.map(\.id))
-            gone.formUnion(rows.values.filter { $0.startedAt >= start && !present.contains($0.healthUUID) }.map(\.healthUUID))
+            // With reading refused, iOS still returns what FORGE itself recorded on the watch. That says nothing about workouts of other apps.
+            let sources = Set(changes.workouts.map(\.sourceName))
+            gone.formUnion(rows.values.filter { $0.startedAt >= start && sources.contains($0.sourceName) && !present.contains($0.healthUUID) }.map(\.healthUUID))
         }
         for id in gone { if let row = rows[id] { context.delete(row) } }
     }

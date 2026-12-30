@@ -68,7 +68,7 @@ final class AgentStore {
 
         var preferences = settings.values.agent
         preferences.favorites = Set(exercises.filter { $0.isFavorite && !$0.isArchived }.map(\.slug))
-        return AgentSnapshot(
+        var snapshot = AgentSnapshot(
             now: now, sessions: workouts.sessions, goal: profile?.goal ?? .maintenance, weeklyWorkoutGoal: profile?.weeklyWorkoutGoal ?? 3,
             weighting: settings.values.weighting, weeklySetTarget: settings.values.weeklySetTarget, weightUnit: settings.values.weightUnit,
             food: food, target: profile?.targets ?? Macros(), weight: body[.weight] ?? [], waist: body[.waist] ?? [], bodyFat: body[.bodyFat] ?? [],
@@ -76,6 +76,8 @@ final class AgentStore {
             sleep: sleep, restingHeartRate: heart.map { TracedSample(date: $0.startDate, value: $0.value, source: .appleHealth) }, preferences: preferences,
             ownEquipment: Dictionary(exercises.filter(\.isCustom).map { ($0.slug, $0.equipment) }, uniquingKeysWith: { a, _ in a }),
             plan: try context.fetch(FetchDescriptor<PlanDay>(sortBy: [SortDescriptor(\.order)])).map(\.record), planned: workouts.planned)
+        snapshot.weightSteps = settings.values.weightSteps
+        return snapshot
     }
 
     // MARK: Questions

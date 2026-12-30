@@ -68,6 +68,15 @@ private func history(_ results: [ExerciseRecord]) -> [SessionRecord] {
         #expect(StrengthAnalytics.repsAtWeights(exerciseID: "row", variant: "", sessions: sessions).isEmpty)
     }
 
+    @Test func theLastTwoWorkouts() throws {
+        func last(_ e: [ExerciseRecord], _ variant: String = "") -> StrengthAnalytics.LastChange? { StrengthAnalytics.lastChange(exerciseID: "row", variant: variant, sessions: history(e)) }
+        let better = try #require(last([exercise([(40, 20)]), exercise([(40, 15), (30, 20)]), exercise([(40, 17), (30, 20)])]))
+        #expect(better.result == .better && better.old.reps == 15 && better.new.reps == 17 && better.new.weightKg == 40)
+        #expect(last([exercise([(40, 17)])]) == nil)
+        #expect(last([exercise([(40, 15)], on: "A"), exercise([(40, 17)], on: "B")], "B") == nil, "Another machine is no comparison")
+        #expect(last([exercise([(40, 15)]), exercise([(40, 17)], kind: .assisted)]) == nil)
+    }
+
     @Test func eachWeightHasItsOwnSeries() {
         let sessions = history([exercise([(40, 15), (40, 14)]), exercise([(40, 16), (45, 13)]), exercise([(45, 14)]), exercise([(40, 17)])])
         let series = StrengthAnalytics.repsAtWeights(exerciseID: "row", variant: "", sessions: sessions)
