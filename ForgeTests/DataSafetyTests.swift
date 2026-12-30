@@ -288,7 +288,8 @@ final class DataSafetyTests {
     @Test func undoneFoodJoinsAMealMadeMeanwhile() throws {
         let s = try services(), store = NutritionStore(context: s.container.mainContext)
         store.logQuick(name: "Kawa", macros: Macros(kcal: 40), in: store.meal(named: "Śniadanie", order: 0, on: .now))
-        let deleted = try #require(store.delete(try #require(store.meals(on: .now)[0].orderedEntries.first)))
+        let entry = try #require(store.meals(on: .now)[0].orderedEntries.first)
+        let deleted = try #require(store.delete(entry))
         store.logQuick(name: "Chleb", macros: Macros(kcal: 200), in: store.meal(named: "Śniadanie", order: 0, on: .now))
         #expect(store.restore(deleted))
         #expect(store.meals(on: .now).count == 1 && store.meals(on: .now)[0].total.kcal == 240)
