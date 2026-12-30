@@ -47,7 +47,10 @@ jobs:
           PY
   app:
     needs: parts
-    runs-on: macos-26
+    # [mac15] asks for the older Macs, for hours when GitHub has none of the newer ones.
+    runs-on: ${{ contains(github.event.head_commit.message, '[mac15]') && 'macos-15' || 'macos-26' }}
+    env:
+      DEVELOPER_DIR: ${{ contains(github.event.head_commit.message, '[mac15]') && '/Applications/Xcode_26.3.app/Contents/Developer' || '/Applications/Xcode.app/Contents/Developer' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -117,7 +120,10 @@ jobs:
 
   ipa:
     if: contains(github.event.head_commit.message, '[ipa]')
-    runs-on: macos-26
+    # [mac15] asks for the older Macs, for hours when GitHub has none of the newer ones.
+    runs-on: ${{ contains(github.event.head_commit.message, '[mac15]') && 'macos-15' || 'macos-26' }}
+    env:
+      DEVELOPER_DIR: ${{ contains(github.event.head_commit.message, '[mac15]') && '/Applications/Xcode_26.3.app/Contents/Developer' || '/Applications/Xcode.app/Contents/Developer' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
