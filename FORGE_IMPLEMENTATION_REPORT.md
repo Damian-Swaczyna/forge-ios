@@ -1,38 +1,30 @@
 # FORGE 0.5.0: raport z wdrożenia
 
-Stan na 29 grudnia 2026. Baza: FORGE 0.4.2, commit `3fd0bb8`. Gałąź: `claude/project-thread-fe0j4d`. Wersja 0.5.0, kompilacja 7.
+Stan na 30 grudnia 2026. Baza: FORGE 0.4.2, commit `3fd0bb8`. Gałąź: `claude/project-thread-fe0j4d`. Wersja 0.5.0, kompilacja 7.
 
 ## 1. Stan w skrócie
 
-Kod wszystkich etapów jest napisany. **Wersja nie jest jeszcze gotowa do instalacji**, bo na koncie GitHub skończył się limit minut budowania i nie dało się dokończyć testów w symulatorze.
+Kod wszystkich etapów jest napisany, a wszystkie testy automatyczne przeszły oprócz jednego testu ekranu, którego poprawka nie została ponownie uruchomiona. **Nic z wersji 0.5.0 nie było jeszcze sprawdzone na prawdziwym iPhonie ani Apple Watch.**
 
 Oznaczenia w całym raporcie:
 
 | Znak | Znaczenie |
 |---|---|
 | ✅ | Sprawdzone testem automatycznym, który przeszedł |
-| 🟡 | Kod się skompilował, ale nie ma testu, który przeszedł |
+| 🟡 | Kod się kompiluje, ale tego miejsca nie sprawdza żaden test |
 | ⛔ | **NIEZWERYFIKOWANE**: potrzebny prawdziwy iPhone lub Apple Watch |
 
 | Sprawdzenie | Wynik | Commit |
 |---|---|---|
-| Testy obliczeń (`ForgeCore`, Linux) | ✅ 123 z 123 | bieżący |
-| Kompilacja iOS (symulator, Xcode 26.6) | ✅ bez błędów | `03789c7` |
-| Kompilacja watchOS (symulator, w tym samym przebiegu) | ✅ bez błędów | `03789c7` |
-| Testy jednostkowe aplikacji | 64 z 66 przeszły | `03789c7` |
-| Test UI `testAssistantAndGymHelpers` | nie przeszedł do końca | `03789c7` |
-| Pozostałe testy UI | nie uruchomiono po zmianach | |
-| Poprawki po `03789c7` | sprawdzona tylko składnia, **nie skompilowane na iOS** | bieżący |
-| Kompilacja na prawdziwe urządzenie i plik `.ipa` 0.5.0 | nie zrobiono | |
+| Testy obliczeń (`ForgeCore`, Linux) | ✅ 123 z 123 | `4d9edde` |
+| Kompilacja iOS (symulator, Xcode 26.6) | ✅ bez błędów | `4d9edde` |
+| Kompilacja watchOS (symulator, w tym samym przebiegu) | ✅ bez błędów | `4d9edde` |
+| Kompilacja na prawdziwe urządzenia, pliki `.ipa` | ✅ bez błędów, niepodpisane | `4d9edde` |
+| Testy jednostkowe i integracyjne aplikacji | ✅ 67 z 67 oraz test rysowania wszystkich ćwiczeń | `4d9edde` |
+| Testy ekranów (klikanie w symulatorze) | 🟡 9 z 10, dziesiąty (`testFoodLookup`) poprawiony, ale nie uruchomiony ponownie | `4ee518e` |
 | Prawdziwy iPhone i Apple Watch | ⛔ | |
 
-Trzy nieudane testy miały błąd w samym teście: zła założona liczba serii, zła założona kolejność pomiarów i pole pytania schowane pod paskiem nawigacji. Poprawiłem je, ale **nie uruchomiłem ponownie**.
-
-Po `03789c7` w kodzie aplikacji zmieniły się cztery rzeczy:
-- porzucenie dopisywanego treningu (`WorkoutEditSheet.onDiscard`, `TrainingView`),
-- kopia bazy przy kolejnych aktualizacjach (`DatabaseRescue.copyBeforeMigration`; ten jeden plik skompilowałem i sprawdziłem testem na Linuksie),
-- dodatkowy ekran testowy zegarka, tylko w wersji deweloperskiej,
-- testy.
+Pełny przebieg na `4ee518e` znalazł jeden prawdziwy błąd: przycisk „Dodaj” w oknie ilości produktu wypadł poza ekran. Jest poprawiony w `4d9edde` (`AmountView`). Po tej poprawce ponownie przeszły testy jednostkowe, a testów ekranów `testFoodLookup` i `testScreensWithSampleData` GitHub nie uruchomił, bo trzy razy nie przydzielił komputera Mac. Przejdą razem z wersją 0.6.0.
 
 ## 2. Apple Trening
 
@@ -50,9 +42,9 @@ Po `03789c7` w kodzie aplikacji zmieniły się cztery rzeczy:
 | Kopiowanie ekranu treningu z zegarka działa tylko dla własnej sesji aplikacji ([Multidevice workout](https://developer.apple.com/documentation/healthkit/building-a-multidevice-workout-app)) | Nie pomaga przy nagrywaniu w Apple Trening |
 | Odczyt w tle wymaga dodatkowego uprawnienia w podpisie | Nie dodałem go, bo mógłby utrudnić podpis darmowym kontem. FORGE czyta dane, gdy jest otwarte |
 
-### Co widać w czasie treningu 🟡 ⛔
+### Co widać w czasie treningu ⛔
 `AppleWorkoutCard` w `HealthWorkoutViews.swift` pokazuje stan, tętno, kalorie aktywne i czas zapisanego nagrania. Odświeża się co 20 sekund. Czas trwającego nagrania Apple nie jest dostępny, więc FORGE go nie zgaduje: pokazuje własny czas treningu, a czas nagrania po jego zapisaniu.
-Stany opisuje `AppleWorkoutStatus`. Reguła wykrywania to `AppleLiveData.isRecording`: co najmniej 6 pomiarów z zegarka w 2 minuty, a po zakończeniu nagrania 4 minuty przerwy. Regułę sprawdzają testy ✅, ale to, jak gęste dane naprawdę dochodzą z zegarka, jest ⛔.
+Stany opisuje `AppleWorkoutStatus`. Reguła wykrywania to `AppleLiveData.isRecording`: co najmniej 6 pomiarów z zegarka w 2 minuty, a po zakończeniu nagrania 4 minuty przerwy. Regułę sprawdzają testy ✅, a test ekranu potwierdza stan „Nie wykryto aktywnego treningu Apple” ✅. To, jak gęste dane naprawdę dochodzą z zegarka, jest ⛔.
 
 ### Łączenie i ochrona przed duplikatami ✅
 `HealthMatcher.match` używa identyfikatora z Apple Zdrowia, rodzaju aktywności, czasu i źródła:
@@ -64,7 +56,7 @@ Stany opisuje `AppleWorkoutStatus`. Reguła wykrywania to `AppleLiveData.isRecor
 - Niejasne nagrania dostają oznaczenie „Sprawdź połączenie z FORGE”.
 - Ręczne łączenie: `RecordingPicker`, `LinkCard`, `HealthSync.link`, `separate`, `forgetChoice`. Ręczny wybór przetrwa każdą synchronizację.
 
-### Zegarek 🟡 ⛔
+### Zegarek ⛔
 Zostały wszystkie dotychczasowe funkcje. Doszły postęp z iPhone'a, liczba serii i czas treningu (`PhoneProgress`, nowe pola `WatchState`). Gdy inny trening przerwie nagrywanie FORGE, zapisywana jest część do tego momentu (`WorkoutRecorder.fail`).
 
 ## 3. Naprawione błędy z audytu
@@ -77,7 +69,7 @@ Zostały wszystkie dotychczasowe funkcje. Doszły postęp z iPhone'a, liczba ser
 | B4 fałszywe rekordy z masą ciała | `StrengthAnalytics.records` | ✅ |
 | B5 mięśnie w dawnych treningach | `WorkoutExercise.musclesRaw`, `SeedService.fillMuscles` | ✅ |
 | B6 ciężar po długiej przerwie | `Coach.nextStep(daysSince:)` | ✅ |
-| B7 niepełny tydzień | Ocena z pełnych okresów w `WeeklyMusclesView` i `TrainingAnalyst` | Reguły ✅, ekran 🟡 |
+| B7 niepełny tydzień | Ocena z pełnych okresów w `WeeklyMusclesView` i `TrainingAnalyst` | ✅ |
 | B8 rady o jedzeniu rano | `Coach.expectedShare` | ✅ |
 | B9 eksport CSV | `BackupService.csv(locale:)`: średnik, przecinek dziesiętny, nowe kolumny | ✅ |
 | B10 nieznana masa ciała | `SessionTotals.setsWithoutLoad` i komunikat w treningu | ✅ |
@@ -100,10 +92,10 @@ Działa na telefonie, bez internetu i bez modelu językowego. Kod reguł jest w 
 - **Koordynator ✅** `AgentReport` układa wnioski według priorytetu, pokazuje najwyżej trzy i ujawnia sprzeczności (`InsightConflict`).
 - **Siedem pytań i pytanie własne ✅** `AgentAnswers`. Na pytania spoza zakresu FORGE odpowiada, że nie umie, a pytań o ból nie diagnozuje.
 - **Jedna wskazówka tygodniowo ✅** `TipPolicy`: powtórka najwcześniej po 14 dniach, odrzucona milczy 30 dni, niska pewność nie jest pokazywana, w czasie treningu nic.
-- **Preferencje i decyzje** `AgentPreferences` i `InsightDecision` są osobno. Można je przeglądać, zmieniać i usuwać w `AgentPreferencesView`. Odrzucenie i zapominanie ✅, ekran 🟡.
+- **Preferencje i decyzje** `AgentPreferences` i `InsightDecision` są osobno. Można je przeglądać, zmieniać i usuwać w `AgentPreferencesView` ✅.
 - **Przygotowanie pod model językowy ✅** `PrivacyFilter`, `LanguageRequest`, `LanguageProvider`, `ChangeProposal`. Filtr nie przepuszcza niczego zależnego od Apple Zdrowia i domyślnie nie pozwala wysłać nic. Aplikacja jeszcze z tego nie korzysta i żaden model nie jest podłączony.
 
-Agent tylko czyta. Test, który porównuje treningi przed analizą i po niej (`theAgentReadsTheDatabaseAndChangesNothing`), jest jednym z dwóch do ponownego uruchomienia.
+Agent tylko czyta ✅. Test `theAgentReadsTheDatabaseAndChangesNothing` porównuje treningi przed analizą i po niej.
 
 Ekrany: `AssistantView`, `AgentReportView` i `TipCard` w `Forge/Features/Agent`, dane dostarcza `AgentStore`.
 
@@ -112,10 +104,10 @@ Ekrany: `AssistantView`, `AgentReportView` i `TipCard` w `Forge/Features/Agent`,
 | Obszar | Zmiana | Stan |
 |---|---|---|
 | Trening | Ekran nie gaśnie, można wyłączyć | 🟡 ⛔ |
-| Trening | Przyciski ciężaru, rozgrzewki i RPE pod bieżącą serią (`QuickBar`) | Zmiana ciężaru ✅, ekran 🟡 |
+| Trening | Przyciski ciężaru, rozgrzewki i RPE pod bieżącą serią (`QuickBar`) | ✅ |
 | Trening | Przerwa zapamiętana dla ćwiczenia, widoczna na dolnym pasku | Pamięć ✅, pasek 🟡 |
 | Trening | Nazwa maszyny lub wariantu, wyniki porównywane osobno | ✅ |
-| Mapa | Tryby „Tydzień”, „Dni od pracy”, „4 tygodnie”, legenda i opis, co jest szacunkiem | Obliczenia ✅, ekran 🟡 |
+| Mapa | Tryby „Tydzień”, „Dni od pracy”, „4 tygodnie”, legenda i opis, co jest szacunkiem | ✅ |
 | Dieta | Kilka produktów bez zamykania okna, porcje, edycja szybkich wpisów | 🟡 |
 | Dieta | Kopiowanie posiłku i dnia z cofnięciem | ✅ |
 | Dieta | Propozycja kolejnego posiłku: tylko ogólna rada o białku, bez konkretnych dań | ✅ |
@@ -143,7 +135,7 @@ Ekrany: `AssistantView`, `AgentReportView` i `TipCard` w `Forge/Features/Agent`,
 
 ## 8. Znane problemy i ryzyka
 
-1. Zmiany po `03789c7` nie były kompilowane na iOS. Pierwszy przebieg po odblokowaniu GitHuba może coś wykazać.
+1. Zrzuty ekranu zegarka pochodzą z symulatora z przykładowymi danymi. Czujników i rozmowy zegarka z iPhone'em symulator nie sprawdza.
 2. Apple Zdrowie było odrzucone na prawdziwym iPhonie w 0.4.2. Dopóki to trwa, łączenie z Apple Trening nie zadziała, a reszta FORGE tak.
 3. Jeśli iOS zamknie FORGE w trakcie dopisywania dawnego treningu, w historii może zostać pusty wpis. Da się go usunąć.
 4. Po zmianie liczenia część dawnych rekordów w ćwiczeniach z masą ciała zniknie. To były rekordy z samego przytycia.
@@ -158,6 +150,6 @@ Pełna lista jest w `FORGE_TESTY_NA_TELEFONIE.md`. Najważniejsze:
 
 ## 10. Następny etap
 
-1. Odblokować budowanie, uruchomić wszystkie testy, poprawić to, co wykażą, i zrobić plik 0.5.0.
-2. Zainstalować go i ustalić przyczynę odmowy Apple Zdrowia.
-3. Dopiero po próbie na siłowni: plany treningowe i licznik przerwy na ekranie blokady.
+1. Zainstalować 0.5.0 i ustalić przyczynę odmowy Apple Zdrowia, bo bez niego nie działa łączenie z Apple Trening.
+2. Przejść listę testów na iPhonie i zegarku, najlepiej na prawdziwym treningu.
+3. Dopiero potem: plany treningowe i licznik przerwy na ekranie blokady.

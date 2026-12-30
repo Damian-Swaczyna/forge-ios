@@ -79,3 +79,14 @@ Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 - [ ] „Zapytaj asystenta” odpowiada na wszystkie siedem pytań, a liczby zgadzają się z historią.
 - [ ] Odrzuć wskazówkę na ekranie startowym. Nie wraca następnego dnia.
 - [ ] Skopiuj wczorajszy posiłek i cofnij kopiowanie.
+
+## 13. Nowości 0.6.0
+- [ ] Zaktualizuj z 0.5.0 bez usuwania aplikacji. Treningi, posiłki, pomiary i zdjęcia są na miejscu.
+- [ ] Ułóż dwa dni planu, jeden z nich z minionego treningu. „Trening” pokazuje następny dzień, a po treningu kolej na drugi.
+- [ ] Zacznij trening z planu: liczba serii zgadza się z planem, a ciężary z poprzednim razem.
+- [ ] Po treningu karta „Plan” pokazuje, ile serii z planu masz zrobione.
+- [ ] Odhacz serię i zablokuj iPhone'a: na ekranie blokady jest odliczanie i następna seria. Przy pierwszym razie iPhone może zapytać o zgodę.
+- [ ] Po końcu przerwy ekran blokady mówi „Czas na serię”.
+- [ ] Odhacz serię na zegarku przy zablokowanym iPhonie: odliczanie rusza od nowa.
+- [ ] Zakończ trening: licznik znika z ekranu blokady.
+- [ ] Trening z Apple Zdrowia pokazuje kalorie aktywne i razem. Liczby zgadzają się z aplikacją Kondycja. Jeśli „razem” nie ma, Apple nie podało kalorii spoczynkowych.
