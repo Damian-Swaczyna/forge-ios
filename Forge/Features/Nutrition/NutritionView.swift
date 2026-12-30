@@ -77,6 +77,12 @@ private struct DayNutrition: View {
     @Environment(\.modelContext) private var context
     @State private var editing: FoodEntry?
     @State private var copying: CopySource?
+    /// The sums from before the last meal, while the sheet for adding food closes.
+    @State private var held: Macros?
+    @State private var change = 0
+    @State private var light = 0
+    @State private var proteinLight = 0
+    private let effects = LightEffects()
     private let dayKey: Int
     /// The new entries and the day they went to.
     private let onCopied: ([UUID], Int) -> Void
@@ -90,11 +96,13 @@ private struct DayNutrition: View {
     }
 
     var body: some View {
-        let total = meals.map(\.total).reduce(Macros(), +)
+        let sum = meals.map(\.total).reduce(Macros(), +)
+        let total = held ?? sum
         let target = profiles.first?.targets ?? Macros()
         VStack(alignment: .leading, spacing: Space.l) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(Int(total.kcal.rounded()))").font(.forgeHero).monospacedDigit()
+                    .contentTransition(.numericText(value: total.kcal)).lightPop(light, scale: 1.15, delay: 0.5, anchor: .leading)
                 Text(target.kcal > 0 ? "/ \(Int(target.kcal)) kcal" : "kcal").foregroundStyle(Color.forgeSecondary)
                 Spacer()
                 if target.kcal > 0 {
@@ -102,19 +110,37 @@ private struct DayNutrition: View {
                     Text(left >= 0 ? "zostało \(Int(left.rounded()))" : "ponad cel o \(Int((-left).rounded()))").font(.subheadline).foregroundStyle(Color.forgeSecondary)
                 }
             }
-            if target.kcal > 0 { ProgressBar(value: total.kcal / target.kcal) } else {
+            if target.kcal > 0 { ProgressBar(value: total.kcal / target.kcal, light: light) } else {
                 NavigationLink("Ustaw cele kalorii i białka") { ProfileEditor() }.tint(Color.forgeAccentText)
             }
             HStack(alignment: .top, spacing: Space.m) {
-                macro("Białko", total.protein, target.protein, .seriesProtein)
+                macro("Białko", total.protein, target.protein, .seriesProtein, reached: proteinLight)
                 macro("Węglowodany", total.carbs, target.carbs, .seriesCarbs)
                 macro("Tłuszcz", total.fat, target.fat, .seriesFat)
             }
-            MacroShareBar(macros: total)
-            if !meals.isEmpty { Text(fiberText(total.fiber)).font(.footnote).foregroundStyle(Color.forgeSecondary) }
+            MacroShareBar(macros: sum)
+            if !meals.isEmpty { Text(fiberText(sum.fiber)).font(.footnote).foregroundStyle(Color.forgeSecondary) }
             if let note = gapNote { Label(note, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Color.seriesFat) }
         }
         .forgeCard()
+        .onChange(of: sum) { old, new in
+            change += 1
+            let id = change
+            guard effects.isOn, new.kcal > old.kcal || new.protein > old.protein else {
+                held = nil
+                return
+            }
+            let before = held ?? old
+            held = before
+            Task {
+                try? await Task.sleep(for: .seconds(0.5))
+                // A later meal shows the sums of both.
+                guard change == id else { return }
+                withAnimation(.smooth(duration: 0.7)) { held = nil }
+                light += 1
+                if target.protein > 0, before.protein < target.protein, new.protein >= target.protein { proteinLight += 1 }
+            }
+        }
 
         if meals.isEmpty { EmptyCard(icon: "fork.knife", title: "Nic tu jeszcze nie ma", message: "Dodaj jedzenie, a FORGE policzy kalorie i makro.")
             if let earlier = previousDay {
@@ -180,11 +206,11 @@ private struct DayNutrition: View {
         return "Suma jest niepełna: \(Plural.text(count, "wpis", "wpisy", "wpisów")) bez danych (\(missing.map(\.title).joined(separator: ", ")))."
     }
 
-    private func macro(_ title: String, _ value: Double, _ target: Double, _ color: Color) -> some View {
+    private func macro(_ title: String, _ value: Double, _ target: Double, _ color: Color, reached: Int = 0) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(Color.forgeSecondary).lineLimit(1).minimumScaleFactor(0.7)
-            Text("\(Int(value.rounded())) g").font(.headline).monospacedDigit()
-            ProgressBar(value: target > 0 ? value / target : 0, color: color)
+            Text("\(Int(value.rounded())) g").font(.headline).monospacedDigit().contentTransition(.numericText(value: value)).lightPop(reached, scale: 1.35, delay: 0.5, anchor: .leading)
+            ProgressBar(value: target > 0 ? value / target : 0, color: color, light: reached)
             if target > 0 {
                 Text(value < target ? "zostało \(Int((target - value).rounded())) g" : "cel osiągnięty").font(.caption2).foregroundStyle(Color.forgeSecondary)
                     .lineLimit(1).minimumScaleFactor(0.7)

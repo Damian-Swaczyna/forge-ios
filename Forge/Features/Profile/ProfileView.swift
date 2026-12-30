@@ -42,6 +42,7 @@ struct ProfileView: View {
                 Picker(selection: settings.binding(\.weightUnit)) { ForEach(WeightUnit.allCases) { Text($0.rawValue).tag($0) } } label: { Label("Ciężar", systemImage: "scalemass") }
                 Picker(selection: settings.binding(\.lengthUnit)) { ForEach(LengthUnit.allCases) { Text($0.rawValue).tag($0) } } label: { Label("Długość", systemImage: "ruler") }
                 Picker(selection: settings.binding(\.theme)) { ForEach(AppTheme.allCases) { Text($0.title).tag($0) } } label: { Label("Motyw", systemImage: "circle.lefthalf.filled") }
+                Toggle(isOn: settings.binding(\.lightEffects)) { Label("Efekty świetlne", systemImage: "sparkles") }.accessibilityIdentifier("lightEffects")
                 NavigationLink { LockSettingsView() } label: { Label("Blokada i podgląd", systemImage: "faceid") }
                 NavigationLink { NotificationSettingsView() } label: { Label("Powiadomienia", systemImage: "bell") }
             }

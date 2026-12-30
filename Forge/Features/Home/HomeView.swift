@@ -115,23 +115,32 @@ private struct WeekCard: View {
     let goal: Int
     @Environment(WorkoutStore.self) private var store
     @Environment(AppSettings.self) private var settings
+    @Environment(AppRouter.self) private var router
+    private let effects = LightEffects()
+    /// The count from before the workout, until the workout screen has gone and the change can be seen.
+    @State private var held: Int?
+    @State private var light = 0
+    @State private var frame = FramePulse()
     var body: some View {
         let start = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start
         let week = store.sessions(from: start)
         let loads = MuscleAnalytics.loads(week, weighting: settings.values.weighting)
+        let count = held ?? week.count
         let streak = Trends.weekStreak(store.sessions.map(\.date), goal: goal, now: .now)
         NavigationLink { WeeklyMusclesView() } label: {
             HStack(spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.m) {
                     Text("Ten tydzień").font(.forgeTitle)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(week.count)").font(.forgeHero).monospacedDigit()
+                        Text("\(count)").font(.forgeHero).monospacedDigit().contentTransition(.numericText(value: Double(count))).lightPop(light, scale: 1.4, delay: 0.3, anchor: .leading)
                         Text("/ \(goal)").font(.forgeNumber).foregroundStyle(Color.forgeSecondary)
                     }
-                    Text(Plural.form(week.count, "trening", "treningi", "treningów")).font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
-                    ProgressBar(value: Double(week.count) / Double(max(goal, 1)))
+                    Text(Plural.form(count, "trening", "treningi", "treningów")).font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+                    ProgressBar(value: Double(count) / Double(max(goal, 1)), light: light)
                     if streak > 0 {
-                        Label("\(Plural.text(streak, "tydzień", "tygodnie", "tygodni")) z rzędu", systemImage: "flame.fill")
+                        Label { Text("\(Plural.text(streak, "tydzień", "tygodnie", "tygodni")) z rzędu") } icon: {
+                            Image(systemName: "flame.fill").lightPop(light, scale: 1.7, delay: 0.75, anchor: .bottom).overlay { Sparks(trigger: light, count: 12, radius: 34, delay: 0.8) }
+                        }
                             .font(.footnote.weight(.medium)).foregroundStyle(Color.forgeAccentText)
                     }
                     HStack(spacing: 4) {
@@ -151,9 +160,29 @@ private struct WeekCard: View {
                 .accessibilityHidden(true)
             }
             .forgeCard()
+            .overlay { LightFrame(pulse: frame, delay: 0.4) }
+            .overlay { OneShot(trigger: light, duration: 1, delay: 0.8) { Embers(progress: $0, points: [UnitPoint(x: 0.08, y: 0.72)], perPoint: 16, rise: 90) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onAppear { if !router.isWorkoutOpen { held = nil } }
+        .onChange(of: router.isWorkoutOpen) { _, isOpen in
+            guard !isOpen, let before = held else {
+                held = isOpen && effects.isOn ? week.count : nil
+                return
+            }
+            let now = store.sessions(from: start).count
+            Task {
+                try? await Task.sleep(for: .seconds(0.6))
+                // Another workout may have been opened in the meantime.
+                guard !router.isWorkoutOpen else { return }
+                withAnimation(.snappy(duration: 0.5)) { held = nil }
+                if before < goal, now >= goal {
+                    light += 1
+                    frame.draw(from: 0, to: 1)
+                }
+            }
+        }
     }
 }
 

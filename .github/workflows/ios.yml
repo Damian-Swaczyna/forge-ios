@@ -38,7 +38,8 @@ jobs:
           parts = ["unit",
                    "testAssistantAndGymHelpers testLogWorkoutAndRelaunch testLightThemeWithLargeText testPlan",
                    "testScreensWithSampleData testAppleHealth testBackup testAppLock",
-                   "testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos testWorkoutSafety"]
+                   "testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos testWorkoutSafety",
+                   "testLightEffects"]
           # [only testA testB] in the commit message limits the UI tests to those. The unit tests always run.
           only = re.search(r"\[only ([A-Za-z ]+)\]", os.environ["MESSAGE"] or "")
           if only:
@@ -79,9 +80,18 @@ jobs:
           # A test that hangs would take the whole job with it, and the log too. This says where it hung and ends it.
           ( sleep 1000; for p in $(pgrep -x Forge); do sample "$p" 3 -file "hang-$p.txt"; done; pkill -x xcodebuild ) > /dev/null 2>&1 &
           watchdog=$!
+          # [film] records the simulator, because screenshots miss what lasts half a second.
+          film=""
+          if ${{ contains(github.event.head_commit.message, '[film]') && contains(matrix.tests, 'testLightEffects') }}; then
+            phone=$(xcrun simctl list devices available | grep "iPhone 17 Pro (" | tail -1 | grep -oE "[0-9A-F-]{36}")
+            xcrun simctl bootstatus "$phone" -b > /dev/null
+            xcrun simctl io "$phone" recordVideo --codec h264 --force film.mp4 > film.log 2>&1 &
+            film=$!
+          fi
           xcodebuild test-without-building -project Forge.xcodeproj -scheme Forge \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
             -resultBundlePath result.xcresult -test-timeouts-enabled YES -maximum-test-execution-time-allowance 420 $only > test.log 2>&1 || code=$?
+          [ -z "$film" ] || { kill -INT $film; wait $film || true; }
           kill $watchdog 2>/dev/null || true
           # What the widget extension and iOS said about the countdown.
           case " ${{ matrix.tests }} " in *" testPlan "*) xcrun simctl spawn "iPhone 17 Pro" log show --last 3m --style compact --predicate 'process == "ForgeWidgets" OR (process IN {"chronod", "liveactivitiesd"} AND eventMessage CONTAINS[c] "forge")' 2>/dev/null | cut -c1-260 | grep -iE "error|fail|crash|exceed|ForgeWidgets|archive" | head -60 || true;; esac
@@ -111,6 +121,7 @@ jobs:
                   if name[:2].isdigit(): os.rename(a["exportedFileName"], name.split("_")[0] + ".png")
           PY
           rm -f manifest.json
+          [ ! -f ../film.mp4 ] || mv ../film.mp4 film.mp4
           # The watch app, with fixed values in place of sensors.
           [ "${{ strategy.job-index }}" != 0 ] || (
             set -e
