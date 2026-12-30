@@ -62,8 +62,8 @@ jobs:
         run: |
           set -o pipefail
           # A fresh Mac sometimes has no simulators listed yet; without this the build finds no device.
-          for n in 1 2 3 4 5 6; do xcrun simctl list devices available | grep -q "iPhone 17 Pro (" && break; sleep 10; done
-          xcrun simctl list devices available | grep -q "iPhone 17 Pro (" || xcrun simctl create "iPhone 17 Pro" "iPhone 17 Pro"
+          for n in 1 2 3 4 5 6; do xcrun simctl list devices available | grep "iPhone 17 Pro (" > /dev/null && break; sleep 10; done
+          xcrun simctl list devices available | grep "iPhone 17 Pro (" > /dev/null || xcrun simctl create "iPhone 17 Pro" "iPhone 17 Pro"
           xcodebuild build-for-testing -project Forge.xcodeproj -scheme Forge \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \
             CODE_SIGN_IDENTITY=- > build.log 2>&1 || { grep -E "error:|warning: unre" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
