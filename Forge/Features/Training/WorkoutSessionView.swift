@@ -46,11 +46,12 @@ struct WorkoutSessionView: View {
                     } message: { Text("Puste serie nie zostaną zapisane.") }
                     .confirmationDialog("Nie wszystkie wpisane serie zostały oznaczone jako wykonane. Co chcesz zrobić?", isPresented: $asksAboutUnticked, titleVisibility: .visible) {
                         let open = WorkoutStore.unticked(workout).count
-                        Button("Zakończ i zachowaj \(Plural.sets(open))") { withAnimation { finished = store.finish(keepingUnticked: true) } }
+                        Button("Zakończ i zachowaj \(Plural.setsAsObject(open))") { withAnimation { finished = store.finish(keepingUnticked: true) } }
                         if workout.hasCompletedSets { Button("Usuń nieukończone i zakończ", role: .destructive) { confirmsDropping = true } }
-                        Button("Wróć do treningu", role: .cancel) {}
+                        // Without the cancel role: iOS 26 hides such a button here, and going back has to be a visible choice.
+                        Button("Wróć do treningu") {}
                     }
-                    .alert("Usunąć \(Plural.sets(WorkoutStore.unticked(workout).count))?", isPresented: $confirmsDropping) {
+                    .alert("Usunąć \(Plural.setsAsObject(WorkoutStore.unticked(workout).count))?", isPresented: $confirmsDropping) {
                         Button("Usuń i zakończ", role: .destructive) { withAnimation { finished = store.finish() } }
                         Button("Wróć do treningu", role: .cancel) {}
                     } message: { Text("Wpisane, ale nieodhaczone wyniki znikną z tego treningu. Tego nie da się cofnąć.") }

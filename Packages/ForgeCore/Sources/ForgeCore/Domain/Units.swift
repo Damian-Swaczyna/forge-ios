@@ -49,5 +49,7 @@ public enum Plural {
         "\(count) \(form(count, one, few, many))"
     }
     public static func sets(_ n: Int) -> String { text(n, "seria", "serie", "serii") }
+    /// After a verb: usuń 1 serię, zachowaj 2 serie.
+    public static func setsAsObject(_ n: Int) -> String { text(n, "serię", "serie", "serii") }
     public static func workouts(_ n: Int) -> String { text(n, "trening", "treningi", "treningów") }
 }

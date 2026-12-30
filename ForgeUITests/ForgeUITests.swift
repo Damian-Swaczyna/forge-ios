@@ -536,7 +536,8 @@ final class ForgeUITests: XCTestCase {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestLock")
         app.tabBars.buttons["Profil"].tap()
         let row = app.staticTexts["Blokada i podgląd"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Mapa mięśni"].firstMatch.waitForExistence(timeout: 20))
+        // The list makes its lower rows only once they come near the screen.
         for _ in 0..<4 where !row.isHittable { app.swipeUp() }
         row.tap()
         let toggle = app.switches["locksApp"]
@@ -618,6 +619,7 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(keep.waitForExistence(timeout: 5), app.debugDescription)
         sleep(1)
         shot("93-unticked")
+        XCTAssertTrue(app.buttons["Wróć do treningu"].firstMatch.isHittable, "Going back must be a visible choice")
         app.buttons["Usuń nieukończone i zakończ"].firstMatch.tap()
         XCTAssertTrue(app.alerts.buttons["Usuń i zakończ"].waitForExistence(timeout: 5), "Deleting must be confirmed")
         shot("94-confirm")
