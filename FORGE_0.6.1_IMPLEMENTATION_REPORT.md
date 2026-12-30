@@ -90,3 +90,47 @@ Sprawdzone w kodzie i na symulatorze, bez przebudowy (`HealthSync`, `HealthMatch
 - Powtórzony odczyt nic nie dodaje. Trening Apple łączy się z zapisem FORGE, a czas i serie wpisane w FORGE się nie zmieniają.
 - Bez zgody i bez Apple Zdrowia historia, podpowiedzi i asystent działają dalej.
 - Znaleziony i naprawiony błąd z cofniętą zgodą opisuje punkt 3.
+
+## 11. Wyniki testów i kompilacji
+
+| Sprawdzenie | Wynik |
+|---|---|
+| Kompilacja iOS (symulator i Release bez podpisu, Xcode 26.6; symulator także w Xcode 26.3) | przechodzi |
+| Kompilacja watchOS (razem z aplikacją iOS) | przechodzi |
+| Testy `ForgeCore` (Linux) | 157 z 157 |
+| Testy aplikacji (`ForgeTests`, symulator) | 98 z 98 oraz `testEveryExerciseIsDrawn` |
+| Testy ekranów (`ForgeUITests`, symulator) | 13 z 13 |
+
+Testy ekranów szły w kilku przebiegach (commity od `196d3d6`), bo GitHub często nie miał wolnego Maca. Każdy test przeszedł co najmniej raz na kodzie 0.6.1. Kod aplikacji po `8c9fc89`, z którego są pliki instalacyjne, już się nie zmienił. Później zmieniały się tylko testy, raport i lista kontrolna.
+
+Zmiany w testach i ich powody:
+
+- `testPlan` szukał napisu „Serie: 3", a to etykieta przełącznika ilości.
+- `testAppLock` szukał wiersza listy, zanim lista go utworzyła. Teraz najpierw przewija.
+- `testLogWorkoutAndRelaunch` czeka do 30 zamiast 5 sekund na wynik wyszukiwania, bo obciążony Mac wolno wpisuje tekst.
+- Wpisywanie tekstu w testach ekranów czeka teraz na klawiaturę.
+- `aFreshDatabaseOnDiskGetsEverythingBack` (nowy) zakładał, że kopia zawiera masę ciała z Apple Zdrowia. Kopie celowo jej nie zawierają. Test mówi to teraz wprost.
+
+Żaden istniejący test nie został usunięty.
+
+Dynamic Island: `iOSShowsAndRemovesTheCountdown` potwierdza, że iOS w symulatorze przyjmuje i usuwa licznik. Na zrzutach z `testPlan` widać go zwiniętego (1:04) i rozwiniętego (0:25, następna seria). Za pierwszym razem pojawia się dopiero po kilku sekundach, bo iOS musi uruchomić widżet. Ekranu blokady symulator nie sprawdził.
+
+## 12. Nierozwiązane problemy
+
+- Przyczyna odmowy Apple Zdrowia na iPhonie w wersji 0.4.2 nie jest potwierdzona.
+- Kopia nie zawiera danych pobranych z Apple Zdrowia, także masy ciała. Wracają po ponownym połączeniu. Do tego czasu ćwiczenia z masą ciała liczą się z najbliższej wagi wpisanej ręcznie.
+- Kopia nie powstaje sama, bo wymaga hasła, którego FORGE nie zapisuje.
+- Ekran awarii bazy (`DatabaseErrorView`) nie jest za blokadą.
+- Rekordy, historia ćwiczenia i dzień planu nie zapisują maszyny. Wymaga to nowej wersji bazy.
+- Odznaczenie serii nie zatrzymuje licznika przerwy.
+
+## 13. Do sprawdzenia na iPhonie i Apple Watch
+
+Wszystko poniżej jest **NIEZWERYFIKOWANE** na urządzeniu. Kroki są w `FORGE_TESTY_NA_TELEFONIE.md`, punkty 13 i 14.
+
+- Prawdziwe Face ID, kod iPhone'a i anulowanie. W symulatorze odpowiada `TestOwner`.
+- Zasłona w przełączniku aplikacji.
+- Licznik przerwy na ekranie blokady i w Dynamic Island na telefonie.
+- Zapis kopii w iCloud Drive i powiadomienie o kopii.
+- Apple Zdrowie: zgoda, odmowa, dopasowanie do nagrań z zegarka.
+- Aplikacja na Apple Watch: łączność, odhaczanie serii, skok ciężaru.
