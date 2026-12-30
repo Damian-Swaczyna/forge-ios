@@ -47,10 +47,10 @@ jobs:
           PY
   app:
     needs: parts
-    # [mac15] asks for the older Macs, for hours when GitHub has none of the newer ones.
-    runs-on: ${{ contains(github.event.head_commit.message, '[mac15]') && 'macos-15' || 'macos-26' }}
+    # [mac15] asks for the older Macs, for hours when GitHub has none of the newer ones. [mix] asks for both, so that a queue on one side doesn't stop everything.
+    runs-on: ${{ (contains(github.event.head_commit.message, '[mac15]') || contains(github.event.head_commit.message, '[mix]') && !contains(matrix.tests, 'unit')) && 'macos-15' || 'macos-26' }}
     env:
-      DEVELOPER_DIR: ${{ contains(github.event.head_commit.message, '[mac15]') && '/Applications/Xcode_26.3.app/Contents/Developer' || '/Applications/Xcode.app/Contents/Developer' }}
+      DEVELOPER_DIR: ${{ (contains(github.event.head_commit.message, '[mac15]') || contains(github.event.head_commit.message, '[mix]') && !contains(matrix.tests, 'unit')) && '/Applications/Xcode_26.3.app/Contents/Developer' || '/Applications/Xcode.app/Contents/Developer' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
