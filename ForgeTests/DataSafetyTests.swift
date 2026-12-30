@@ -8,14 +8,16 @@ import UserNotifications
 import ForgeCore
 @testable import Forge
 
-private final class RecordingQueue: ReminderQueue {
-    private let list = Mutex<[UNNotificationRequest]>([])
-    var requests: [UNNotificationRequest] { list.withLock { $0 } }
-    func pending() async -> [String] { requests.map(\.identifier) }
-    func remove(_ ids: [String]) async { list.withLock { $0.removeAll { ids.contains($0.identifier) } } }
+/// The requests are not Sendable, so a lock guards them by hand.
+private final class RecordingQueue: ReminderQueue, @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [UNNotificationRequest] = []
+    var requests: [UNNotificationRequest] { lock.withLock { list } }
+    func pending() async -> [String] { lock.withLock { list.map(\.identifier) } }
+    func remove(_ ids: [String]) async { lock.withLock { list.removeAll { ids.contains($0.identifier) } } }
     func add(_ request: UNNotificationRequest) async throws {
         await Task.yield()
-        list.withLock { $0.append(request) }
+        lock.withLock { list.append(request) }
     }
 }
 
