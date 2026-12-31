@@ -328,7 +328,7 @@ final class ForgeUITests: XCTestCase {
         shot("111-change-map-body")
         app.navigationBars.buttons.firstMatch.tap()
 
-        app.buttons["Siła"].firstMatch.tap()
+        app.segmentedControls.buttons["Siła"].tap()
         XCTAssertTrue(app.buttons["partLevels"].firstMatch.waitForExistence(timeout: 10))
         shot("112-strength")
         app.buttons["partLevels"].firstMatch.tap()
@@ -337,7 +337,7 @@ final class ForgeUITests: XCTestCase {
         shot("113-levels")
         app.navigationBars.buttons.firstMatch.tap()
 
-        app.buttons["Trening"].firstMatch.tap()
+        app.segmentedControls.buttons["Trening"].tap()
         let crew = app.buttons["crew"].firstMatch
         for _ in 0..<4 where !(crew.exists && crew.isHittable) { app.swipeUp() }
         crew.tap()

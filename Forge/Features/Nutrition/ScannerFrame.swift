@@ -50,7 +50,7 @@ struct ScannerFrame: View {
     }
     /// iOS often reports a bar code as a thin line, so the frame gets a size that looks like a label and stays inside the picture.
     static func around(_ code: CGRect, in size: CGSize) -> CGRect {
-        guard code.width.isFinite, code.height.isFinite, size.width > 40, size.height > 40 else { return resting(in: size) }
+        guard !code.isNull, !code.isInfinite, size.width > 40, size.height > 40 else { return resting(in: size) }
         let width = min(size.width - 24, max(170, code.width + 40)), height = min(size.height - 24, max(120, code.height + 36))
         return CGRect(x: min(max(12, code.midX - width / 2), size.width - width - 12), y: min(max(12, code.midY - height / 2), size.height - height - 12), width: width, height: height)
     }
