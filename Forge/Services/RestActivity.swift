@@ -25,7 +25,11 @@ final class RestActivity {
         follow(generation)
     }
 
-    func countdown() -> RestCountdown? { RestCountdown(watch.currentState(), restStartedAt: workouts.rest?.startedAt) }
+    func countdown() -> RestCountdown? {
+        var state = RestCountdown(watch.currentState(), restStartedAt: workouts.rest?.startedAt)
+        if let timer = workouts.cardioTimer, let set = workouts.cardioTimerSet { state?.show(timer, exercise: set.item?.exerciseName ?? "Cardio", now: .now) }
+        return state
+    }
 
     private func follow(_ number: Int) {
         guard number == generation else { return }
@@ -33,8 +37,8 @@ final class RestActivity {
         let next = generation
         let state = withObservationTracking { countdown() } onChange: { [weak self] in Task { @MainActor in self?.follow(next) } }
         guard state != shown else { return }
-        // It appears with the first break and then stays until the end of the workout, also when FORGE was closed in between.
-        guard state == nil || shown != nil || !Activity<RestAttributes>.activities.isEmpty || state?.isResting(now: .now) == true else { return }
+        // It appears with the first break or stopwatch and then stays until the end of the workout, also when FORGE was closed in between.
+        guard state == nil || shown != nil || !Activity<RestAttributes>.activities.isEmpty || state?.isResting(now: .now) == true || state?.isCardio == true else { return }
         shown = state
         send(state, workout: workouts.active?.name ?? "")
     }
@@ -57,7 +61,7 @@ final class RestActivity {
         let content = ActivityContent(state: state, staleDate: state.endsAt)
         let current = running.filter { $0.activityState == .active || $0.activityState == .stale }
         if current.isEmpty {
-            guard ActivityAuthorizationInfo().areActivitiesEnabled, state.isResting(now: .now) else { return }
+            guard ActivityAuthorizationInfo().areActivitiesEnabled, state.isResting(now: .now) || state.isCardio else { return }
             // Switched off in the settings, or FORGE isn't open. The rest alert works without it.
             _ = try? Activity.request(attributes: RestAttributes(workout: workout), content: content)
         } else {

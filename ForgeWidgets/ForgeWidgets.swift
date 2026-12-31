@@ -23,17 +23,17 @@ struct RestWidget: Widget {
                 .activityBackgroundTint(.card)
                 .activitySystemActionForegroundColor(.accent)
         } dynamicIsland: { context in
-            let interval = context.isStale ? nil : context.state.interval
+            let interval = context.isStale ? nil : context.state.interval, isCardio = context.state.isCardio
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Image(systemName: "dumbbell.fill").font(.title2).foregroundStyle(Color.accent) }
-                DynamicIslandExpandedRegion(.trailing) { Countdown(interval: interval).font(.title2.bold()).frame(width: 76) }
+                DynamicIslandExpandedRegion(.leading) { Image(systemName: isCardio ? "heart.fill" : "dumbbell.fill").font(.title2).foregroundStyle(Color.accent) }
+                DynamicIslandExpandedRegion(.trailing) { Clock(state: context.state, interval: interval).font(.title2.bold()).frame(width: 92) }
                 DynamicIslandExpandedRegion(.bottom) { NextSet(state: context.state).frame(maxWidth: .infinity, alignment: .leading) }
             } compactLeading: {
-                Image(systemName: "dumbbell.fill").foregroundStyle(Color.accent)
+                Image(systemName: isCardio ? "heart.fill" : "dumbbell.fill").foregroundStyle(Color.accent)
             } compactTrailing: {
-                Countdown(interval: interval).frame(width: 46)
+                Clock(state: context.state, interval: interval).frame(width: isCardio ? 56 : 46)
             } minimal: {
-                Image(systemName: interval == nil ? "dumbbell.fill" : "timer").foregroundStyle(Color.accent)
+                Image(systemName: isCardio ? "heart.fill" : interval == nil ? "dumbbell.fill" : "timer").foregroundStyle(Color.accent)
             }
             .keylineTint(.accent)
         }
@@ -49,6 +49,19 @@ private struct Countdown: View {
         } else {
             Image(systemName: "checkmark").foregroundStyle(Color.accent).accessibilityLabel("Czas na serię")
         }
+    }
+}
+
+/// The countdown of a break, or the stopwatch of cardio. iOS draws both by itself.
+private struct Clock: View {
+    let state: RestCountdown
+    let interval: ClosedRange<Date>?
+    var body: some View {
+        if let since = state.cardioSince {
+            Text(timerInterval: since...since.addingTimeInterval(CardioTimer.longest), countsDown: false).monospacedDigit().multilineTextAlignment(.trailing).foregroundStyle(Color.accent)
+        } else if let paused = state.cardioPausedAt {
+            Text(NumberText.duration(paused)).monospacedDigit().foregroundStyle(Color.quiet)
+        } else { Countdown(interval: interval) }
     }
 }
 
@@ -72,14 +85,14 @@ private struct LockScreenView: View {
         let interval = isStale ? nil : state.interval
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Label(interval == nil ? "Czas na serię" : "Przerwa", systemImage: "dumbbell.fill").font(.footnote.weight(.medium)).foregroundStyle(Color.accent)
+                Label(state.isCardio ? (state.cardioSince == nil ? "Cardio, pauza" : "Cardio") : interval == nil ? "Czas na serię" : "Przerwa", systemImage: state.isCardio ? "heart.fill" : "dumbbell.fill").font(.footnote.weight(.medium)).foregroundStyle(Color.accent)
                 Spacer()
                 Text(workout).font(.footnote).foregroundStyle(Color.quiet).lineLimit(1)
             }
             HStack {
                 NextSet(state: state)
                 Spacer()
-                if interval != nil { Countdown(interval: interval).font(.system(.title, weight: .bold).width(.expanded)).frame(width: 110) }
+                if interval != nil || state.isCardio { Clock(state: state, interval: interval).font(.system(.title, weight: .bold).width(.expanded)).frame(width: state.isCardio ? 130 : 110) }
             }
             if let interval {
                 ProgressView(timerInterval: interval, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }.tint(.accent)

@@ -8,8 +8,14 @@ public struct RestCountdown: Codable, Hashable, Sendable {
     public var exercise: String
     /// Such as "Seria 2 z 3 · 55 kg".
     public var detail: String
+    /// Set while the stopwatch for cardio runs: the moment it would have started without breaks.
+    public var cardioSince: Date?
+    /// Seconds on a stopwatch that is paused.
+    public var cardioPausedAt: Int?
 
-    public init(startedAt: Date? = nil, endsAt: Date? = nil, exercise: String = "", detail: String = "") {
+    public init(startedAt: Date? = nil, endsAt: Date? = nil, exercise: String = "", detail: String = "", cardioSince: Date? = nil, cardioPausedAt: Int? = nil) {
+        self.cardioSince = cardioSince
+        self.cardioPausedAt = cardioPausedAt
         self.startedAt = startedAt
         self.endsAt = endsAt
         self.exercise = exercise
@@ -31,6 +37,17 @@ public struct RestCountdown: Codable, Hashable, Sendable {
         return min(startedAt ?? endsAt, endsAt)...endsAt
     }
     public func isResting(now: Date) -> Bool { endsAt.map { $0 > now } ?? false }
+    /// The stopwatch takes the place of the countdown.
+    public var isCardio: Bool { cardioSince != nil || cardioPausedAt != nil }
+
+    /// Shows the stopwatch instead of the next set.
+    public mutating func show(_ timer: CardioTimer, exercise: String, now: Date) {
+        (startedAt, endsAt) = (nil, nil)
+        self.exercise = exercise
+        detail = "Cel \(NumberText.duration(timer.goalSeconds))"
+        cardioSince = timer.startedAt
+        cardioPausedAt = timer.isRunning ? nil : Int(timer.elapsed(at: now))
+    }
 }
 
 #if os(iOS)

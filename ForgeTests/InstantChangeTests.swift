@@ -47,17 +47,23 @@ final class InstantChangeTests {
         #expect(try s.container.mainContext.fetchCount(FetchDescriptor<WorkoutSet>()) == 3)
     }
 
-    /// Why the stores change the array of the parent: setting only the other side is what 0.7.0 did, and no screen heard about it.
-    /// Should this ever fail, SwiftData has learned to tell, and the care isn't needed any more.
-    @Test func settingTheOtherSideAloneIsSilent() throws {
-        let s = try services(), workout = s.workouts.start(), context = s.container.mainContext
+    // What a screen hears when only the other side is set, which is what 0.7.0 did. Two tests, because the first version of them,
+    // with the change and the save in one, was heard: on its own it proved nothing about when.
+    private func addedFromTheOtherSide(_ s: AppServices, _ workout: Workout) throws -> WorkoutExercise {
         let item = WorkoutExercise(exercise: try exercise("machine-chest-press", s), order: 0, restSeconds: 90)
-        context.insert(item)
-        #expect(!hears({ workout.orderedItems.map(\.id) }) {
-            item.workout = workout
-            try? context.save()
-        })
+        s.container.mainContext.insert(item)
+        return item
+    }
+    @Test func theOtherSideAloneIsSilentUntilItIsSaved() throws {
+        let s = try services(), workout = s.workouts.start(), item = try addedFromTheOtherSide(s, workout)
+        #expect(!hears({ workout.orderedItems.map(\.id) }) { item.workout = workout })
         #expect(workout.orderedItems.map(\.id) == [item.id], "The data was right all along")
+    }
+    @Test func savingTellsAboutTheOtherSide() throws {
+        let s = try services(), workout = s.workouts.start(), item = try addedFromTheOtherSide(s, workout)
+        item.workout = workout
+        #expect(hears({ workout.orderedItems.map(\.id) }) { s.workouts.save() })
+        #expect(workout.orderedItems.map(\.id) == [item.id])
     }
 
     @Test func foodShowsUpAtOnce() throws {

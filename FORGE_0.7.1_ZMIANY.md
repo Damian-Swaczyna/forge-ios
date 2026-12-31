@@ -3,7 +3,7 @@
 Wersja 0.7.1, kompilacja 11. Baza danych w wersji 6. Kolory, karty i nawigacja bez zmian. **NIEZWERYFIKOWANE** na prawdziwym iPhonie.
 
 ## Opóźnienie przy dodawaniu ćwiczeń
-Ćwiczenie zapisywało się od razu, ale ekran się o tym nie dowiadywał. SwiftData zawiadamia ekran tylko wtedy, gdy zmienia się lista w treningu, a FORGE ustawiał drugą stronę powiązania (`item.workout`). Teraz zmienia listę. Ten sam błąd poprawiono przy seriach, dniach planu, wpisach jedzenia i suplementach. Pilnują tego testy `InstantChangeTests`.
+Ćwiczenie zapisywało się od razu, ale ekran pokazywał je późno. Najpewniej dlatego, że FORGE ustawiał drugą stronę powiązania (`item.workout`), a nie listę w treningu, na którą patrzy ekran. Teraz zmienia listę, więc ekran dowiaduje się w tej samej chwili. Przyczyna z wersji 0.4.2 nie jest potwierdzona na telefonie. Ten sam błąd poprawiono przy seriach, dniach planu, wpisach jedzenia i suplementach. Pilnują tego testy `InstantChangeTests`.
 
 Przy okazji: wyszukiwarka dzieli nazwy ćwiczeń na słowa raz, a nie przy każdej literze. Lista bierze mięśnie z katalogu, bez pytania bazy o każde ćwiczenie. Start aplikacji czyta mięśnie wszystkich ćwiczeń naraz.
 

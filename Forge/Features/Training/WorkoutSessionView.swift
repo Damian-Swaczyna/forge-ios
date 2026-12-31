@@ -9,12 +9,14 @@ struct WorkoutSessionView: View {
     @Environment(HealthSync.self) private var health
     @Environment(\.notifications) private var notifications
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppRouter.self) private var router
     @State private var finished: Workout?
     @State private var confirmsFinish = false
     @State private var asksAboutUnticked = false
     @State private var confirmsDropping = false
 
     var body: some View {
+        @Bindable var router = router
         NavigationStack {
             if let finished {
                 WorkoutDetailView(workout: finished, isSummary: true)
@@ -33,6 +35,7 @@ struct WorkoutSessionView: View {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Zakończ") {
                                 hideKeyboard()
+                                store.parkTimer()
                                 if WorkoutStore.unticked(workout).isEmpty { confirmsFinish = true } else { asksAboutUnticked = true }
                             }
                             .fontWeight(.semibold)
@@ -60,6 +63,7 @@ struct WorkoutSessionView: View {
             }
         }
         .tint(Color.forgeAccentText)
+        .fullScreenCover(isPresented: $router.isTimerOpen) { CardioTimerView().preferredColorScheme(settings.values.theme.colorScheme) }
         .sensoryFeedback(.success, trigger: finished != nil)
         .onChange(of: finished == nil && settings.values.keepsScreenOn, initial: true) { _, keeps in UIApplication.shared.isIdleTimerDisabled = keeps }
         .onChange(of: finished == nil, initial: true) { _, runs in
@@ -263,7 +267,10 @@ struct ExerciseCard: View {
                     let index = sets.prefix { $0.id != set.id }.filter { !$0.isWarmup }.count
                     SetRow(set: set, kind: item.kind, number: index + 1, isPerSide: item.isPerSide,
                            hint: previous.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil }, finished: finished)
-                    if set.id == next?.id { QuickBar(set: set, item: item) }
+                    if set.id == next?.id {
+                        if item.kind == .cardio { TimerButton(set: set) }
+                        QuickBar(set: set, item: item)
+                    }
                 }
             }
 
@@ -428,6 +435,7 @@ struct SetRow: View {
     }
 
     private func complete() {
+        if store.cardioTimer?.setID == set.id { store.parkTimer() }
         // An empty field with a hint means "same as last time".
         if !set.isCompleted, let hint {
             if kind.usesReps, set.reps == 0 { set.reps = hint.reps }

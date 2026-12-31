@@ -237,7 +237,7 @@ private struct TrainingProgress: View {
             .forgeCard()
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "Treningi w tygodniu", detail: "cel: \(profiles.first?.weeklyWorkoutGoal ?? 3)")
-                BarSeriesChart(bars: counts.map { .init(date: $0.week, value: Double($0.count)) }, goal: Double(profiles.first?.weeklyWorkoutGoal ?? 3)) { Plural.workouts(Int($0)) }
+                BarSeriesChart(bars: Trends.weeklyCounts(sessions.towardGoal.map(\.date), weeks: weeks, now: .now).map { .init(date: $0.week, value: Double($0.count)) }, goal: Double(profiles.first?.weeklyWorkoutGoal ?? 3)) { Plural.workouts(Int($0)) }
             }
             .forgeCard()
             VStack(alignment: .leading, spacing: Space.m) {

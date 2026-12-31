@@ -10,6 +10,8 @@ final class AppRouter {
     var tab: AppTab = .home
     var isWorkoutOpen = false
     var isAddingFood = false
+    /// The stopwatch for cardio, above the running workout.
+    var isTimerOpen = false
     /// Opened by the reminder. The running workout is never covered by it.
     var isMakingBackup = false
     /// Changes at midnight and after a journey, so that screens left open move on to the new day.

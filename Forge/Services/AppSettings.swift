@@ -23,10 +23,11 @@ enum AppTheme: String, Codable, CaseIterable, Identifiable {
 }
 
 enum DashboardCard: String, Codable, CaseIterable, Identifiable {
-    case muscles, activity, weight, nutrition, supplements, lastWorkout, records, waist
+    case cardio, muscles, activity, weight, nutrition, supplements, lastWorkout, records, waist
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .cardio: "Cardio"
         case .muscles: "Tydzień treningowy"
         case .activity: "Aktywność"
         case .weight: "Masa ciała"
@@ -39,6 +40,7 @@ enum DashboardCard: String, Codable, CaseIterable, Identifiable {
     }
     var icon: String {
         switch self {
+        case .cardio: "heart"
         case .muscles: "figure.strengthtraining.traditional"
         case .activity: "figure.walk"
         case .weight: "scalemass"
@@ -91,6 +93,10 @@ final class AppSettings {
         var secondaryIntensity = 0.45
         /// Weekly effective sets at which a muscle is fully lit on the weekly map.
         var weeklySetTarget = 10.0
+        /// Minutes of cardio a week that fill the heart.
+        var weeklyCardioMinutes = 90
+        /// The stopwatch of a cardio set. It belongs to this phone and never goes into a backup.
+        var cardioTimer: CardioTimer?
         var defaultRest = 90
         var autoRest = true
         var restAlerts = true
@@ -148,6 +154,8 @@ final class AppSettings {
               var values = try? JSONDecoder().decode(Values.self, from: merged) else { return nil }
         // The activity card arrived together with Apple Health.
         if stored["healthConnected"] == nil, !values.cards.contains(.activity) { values.cards.insert(.activity, at: min(1, values.cards.count)) }
+        // So did the heart, together with its goal in 0.7.2.
+        if stored["weeklyCardioMinutes"] == nil, !values.cards.contains(.cardio) { values.cards.insert(.cardio, at: 0) }
         return values
     }
 
@@ -168,6 +176,7 @@ final class AppSettings {
         copy.lastBackupCheck = nil
         (copy.locksApp, copy.lockDelay, copy.coversApp) = (false, 0, true)
         copy.backupSnoozedUntil = nil
+        copy.cardioTimer = nil
         copy.decisions.removeAll(where: \.dependsOnAppleHealth)
         return try? JSONEncoder().encode(copy)
     }
@@ -188,6 +197,7 @@ final class AppSettings {
             $0.lastBackupCheck = old.lastBackupCheck
             ($0.locksApp, $0.lockDelay, $0.coversApp) = (old.locksApp, old.lockDelay, old.coversApp)
             $0.backupSnoozedUntil = old.backupSnoozedUntil
+            $0.cardioTimer = old.cardioTimer
             // What was decided on this phone wins.
             $0.weightSteps.merge(old.weightSteps) { $1 }
             $0.healthChoices.merge(old.healthChoices) { $1 }

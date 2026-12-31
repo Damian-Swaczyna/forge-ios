@@ -113,3 +113,11 @@ Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 - [ ] Wyszukaj „seated triceps press”, „hack squat”, „smith” i „cardio”. Lista reaguje na każdą literę.
 - [ ] Dodaj bieżnię, wpisz 20 minut i 3,5 km, odhacz. Podsumowanie pokazuje czas i dystans cardio, a liczba serii się nie zmienia.
 - [ ] Po aktualizacji z poprzedniej wersji historia, plan i ustawienia są na miejscu.
+
+## 16. Nowości 0.7.2
+- [ ] Start pokazuje kafelek Cardio z sercem. Bije płynnie, a telefon się nie grzeje.
+- [ ] Zrób zrzut podsumowania biegu lub roweru w aplikacji Apple, wybierz „Dodaj z Apple Treningów”. Sprawdź rodzaj, datę, czas, dystans, tętno i kalorie. Zapisz, co odczytało się źle.
+- [ ] Po dodaniu serce się podnosi, a trening jest w historii pod właściwą datą.
+- [ ] Zacznij cardio ze stoperem i zablokuj iPhone'a. Czas idzie na ekranie blokady. Pauza go zatrzymuje.
+- [ ] Zamknij FORGE w trakcie i otwórz ponownie: stoper pokazuje właściwy czas.
+- [ ] Zakończ, wpisz dystans. Seria ma czas i dystans, minuty w tygodniu się zgadzają.

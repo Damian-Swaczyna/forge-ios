@@ -200,6 +200,54 @@ final class ForgeUITests: XCTestCase {
         shot("92-cardio-summary")
     }
 
+    /// The heart on the start screen, the stopwatch, and what they do to the week.
+    func testCardioTimer() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        let heart = app.descendants(matching: .any)["heart"].firstMatch
+        XCTAssertTrue(heart.waitForExistence(timeout: 20))
+        XCTAssertEqual(heart.label, "Serce wypełnione w 0 procentach")
+        shot("90-heart-empty")
+        app.buttons["Dodaj z Apple Treningów"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["addCardio"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["addCardio"].isEnabled, "Nothing to add yet")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rodzaj'")).firstMatch.tap()
+        app.buttons["Bieg w terenie"].firstMatch.tap()
+        enter("50", into: app.textFields["Czas"].firstMatch, app)
+        enter("8,2", into: app.textFields["Dystans"].firstMatch, app)
+        app.buttons["Gotowe"].firstMatch.tap()
+        shot("91-heart-import")
+        app.buttons["addCardio"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'heart' AND label CONTAINS '55'")).firstMatch.waitForExistence(timeout: 10), "50 of 90 minutes")
+        sleep(2)
+        shot("92-heart-tile")
+        app.buttons["cardioCard"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Cardio w tym tygodniu"].waitForExistence(timeout: 5))
+        sleep(2)
+        shot("93-heart-week")
+        let start = app.buttons["Zacznij cardio"].firstMatch
+        for _ in 0..<4 where !start.isHittable { app.swipeUp() }
+        start.tap()
+        let bike = app.buttons["Rower stacjonarny"].firstMatch
+        XCTAssertTrue(bike.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !bike.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        bike.tap()
+        XCTAssertTrue(app.buttons["timerPause"].waitForExistence(timeout: 10))
+        sleep(2)
+        shot("94-stopwatch")
+        app.buttons["timerPause"].tap()
+        XCTAssertTrue(app.buttons["Wznów"].waitForExistence(timeout: 5))
+        app.buttons["timerFinish"].tap()
+        let distance = app.alerts.textFields.firstMatch
+        XCTAssertTrue(distance.waitForExistence(timeout: 5))
+        distance.typeText("3,5")
+        app.alerts.buttons["Zapisz"].tap()
+        XCTAssertTrue(app.buttons["Seria 1 wykonana"].waitForExistence(timeout: 5), "The stopwatch ticks the set")
+        shot("95-stopwatch-set")
+        app.buttons["Zakończ"].tap()
+        app.buttons["Zakończ i zapisz"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
+    }
+
     /// Light theme with accessibility-sized text: nothing may be cut off or unreachable.
     /// A plan day made from a past workout, edited, started, and the countdown outside of the app.
     func testPlan() {

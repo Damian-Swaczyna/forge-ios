@@ -157,8 +157,8 @@ final class WorkoutStore {
 
     func target(for slug: String, in workout: Workout) -> PlanTarget? { planned[workout.id]?.targets.first { $0.exerciseID == slug } }
 
-    // SwiftData tells screens about a new or deleted row only when the array of its parent changes.
-    // Setting the other side (`item.workout = workout`) saves the same data, but the screen hears nothing and stays as it was.
+    // Always change the array of the parent, because that is what the screens read, so they hear about it at once.
+    // Setting the other side (`item.workout = workout`) saves the same data, but when a screen hears about it is up to SwiftData.
 
     func add(_ exercises: [Exercise], to workout: Workout) {
         var order = (workout.items ?? []).map(\.order).max() ?? -1
@@ -331,14 +331,113 @@ final class WorkoutStore {
     /// so the user is asked first when some of them have a result, see `unticked`.
     @discardableResult
     func finish(keepingUnticked keeps: Bool = false) -> Workout? {
+        parkTimer()
         if keeps, let active { tickAll(active) }
         guard let workout = active, workout.hasCompletedSets else { return nil }
         let last = workout.orderedItems.flatMap(\.orderedSets).compactMap { $0.isCompleted ? $0.completedAt : nil }.max()
         let end = last.map { Date.now.timeIntervalSince($0) > Self.forgottenAfter ? $0 : .now } ?? .now
         workout.endedAt = max(end, workout.startedAt)
+        dropTimer()
         workout.bodyweightKg = (try? weightHistory()).flatMap { Self.weight(on: .now, in: $0) }
         stopRest()
         commitEdits(workout)
+        return workout
+    }
+
+    // MARK: Cardio
+
+    /// The set that the stopwatch belongs to. Nil when it was deleted, ticked by hand, or its workout has ended.
+    var cardioTimerSet: WorkoutSet? {
+        guard let id = settings.values.cardioTimer?.setID else { return nil }
+        return active?.orderedItems.flatMap(\.orderedSets).first { $0.id == id && !$0.isCompleted }
+    }
+    var cardioTimer: CardioTimer? { cardioTimerSet == nil ? nil : settings.values.cardioTimer }
+
+    /// Adds a cardio exercise to the running workout, or to a new one, and starts its stopwatch.
+    @discardableResult
+    func startCardio(_ exercise: Exercise) -> WorkoutSet? {
+        let workout = active ?? start(name: "Cardio")
+        add([exercise], to: workout)
+        guard let set = workout.orderedItems.last?.orderedSets.first else { return nil }
+        startTimer(for: set)
+        return set
+    }
+
+    /// Goes on from the minutes that are already in the set. Only one stopwatch runs at a time.
+    func startTimer(for set: WorkoutSet) {
+        guard let item = set.item, item.kind == .cardio, !set.isCompleted, item.workout?.endedAt == nil else { return }
+        if let timer = cardioTimer, timer.setID == set.id { return }
+        parkTimer()
+        let planned = active.flatMap { target(for: item.exerciseSlug, in: $0)?.high }
+        settings.update { $0.cardioTimer = CardioTimer(setID: set.id, goalSeconds: planned ?? 1200, collected: Double(set.seconds), now: .now) }
+        stopRest()
+    }
+    func toggleTimer(now: Date = .now) {
+        guard var timer = cardioTimer else { return }
+        if timer.isRunning { timer.pause(at: now) } else { timer.resume(at: now) }
+        settings.update { $0.cardioTimer = timer }
+        if !timer.isRunning { keepTime(of: timer, now: now) }
+    }
+    func extendTimer(by seconds: Int) {
+        guard cardioTimer != nil else { return }
+        settings.update { $0.cardioTimer?.goalSeconds += seconds }
+    }
+
+    /// Writes the time into the set and ticks it. False when not even a second has passed.
+    @discardableResult
+    func finishTimer(distanceMeters: Double?, now: Date = .now) -> Bool {
+        guard let timer = cardioTimer, let set = cardioTimerSet else { return false }
+        set.seconds = Int(timer.elapsed(at: now))
+        if let distanceMeters, distanceMeters > 0 { set.distanceMeters = distanceMeters }
+        guard toggle(set) else { return false }
+        dropTimer()
+        return true
+    }
+    /// Pauses the stopwatch and writes its time into the set, so that no way out of a workout loses it.
+    func parkTimer(now: Date = .now) {
+        guard var timer = cardioTimer else { return }
+        timer.pause(at: now)
+        settings.update { $0.cardioTimer = timer }
+        keepTime(of: timer, now: now)
+    }
+    private func keepTime(of timer: CardioTimer, now: Date) {
+        cardioTimerSet?.seconds = Int(timer.elapsed(at: now))
+        save()
+    }
+    private func dropTimer() { if settings.values.cardioTimer != nil { settings.update { $0.cardioTimer = nil } } }
+
+    /// Cardio that was recorded elsewhere and is already over.
+    struct PastCardio {
+        var exercise: Exercise
+        var start: Date
+        var seconds: Int
+        var distanceMeters: Double?
+        var notes = ""
+    }
+
+    /// A saved workout with cardio of about the same length at about the same time.
+    func similarCardio(start: Date, seconds: Int) -> SessionRecord? {
+        sessions.first { session in
+            abs(session.date.timeIntervalSince(start)) < 1800 && session.exercises.contains { e in e.kind == .cardio && e.workingSets.contains { abs($0.seconds - seconds) <= 60 } }
+        }
+    }
+
+    @discardableResult
+    func addCardio(_ past: PastCardio, now: Date = .now) -> Workout? {
+        guard past.exercise.kind == .cardio, past.seconds > 0 else { return nil }
+        let start = min(past.start, now.addingTimeInterval(-Double(past.seconds))), end = start.addingTimeInterval(Double(past.seconds))
+        let workout = Workout(name: past.exercise.name, startedAt: start)
+        context.insert(workout)
+        workout.endedAt = end
+        workout.notes = past.notes
+        let item = WorkoutExercise(exercise: past.exercise, order: 0, restSeconds: 0)
+        context.insert(item)
+        let set = WorkoutSet(order: 0, seconds: past.seconds, distanceMeters: past.distanceMeters)
+        insert(set, into: item)
+        (set.isCompleted, set.completedAt) = (true, end)
+        workout.items = [item]
+        save()
+        rebuildHistory()
         return workout
     }
 
@@ -409,6 +508,7 @@ final class WorkoutStore {
     func discardActive() {
         guard let workout = active else { return }
         deletedSet = nil
+        dropTimer()
         stopRest()
         forgetPlan(of: workout)
         context.delete(workout)

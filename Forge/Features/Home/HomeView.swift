@@ -38,6 +38,7 @@ struct HomeView: View {
                 TipCard()
                 ForEach(settings.values.cards) { card in
                     switch card {
+                    case .cardio: CardioCard()
                     case .muscles: WeekCard(goal: profile?.weeklyWorkoutGoal ?? 3)
                     case .activity: ActivityCard()
                     case .weight: MeasurementCard(kind: .weight)
@@ -123,10 +124,10 @@ private struct WeekCard: View {
     @State private var frame = FramePulse()
     var body: some View {
         let start = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start
-        let week = store.sessions(from: start)
+        let week = store.sessions(from: start).towardGoal
         let loads = MuscleAnalytics.loads(week, weighting: settings.values.weighting)
         let count = held ?? week.count
-        let streak = Trends.weekStreak(store.sessions.map(\.date), goal: goal, now: .now)
+        let streak = Trends.weekStreak(store.sessions.towardGoal.map(\.date), goal: goal, now: .now)
         NavigationLink { WeeklyMusclesView() } label: {
             HStack(spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.m) {
@@ -135,7 +136,7 @@ private struct WeekCard: View {
                         Text("\(count)").font(.forgeHero).monospacedDigit().contentTransition(.numericText(value: Double(count))).lightPop(light, scale: 1.4, delay: 0.3, anchor: .leading)
                         Text("/ \(goal)").font(.forgeNumber).foregroundStyle(Color.forgeSecondary)
                     }
-                    Text(Plural.form(count, "trening", "treningi", "treningów")).font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+                    Text(Plural.form(count, "trening siłowy", "treningi siłowe", "treningów siłowych")).font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
                     ProgressBar(value: Double(count) / Double(max(goal, 1)), light: light)
                     if streak > 0 {
                         Label { Text("\(Plural.text(streak, "tydzień", "tygodnie", "tygodni")) z rzędu") } icon: {
@@ -171,7 +172,7 @@ private struct WeekCard: View {
                 held = isOpen && effects.isOn ? week.count : nil
                 return
             }
-            let now = store.sessions(from: start).count
+            let now = store.sessions(from: start).towardGoal.count
             Task {
                 try? await Task.sleep(for: .seconds(0.6))
                 // Another workout may have been opened in the meantime.

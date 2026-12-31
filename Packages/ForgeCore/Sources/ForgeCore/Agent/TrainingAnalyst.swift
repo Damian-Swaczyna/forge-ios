@@ -207,7 +207,7 @@ public enum TrainingAnalyst {
 
     /// Workouts against the weekly goal in the profile.
     static func adherence(_ s: AgentSnapshot) -> Insight? {
-        let weeks = VolumeAnalysis(sessions: s.sessions, weeks: 4, now: s.now, calendar: s.calendar).weeks
+        let weeks = VolumeAnalysis(sessions: s.sessions.towardGoal, weeks: 4, now: s.now, calendar: s.calendar).weeks
         guard s.weeklyWorkoutGoal > 0, weeks.count == 4 else { return nil }
         let done = weeks.map { min($0.workouts, s.weeklyWorkoutGoal) }.reduce(0, +), planned = 4 * s.weeklyWorkoutGoal
         let share = Double(done) / Double(planned), all = weeks.map(\.workouts).reduce(0, +)

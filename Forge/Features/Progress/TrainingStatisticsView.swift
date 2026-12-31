@@ -39,7 +39,7 @@ struct TrainingStatisticsView: View {
         let durations = workouts.filter { $0.startedAt >= start ?? .distantPast }.map(\.duration).sorted()
         // The middle value, so that a workout left running overnight doesn't spoil it.
         let typical = durations.isEmpty ? 0 : durations[durations.count / 2]
-        let streak = Trends.weekStreak(store.sessions.map(\.date), goal: profiles.first?.weeklyWorkoutGoal ?? 3, now: .now)
+        let streak = Trends.weekStreak(store.sessions.towardGoal.map(\.date), goal: profiles.first?.weeklyWorkoutGoal ?? 3, now: .now)
         return Grid(horizontalSpacing: Space.l, verticalSpacing: Space.l) {
             GridRow {
                 StatTile(label: "typowy czas", value: "\(Int((typical / 60).rounded())) min")
