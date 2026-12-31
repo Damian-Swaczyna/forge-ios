@@ -169,7 +169,7 @@ struct PartLevelView: View {
                 if !missing.isEmpty {
                     Text("Jeszcze bez poziomu: \(missing.map { $0.title.lowercased() }.joined(separator: ", ")). Potrzeba co najmniej \(PartLevel.minimumWorkouts) treningów z tym samym ćwiczeniem na tej samej maszynie.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
                 }
-                Text("Poziom rośnie co 3% siły ponad Twoje pierwsze trzy treningi. Nie porównuje Cię z innymi ludźmi.").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                Text("Poziom rośnie co 3% siły ponad Twoje pierwsze trzy treningi, a pasek pokazuje drogę do następnego. Nie porównuje Cię z innymi ludźmi.").font(.footnote).foregroundStyle(Color.forgeSecondary)
             }
             .padding(Space.l)
         }
