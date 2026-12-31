@@ -36,6 +36,7 @@ struct DataView: View {
             } header: { Text("Kopia") } footer: {
                 Text("Zaszyfrowany plik z całym FORGE: profil, treningi, ćwiczenia, pomiary, suplementy, dieta, zdjęcia sylwetki i ustawienia. Dane z Apple Zdrowia wrócą po ponownym połączeniu. Usunięcie aplikacji usuwa dane z iPhone'a, więc trzymaj kopię w innym miejscu, na przykład w iCloud Drive lub na komputerze. Kopia tylko na tym iPhonie nie pomoże, gdy go stracisz. Jak często przypominać, ustawisz w Powiadomieniach.")
             }
+            Section { HistoryImportButton() } footer: { Text("Plik CSV z eksportu Strong albo Hevy. Zobaczysz, co jest w środku, zanim cokolwiek dodasz.") }
             Section {
                 Button(action: exportCSV) { Label("Eksportuj treningi do CSV", systemImage: "tablecells") }
             } footer: { Text("Plik CSV otworzysz w Excelu lub Arkuszach Google. Nie jest szyfrowany.") }

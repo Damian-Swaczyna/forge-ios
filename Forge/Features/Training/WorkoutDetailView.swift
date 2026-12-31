@@ -20,6 +20,7 @@ struct WorkoutDetailView: View {
     private let effects = LightEffects()
     @State private var showsModel = false
     @State private var addedDay: String?
+    @State private var isSharing = false
 
     var body: some View {
         // Same snapshot as the analytics use, so the numbers always agree with the charts.
@@ -71,6 +72,8 @@ struct WorkoutDetailView: View {
                     }
                 }
                 .forgeCard()
+
+                if isSummary { Button { isSharing = true } label: { Label("Obrazek z treningu", systemImage: "square.and.arrow.up") }.buttonStyle(.forgeSecondary).accessibilityIdentifier("sharePicture") }
 
                 PlanResultCard(session: record)
 
@@ -128,6 +131,7 @@ struct WorkoutDetailView: View {
         .toolbar {
             if !isSummary {
                 Menu {
+                    Button("Obrazek z treningu", systemImage: "square.and.arrow.up") { isSharing = true }
                     Button("Edytuj", systemImage: "pencil") { isEditing = true }
                     Button("Dodaj do planu jako dzień", systemImage: "calendar.badge.plus") { addedDay = store.addToPlan(workout)?.name }
                     Button("Usuń trening", systemImage: "trash", role: .destructive) { confirmsDelete = true }
@@ -144,6 +148,7 @@ struct WorkoutDetailView: View {
             Button("OK") {}
         } message: { Text("Dzień „\(addedDay ?? "")” znajdziesz w Trening → Plan treningowy. Możesz tam zmienić nazwę, serie i powtórzenia.") }
         .sheet(isPresented: $isEditing, onDismiss: health.reconcile) { WorkoutEditSheet(workout: workout) { isEditing = false } }
+        .sheet(isPresented: $isSharing) { SharePictureView(workout: workout, session: record, records: records.count) }
         .fullScreenCover(isPresented: $showsModel) {
             MuscleModelView(title: workout.name, intensities: settings.highlighter.byRole(loads), loads: loads, sessions: [record], scopeTitle: "W tym treningu")
         }

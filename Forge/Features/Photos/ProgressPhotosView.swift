@@ -106,7 +106,7 @@ private struct StoredImage: View {
     }
 }
 
-private struct PhotoTile: View {
+struct PhotoTile: View {
     let photo: ProgressPhoto
     let caption: String
     var body: some View {

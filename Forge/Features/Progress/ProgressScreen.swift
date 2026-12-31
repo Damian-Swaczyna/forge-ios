@@ -42,6 +42,7 @@ private struct BodyProgress: View {
 
     var body: some View {
         let start = range.start(from: .now) ?? .distantPast
+        LinkCard(icon: "figure.stand", title: "Mapa zmian", detail: "Praca, pomiary i zdjęcia z kilku miesięcy") { ChangeMapView() }.accessibilityIdentifier("changeMap")
         PhotosCard()
         BodyCompositionCard(range: range)
         ForEach([MeasurementKind.weight, .waist] + MeasurementKind.allCases.filter { k in k != .weight && k != .bodyFat && k != .waist && all.contains { $0.kind == k } }) { kind in
@@ -193,6 +194,7 @@ private struct StrengthProgress: View {
 
     var body: some View {
         let list = trained
+        PartLevelCard()
         if let current = list.first(where: { $0.id == slug }) ?? list.first {
             Picker("Ćwiczenie", selection: Binding(get: { current.id }, set: { slug = $0 })) {
                 ForEach(list) { Text($0.name).tag($0.id) }
@@ -284,6 +286,7 @@ private struct TrainingProgress: View {
                 BarSeriesChart(bars: Trends.weeklyCounts(sessions.towardGoal.map(\.date), weeks: weeks, now: .now).map { .init(date: $0.week, value: Double($0.count)) }, goal: Double(profiles.first?.weeklyWorkoutGoal ?? 3)) { Plural.workouts(Int($0)) }
             }
             .forgeCard()
+            CrewCard()
             if totals.contains(where: { $0.cardioSeconds > 0 }) { CardioProgress(sessions: sessions, weeks: weeks) }
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "Objętość w tygodniu", detail: settings.values.weightUnit.rawValue)

@@ -136,6 +136,16 @@ final class AppSettings {
         var agent = AgentPreferences()
         /// What was shown, accepted and rejected.
         var decisions: [InsightDecision] = []
+        /// The gyms the user trains in. Without one, every exercise is offered.
+        var gyms: [GymProfile] = []
+        var gymID: UUID?
+        /// The bar in kilograms, set for an exercise by its slug.
+        var barByExercise: [String: Double] = [:]
+        /// Weeks of friends, from the files they sent.
+        var crew: [CrewWeek] = []
+        /// A random number that stands for this user in those files.
+        var crewID: UUID?
+        var crewName = ""
     }
 
     private(set) var values: Values
@@ -204,6 +214,13 @@ final class AppSettings {
             $0.weightSteps.merge(old.weightSteps) { $1 }
             $0.liftGoals.merge(old.liftGoals) { $1 }
             $0.healthChoices.merge(old.healthChoices) { $1 }
+            $0.barByExercise.merge(old.barByExercise) { $1 }
+            let ownGyms = Set(old.gyms.map(\.id))
+            $0.gyms = old.gyms + $0.gyms.filter { !ownGyms.contains($0.id) }
+            $0.gymID = old.gymID ?? $0.gymID
+            for week in old.crew { _ = Crew.add(week, to: &$0.crew) }
+            $0.crewID = old.crewID ?? $0.crewID
+            if !old.crewName.isEmpty { $0.crewName = old.crewName }
             let known = Set($0.decisions.map(\.id))
             $0.decisions += old.decisions.filter { !known.contains($0.id) }
         }
@@ -216,6 +233,24 @@ final class AppSettings {
     var highlighter: MuscleHighlighter {
         MuscleHighlighter(primaryIntensity: values.primaryIntensity, secondaryIntensity: values.secondaryIntensity)
     }
+
+    // MARK: Gym
+
+    /// Where the user trains now. Nil means no limits.
+    var gym: GymProfile? { values.gymID.flatMap { id in values.gyms.first { $0.id == id } } }
+    /// Changes the gym in use. The first change makes one.
+    func updateGym(_ change: (inout GymProfile) -> Void) {
+        update { values in
+            let index = values.gyms.firstIndex { $0.id == values.gymID }
+            var gym = index.map { values.gyms[$0] } ?? GymProfile(name: "Moja siłownia", platesKg: Self.standardPlates(values.weightUnit))
+            change(&gym)
+            if let index { values.gyms[index] = gym } else { values.gyms.append(gym) }
+            values.gymID = gym.id
+        }
+    }
+    static func standardPlates(_ unit: WeightUnit) -> [Double] { unit == .kg ? Plates.standardKg : Plates.standardLb.map(unit.toKg) }
+    var platesKg: [Double] { gym?.platesKg ?? Self.standardPlates(values.weightUnit) }
+    func barKg(for slug: String) -> Double { values.barByExercise[slug] ?? values.weightUnit.toKg(values.weightUnit == .kg ? Plates.barsKg[0] : Plates.barsLb[0]) }
 
     // MARK: Formatting
 

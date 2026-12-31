@@ -11,8 +11,12 @@ struct ExerciseList<Row: View>: View {
     @State private var gear: Gear?
     @Environment(WorkoutStore.self) private var store
     @Environment(AppSettings.self) private var settings
+    /// Off while the user looks at everything in spite of the gym.
+    @State private var usesGym = true
+    /// The whole library, whatever the gym has.
+    var showsAll = false
     /// Offered when nothing matches the search, with the typed name.
-    let onCreate: (String) -> Void
+    var onCreate: ((String) -> Void)?
     /// The text is what was done last time, for the recent exercises.
     @ViewBuilder let row: (Exercise, String?) -> Row
 
@@ -33,7 +37,8 @@ struct ExerciseList<Row: View>: View {
         let exercise: Exercise, note: String
         var id: String { "recent-\(exercise.slug)" }
     }
-    private func fits(_ e: Exercise) -> Bool { (category == nil || e.category == category) && gear?.has(e.equipment) != false }
+    private var gym: GymProfile? { showsAll || !usesGym ? nil : settings.gym }
+    private func fits(_ e: Exercise) -> Bool { (category == nil || e.category == category) && gear?.has(e.equipment) != false && gym?.has(e.slug, e.equipment) != false }
 
     /// What was trained lately, as long as nothing is typed.
     private var recents: [Recent] {
@@ -71,6 +76,16 @@ struct ExerciseList<Row: View>: View {
                     ForEach(ExerciseCategory.allCases) { c in Chip(title: c.title, isOn: category == c) { category = c } }
                 }
                 chips {
+                    if !showsAll {
+                        // A second tap on the gym in use shows everything.
+                        ForEach(settings.values.gyms) { place in
+                            Chip(title: place.name, isOn: gym?.id == place.id) {
+                                usesGym = gym?.id != place.id
+                                if usesGym { settings.update { $0.gymID = place.id } }
+                            }
+                            .accessibilityHint("Pokazuje tylko to, co jest w tej siłowni")
+                        }
+                    }
                     // A second tap shows all the equipment again.
                     ForEach(Gear.allCases) { g in Chip(title: g.rawValue, isOn: gear == g) { gear = gear == g ? nil : g } }
                 }
@@ -90,7 +105,8 @@ struct ExerciseList<Row: View>: View {
                 } description: {
                     Text(name.isEmpty ? "Wybierz inną partię albo inny sprzęt." : "Możesz dodać je jako własne. FORGE podpowie mięśnie, jeśli rozpozna nazwę.")
                 } actions: {
-                    if !name.isEmpty { Button("Dodaj „\(name)”") { onCreate(name) }.buttonStyle(.forgeSecondary).accessibilityIdentifier("createFromSearch") }
+                    if gym != nil { Button("Szukaj poza siłownią") { usesGym = false }.buttonStyle(.forgeSecondary) }
+                    if !name.isEmpty, let onCreate { Button("Dodaj „\(name)”") { onCreate(name) }.buttonStyle(.forgeSecondary).accessibilityIdentifier("createFromSearch") }
                 }
                 .listRowBackground(Color.clear)
             }

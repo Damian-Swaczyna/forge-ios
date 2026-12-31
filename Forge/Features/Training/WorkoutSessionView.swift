@@ -201,6 +201,7 @@ struct ExerciseCard: View {
     @State private var variantText = ""
     @State private var asksForStep = false
     @State private var isSwapping = false
+    @State private var showsPlates = false
     @State private var stepText = ""
     @State private var frame = FramePulse()
     @State private var finished = 0
@@ -223,6 +224,13 @@ struct ExerciseCard: View {
                 .disabled(item.exercise == nil)
                 .accessibilityHint("Pokazuje historię i technikę")
                 Spacer()
+                if item.exercise?.equipment == .barbell, item.kind == .weighted {
+                    Button { showsPlates = true } label: {
+                        Text("Talerze").font(.footnote.weight(.semibold)).foregroundStyle(Color.forgeAccentText).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("plates")
+                }
                 menu
             }
 
@@ -256,6 +264,8 @@ struct ExerciseCard: View {
                     }
                 }
             }
+
+            if workout.endedAt == nil { MachineHint(item: item, workout: workout) }
 
             if showsNotes || !item.notes.isEmpty {
                 TextField("Notatka do ćwiczenia", text: $item.notes, axis: .vertical).font(.subheadline)
@@ -312,6 +322,7 @@ struct ExerciseCard: View {
             Button("Zapisz") { if let value = Double(stepText.replacing(",", with: ".")), let kg = WeightSteps.kg(value, settings.values.weightUnit) { store.setWeightStep(kg, for: item) } }
             Button("Anuluj", role: .cancel) {}
         } message: { Text("O ile \(settings.values.weightUnit.rawValue) rośnie ciężar na tej maszynie? Od 0,1 do 100.") }
+        .sheet(isPresented: $showsPlates) { PlatesView(item: item) }
         .sheet(isPresented: $isSwapping) { SwapSheet(item: item, workout: workout) }
         .sheet(isPresented: $showsInfo) {
             if let exercise = item.exercise {
@@ -348,14 +359,29 @@ struct ExerciseCard: View {
         } label: { Label(shown.map { "Skok ciężaru: \(NumberText.short($0, decimals: 2)) \(unit.rawValue)" } ?? "Skok ciężaru…", systemImage: "plusminus") }
     }
 
+    /// Machines that were used before are one tap away. A new one is typed.
+    @ViewBuilder private var machineMenu: some View {
+        let known = store.machines(of: item.exerciseSlug)
+        let ask = {
+            variantText = item.variant
+            asksForVariant = true
+        }
+        if known.isEmpty { Button("Maszyna lub wariant…", systemImage: "gearshape.2", action: ask) } else {
+            Menu {
+                Picker("Maszyna lub wariant", selection: Binding(get: { item.variant }, set: { store.setVariant($0, for: item) })) {
+                    Text("Bez nazwy maszyny").tag("")
+                    ForEach(known.contains(item.variant) || item.variant.isEmpty ? known : known + [item.variant], id: \.self) { Text($0).tag($0) }
+                }
+                Button("Inna…", systemImage: "pencil", action: ask)
+            } label: { Label(item.variant.isEmpty ? "Maszyna lub wariant" : "Maszyna: \(item.variant)", systemImage: "gearshape.2") }
+        }
+    }
+
     private var menu: some View {
         Menu {
             if workout.endedAt == nil { Button("Zamień", systemImage: "arrow.left.arrow.right") { isSwapping = true } }
             Button("Dodaj notatkę", systemImage: "note.text") { showsNotes = true }
-            Button("Maszyna lub wariant…", systemImage: "gearshape.2") {
-                variantText = item.variant
-                asksForVariant = true
-            }
+            machineMenu
             if item.kind.weightLabel != nil { stepMenu }
             Picker("Przerwa", systemImage: "timer", selection: Binding(get: { item.restSeconds }, set: { store.setRest($0, for: item) })) {
                 Text("Bez przerwy").tag(0)
@@ -395,6 +421,11 @@ private struct SwapSheet: View {
                 }
                 if !options.known.isEmpty { Section("Już to robisz") { ForEach(options.known) { row($0) } } }
                 if !options.new.isEmpty { Section("Te same mięśnie") { ForEach(options.new) { row($0) } } }
+                if let gym = settings.gym, let taken = item.exercise, !gym.missing.contains(taken.slug) {
+                    Section {
+                        Button("Nie ma jej w „\(gym.name)”") { settings.updateGym { $0.missing.insert(taken.slug) } }.foregroundStyle(Color.forgeAccentText).listRowBackground(Color.forgeCard)
+                    } footer: { Text("Zniknie z wyboru ćwiczeń w tej siłowni. Przywrócisz ją w Profil → Siłownia.") }
+                }
                 Section {} footer: {
                     Text(isReady && options.known.isEmpty && options.new.isEmpty ? "Nie ma w FORGE innego ćwiczenia na te mięśnie. Możesz dodać własne przez „Dodaj ćwiczenie”."
                         : "Serie z wynikiem zostają przy starym ćwiczeniu. Zamieniasz tylko te, których jeszcze nie zrobiono.")
@@ -435,7 +466,8 @@ private struct SwapSheet: View {
     private func find() {
         guard !isReady, let taken = item.exercise else { return isReady = true }
         func option(_ e: Exercise) -> Swap.Option { .init(id: e.slug, kind: e.kind, muscles: ExerciseCatalog.definition(e.slug)?.muscles ?? e.involvements) }
-        let found = Swap.options(for: option(taken), in: exercises.map(option), alreadyInWorkout: Set(workout.orderedItems.map(\.exerciseSlug)), sessions: store.sessions)
+        let here = exercises.filter { settings.gym?.has($0.slug, $0.equipment) != false }
+        let found = Swap.options(for: option(taken), in: here.map(option), alreadyInWorkout: Set(workout.orderedItems.map(\.exerciseSlug)), sessions: store.sessions)
         let bySlug = Dictionary(exercises.map { ($0.slug, $0) }) { first, _ in first }
         options = (found.known.compactMap { bySlug[$0] }, found.new.compactMap { bySlug[$0] })
         isReady = true

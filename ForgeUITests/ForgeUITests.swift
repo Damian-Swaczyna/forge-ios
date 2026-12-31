@@ -315,6 +315,167 @@ final class ForgeUITests: XCTestCase {
         shot("107-fatigue")
     }
 
+    /// Why a lift stands still, the change map, the levels, the crew and the picture.
+    func testProgressHelp() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestMore")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Postępy"].tap()
+        app.buttons["changeMap"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Praca"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("110-change-map")
+        app.swipeUp()
+        shot("111-change-map-body")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Siła"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["partLevels"].firstMatch.waitForExistence(timeout: 10))
+        shot("112-strength")
+        app.buttons["partLevels"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["partLevel"].firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("113-levels")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Trening"].firstMatch.tap()
+        let crew = app.buttons["crew"].firstMatch
+        for _ in 0..<4 where !(crew.exists && crew.isHittable) { app.swipeUp() }
+        crew.tap()
+        app.buttons["crewName"].tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Test")
+        app.alerts.buttons["Zapisz"].tap()
+        XCTAssertTrue(app.buttons["sendWeek"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "leagueRow").allElementsBoundByIndex.filter { $0.label.contains("pkt") }.isEmpty, false)
+        shot("114-crew")
+        app.swipeUp()
+        shot("115-league")
+
+        // From the library to the reason in one tap more.
+        app.tabBars.buttons["Trening"].tap()
+        app.buttons["Ćwiczenia"].firstMatch.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        enter("wyciskanie sztangi", into: search, app)
+        let bench = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie sztangi leżąc'")).firstMatch
+        XCTAssertTrue(bench.waitForExistence(timeout: 5))
+        bench.tap()
+        let why = app.buttons["whyStalled"].firstMatch
+        for _ in 0..<8 where !(why.exists && why.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(why.isHittable, "A lift that stands still offers the reason")
+        shot("116-why-link")
+        why.tap()
+        XCTAssertTrue(app.buttons["setSuggestedRest"].waitForExistence(timeout: 5))
+        shot("117-why")
+        app.buttons["setSuggestedRest"].tap()
+        shot("118-rest-set")
+    }
+
+    /// The gym, plates, another machine, a ready plan, and the picture after the workout.
+    func testGymPlatesAndPlans() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestMore")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Profil"].tap()
+        app.descendants(matching: .any)["gym"].firstMatch.tap()
+        app.buttons["addGym"].tap()
+        app.alerts.buttons["Zapisz"].tap()
+        let cable = app.switches["gym-cable"].firstMatch
+        XCTAssertTrue(cable.waitForExistence(timeout: 5))
+        cable.switches.firstMatch.exists ? cable.switches.firstMatch.tap() : cable.tap()
+        shot("120-gym")
+
+        app.tabBars.buttons["Trening"].tap()
+        app.buttons["Plan treningowy"].firstMatch.tap()
+        app.buttons["readyPlans"].tap()
+        XCTAssertTrue(app.buttons["readyPlan"].firstMatch.waitForExistence(timeout: 5))
+        shot("121-ready-plans")
+        app.buttons["readyPlan"].firstMatch.tap()
+        let add = app.buttons["addReadyPlan"]
+        XCTAssertTrue(app.staticTexts["Maszyny A"].waitForExistence(timeout: 5))
+        shot("122-ready-plan")
+        for _ in 0..<6 where !(add.exists && add.isHittable) { app.swipeUp() }
+        shot("123-plan-fitted")
+        add.tap()
+        XCTAssertTrue(app.staticTexts["Maszyny B"].waitForExistence(timeout: 5), "The days are in the user's plan")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Rozpocznij trening"].tap()
+        app.buttons["Dodaj ćwiczenie"].tap()
+        XCTAssertTrue(app.staticTexts["Ostatnio robione"].waitForExistence(timeout: 10))
+        shot("124-picker-gym")
+        for part in ["Wyciskanie sztangi", "Prostowanie nóg"] {
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ AND label CONTAINS ' × '", part)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5), part)
+            row.tap()
+        }
+        app.buttons["addPicked"].tap()
+        let plates = app.buttons["plates"].firstMatch
+        XCTAssertTrue(plates.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "plates").count, 1, "Only at the barbell")
+        plates.tap()
+        XCTAssertTrue(app.staticTexts["Na każdą stronę"].waitForExistence(timeout: 5))
+        shot("125-plates")
+        app.buttons["Zamknij"].firstMatch.tap()
+
+        let options = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opcje ćwiczenia Prostowanie'")).firstMatch
+        for _ in 0..<5 where !(options.exists && options.isHittable) { app.swipeUp(velocity: .slow) }
+        options.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Maszyna: '")).firstMatch.tap()
+        app.buttons["Hammer Strength"].firstMatch.tap()
+        let hint = app.buttons["machineHint"].firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        shot("126-machine-hint")
+        hint.tap()
+        XCTAssertTrue(app.buttons["useTranslation"].waitForExistence(timeout: 5))
+        shot("127-translator")
+        app.buttons["useTranslation"].tap()
+        let reps = app.textFields["reps"].firstMatch
+        for _ in 0..<3 where !(reps.exists && reps.isHittable) { app.swipeDown() }
+        enter("8", into: reps, app)
+        app.buttons["Gotowe"].firstMatch.tap()
+        app.buttons["complete"].firstMatch.tap()
+        app.buttons["Zakończ"].tap()
+        app.buttons["Zakończ i zapisz"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
+        let share = app.buttons["sharePicture"]
+        for _ in 0..<4 where !(share.exists && share.isHittable) { app.swipeUp() }
+        share.tap()
+        XCTAssertTrue(app.images["sharePreview"].waitForExistence(timeout: 10))
+        shot("128-picture")
+        let weights = app.switches["shareWeights"].firstMatch
+        for _ in 0..<3 where !weights.isHittable { app.swipeUp() }
+        weights.switches.firstMatch.exists ? weights.switches.firstMatch.tap() : weights.tap()
+        sleep(1)
+        app.swipeDown()
+        shot("129-picture-weights")
+        XCTAssertTrue(app.buttons["sendPicture"].exists)
+    }
+
+    /// A Strong file: review, a missing unit, saving, and taking it back.
+    func testImportHistory() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestImport")
+        app.tabBars.buttons["Profil"].tap()
+        let row = app.staticTexts["Eksport i kopia danych"].firstMatch
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        app.buttons["importHistory"].tap()
+        let now = app.buttons["importNow"]
+        XCTAssertTrue(app.descendants(matching: .any)["importUnit"].firstMatch.waitForExistence(timeout: 10))
+        shot("130-import")
+        app.descendants(matching: .any)["importUnit"].firstMatch.tap()
+        app.buttons["kg"].firstMatch.tap()
+        sleep(1)
+        for _ in 0..<5 where !(now.exists && now.isHittable) { app.swipeUp() }
+        XCTAssertTrue(now.isEnabled)
+        shot("131-import-ready")
+        now.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["importDone"].firstMatch.waitForExistence(timeout: 30))
+        shot("132-import-done")
+        app.buttons["undoImport"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["importUndone"].firstMatch.waitForExistence(timeout: 30))
+    }
+
     /// The goal of an exercise, from its page in the library.
     func testLiftGoal() {
         let app = launch("-forgeTestReset", "-forgeTestSample")

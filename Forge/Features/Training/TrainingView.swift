@@ -55,6 +55,7 @@ struct TrainingView: View {
                 if history.isEmpty {
                     EmptyCard(icon: "dumbbell", title: "Tu pojawią się Twoje treningi",
                               message: "Rozpocznij pierwszy trening, dodaj ćwiczenia i odhaczaj serie.")
+                    HistoryImportButton().buttonStyle(.forgeSecondary)
                 }
                 ForEach(history) { entry in
                     switch entry {

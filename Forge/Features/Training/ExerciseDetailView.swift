@@ -230,6 +230,7 @@ struct StrengthProgressCard: View {
                 if let note = note(metric, variant, sessions) { Text(note).font(.footnote).foregroundStyle(Color.forgeSecondary) }
             }
             if !sessions.isEmpty { Text(comparison(variant)).font(.subheadline).accessibilityIdentifier("lastComparison") }
+            StallLink(slug: slug, variant: variant)
         }
         .forgeCard()
     }

@@ -39,7 +39,8 @@ jobs:
                    "testAssistantAndGymHelpers testLogWorkoutAndRelaunch testLightThemeWithLargeText testPlan",
                    "testScreensWithSampleData testAppleHealth testBackup testAppLock",
                    "testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos testWorkoutSafety",
-                   "testLightEffects testCardio testCardioTimer testEasierWorkout testLiftGoal"]
+                   "testLightEffects testCardio testCardioTimer testEasierWorkout testLiftGoal",
+                   "testProgressHelp testGymPlatesAndPlans testImportHistory"]
           # [only testA testB] in the commit message limits the UI tests to those. The unit tests always run.
           only = re.search(r"\[only ([A-Za-z ]+)\]", os.environ["MESSAGE"] or "")
           if only:

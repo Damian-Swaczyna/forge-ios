@@ -31,6 +31,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.modelContext) private var context
     @Environment(\.notifications) private var notifications
+    @State private var crewMessage: String?
 
     var body: some View {
         @Bindable var router = router
@@ -61,6 +62,9 @@ struct RootView: View {
         .alert("Coś poszło nie tak", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK") {}
         } message: { Text(store.errorMessage ?? "") }
+        // A crew file that was opened from a message.
+        .onOpenURL { if $0.isFileURL { crewMessage = settings.addCrew(file: $0) } }
+        .alert("Ekipa", isPresented: Binding(get: { crewMessage != nil }, set: { if !$0 { crewMessage = nil } })) { Button("OK") {} } message: { Text(crewMessage ?? "") }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in router.refreshDay() }
         .onReceive(NotificationCenter.default.publisher(for: .forgeSaveFailed)) { store.errorMessage = $0.object as? String }
         .onChange(of: phase, initial: true) { _, new in

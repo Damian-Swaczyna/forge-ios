@@ -38,7 +38,7 @@ struct NextPlanDayCard: View {
     }
 }
 
-private struct PlanTargets: View {
+struct PlanTargets: View {
     let targets: [PlanTarget]
     var body: some View {
         VStack(spacing: Space.s) {
@@ -80,6 +80,7 @@ struct PlanView: View {
     @Environment(\.modelContext) private var context
     @State private var editing: PlanDay?
     @State private var isReordering = false
+    @State private var showsReady = false
 
     var body: some View {
         ScrollView {
@@ -106,6 +107,7 @@ struct PlanView: View {
                     .accessibilityHint("Otwiera edycję dnia")
                 }
                 Button(action: add) { Label("Dodaj dzień", systemImage: "plus") }.buttonStyle(.forgePrimary)
+                Button { showsReady = true } label: { Label("Gotowe plany", systemImage: "list.clipboard") }.buttonStyle(.forgeSecondary).accessibilityIdentifier("readyPlans")
                 if days.count > 1 { Button { isReordering = true } label: { Label("Zmień kolejność", systemImage: "arrow.up.arrow.down") }.buttonStyle(.forgeSecondary) }
             }
             .padding(Space.l)
@@ -113,6 +115,7 @@ struct PlanView: View {
         .forgeScreen()
         .navigationTitle("Plan treningowy")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showsReady) { ReadyPlansView { showsReady = false } }
         .sheet(item: $editing) { PlanDayEditor(day: $0) }
         .sheet(isPresented: $isReordering) { PlanOrderSheet(days: days) }
     }

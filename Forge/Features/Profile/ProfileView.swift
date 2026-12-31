@@ -22,6 +22,7 @@ struct ProfileView: View {
                 }
             }
             Section("Trening") {
+                NavigationLink { GymView() } label: { LabeledContent { Text(settings.gym?.name ?? "") } label: { Label("Siłownia", systemImage: "building.2") } }.accessibilityIdentifier("gym")
                 NavigationLink { MuscleSettingsView() } label: { Label("Mapa mięśni", systemImage: "figure.stand") }
                 Picker(selection: settings.binding(\.defaultRest)) {
                     ForEach([0, 30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { Text($0 == 0 ? "Bez przerwy" : NumberText.duration($0)).tag($0) }

@@ -12,6 +12,8 @@ import ForgeCore
 ///   -forgeTestActivity   show the countdown on the lock screen
 ///   -forgeTestGoal       set the weekly goal so that the next workout reaches it
 ///   -forgeTestLock       a stand-in for Face ID: refuses every first try, accepts the second
+///   -forgeTestMore       a lift that stands still, a second machine and two friends in the crew
+///   -forgeTestImport     a Strong file instead of the file picker
 ///   -forgeTestHealth     write sample data to the simulator's Apple Health when it is connected
 @MainActor
 enum UITestSupport {
@@ -45,6 +47,7 @@ enum UITestSupport {
                 $0.lastBackup = .now
                 $0.theme = arguments.contains("-forgeTestLight") ? .light : .dark
             }
+            if arguments.contains("-forgeTestMore") { try addMore(container.mainContext, settings) }
             services.workouts.rebuildHistory()
         }
         if arguments.contains("-forgeTestGoal"), let profile = try container.mainContext.fetch(FetchDescriptor<UserProfile>()).first,
@@ -53,6 +56,48 @@ enum UITestSupport {
             try container.mainContext.save()
         }
         return services
+    }
+
+    static let importFile: String? = ProcessInfo.processInfo.arguments.contains("-forgeTestImport") ? """
+    Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE
+    2026-03-02 17:30:00,"Push",52m,"Bench Press (Barbell)",1,60,8,0,0,"","",
+    2026-03-02 17:30:00,"Push",52m,"Bench Press (Barbell)",2,60,7,0,0,"","",
+    2026-03-02 17:30:00,"Push",52m,"My Curl Thing",1,12.5,12,0,0,"","",
+    2026-03-05 18:00:00,"Pull",48m,"Lat Pulldown (Cable)",1,50,10,0,0,"","",8
+    2026-03-05 18:00:00,"Pull",48m,"Lat Pulldown (Cable)",2,50,9,0,0,"","",
+    2026-03-09 17:45:00,"Nogi",61m,"Leg Press",1,120,10,0,0,"","",
+    """ : nil
+
+    /// Bench press that stands still with short rests, a second leg extension, and two friends.
+    static func addMore(_ context: ModelContext, _ settings: AppSettings) throws {
+        let calendar = Calendar.current
+        let exercises = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Exercise>()).map { ($0.slug, $0) })
+        for (n, back) in [28, 24, 20, 16, 12, 8, 4, 0].enumerated() {
+            guard let start = calendar.date(byAdding: .day, value: -back, to: .now.addingTimeInterval(-10_800)), let bench = exercises["barbell-bench-press"], let press = exercises["leg-extension"] else { continue }
+            let workout = Workout(name: "Rano", startedAt: start)
+            context.insert(workout)
+            workout.endedAt = start.addingTimeInterval(2400)
+            // The older half on one machine, the newer half on the other.
+            for (order, plan) in [(bench, 60.0, [10, 8, 6], ""), (press, n < 4 ? 30 : 45, [10, 10, 10], n < 4 ? "Hammer Strength" : "Technogym")].enumerated() {
+                let item = WorkoutExercise(exercise: plan.0, order: order, restSeconds: 60)
+                context.insert(item)
+                item.variant = plan.3
+                for (s, reps) in plan.2.enumerated() {
+                    let set = WorkoutSet(order: s, weightKg: plan.1, reps: reps)
+                    context.insert(set)
+                    (set.isCompleted, set.restedSeconds) = (true, s == 0 ? nil : 65)
+                    set.item = item
+                }
+                item.workout = workout
+            }
+        }
+        try context.save()
+        let week = CrewWeek.key(calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now, calendar)
+        for (name, done, goal, muscles) in [("Ola", 2, 2, ["chest": 1.0, "lats": 1, "quads": 0.6, "glutes": 1, "hamstrings": 0.6, "biceps": 0.6, "triceps": 0.6]), ("Kuba", 1, 3, ["chest": 1.0, "biceps": 1, "triceps": 0.6])] {
+            var friend = CrewWeek(person: UUID(), name: name, sessions: [], goal: goal, weeklyTarget: 10, now: .now)
+            (friend.week, friend.done, friend.muscles) = (week, done, muscles)
+            _ = settings.addCrew(friend)
+        }
     }
 
     static func addSample(_ context: ModelContext) throws {

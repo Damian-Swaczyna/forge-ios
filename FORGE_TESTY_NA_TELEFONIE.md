@@ -129,3 +129,15 @@ Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 - [ ] Po treningu „Od ostatniego razu” zgadza się z tym, co pamiętasz.
 - [ ] Na stronie ćwiczenia ustaw cel. Pasek i brakujące kilogramy się zgadzają.
 - [ ] Po dwóch cardio z dystansem Postępy, Trening pokazują minuty i tempo.
+
+## 18. Nowości 0.8
+- [ ] Skaner kodów: obraz jest płynny i ostry, kod z opakowania czyta się w kilka sekund. Dotknięcie obrazu ustawia ostrość.
+- [ ] Postępy, Ciało, „Mapa zmian”: liczby serii, pomiary i zdjęcia zgadzają się z historią.
+- [ ] Ćwiczenie, w którym wynik stoi, ma pod wykresem „Dlaczego stoję w miejscu”. Czy powód ma sens?
+- [ ] Zmień maszynę w trwającym treningu. Czy podany ciężar pasuje do tej maszyny?
+- [ ] „Talerze” są tylko przy sztandze, a wynik zgadza się z tym, co jest na gryfie.
+- [ ] Wyślij obrazek z treningu przez Wiadomości i zapisz go w Zdjęciach. Domyślnie nie ma na nim ciężarów.
+- [ ] Załóż siłownię bez jednego rodzaju sprzętu. Znika z wyboru ćwiczeń i z „Zamień”, a historia się nie zmienia.
+- [ ] Dodaj gotowy plan i zacznij pierwszy dzień.
+- [ ] Zrób kopię, zaimportuj plik ze Strong lub Hevy, sprawdź kilka treningów. Drugi import tego samego pliku niczego nie dodaje.
+- [ ] Wyślij plik ekipy na drugi iPhone z FORGE i otwórz go z wiadomości.

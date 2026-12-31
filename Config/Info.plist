@@ -16,10 +16,46 @@
 	<string>Face ID otwiera FORGE, jeśli włączysz blokadę aplikacji. FORGE nie dostaje danych Twojej twarzy.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>FORGE pokazuje tętno, kalorie, kroki, dystans i masę ciała obok Twoich treningów, a sen bierze pod uwagę w zaleceniach. Dane zostają na tym iPhonie.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>FORGE zapisze w Zdjęciach obrazek z treningu, jeśli wybierzesz to przy wysyłaniu.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Tydzień ekipy FORGE</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>app.forge.fitness.crew</string>
+			</array>
+		</dict>
+	</array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>app.forge.fitness.crew</string>
+			<key>UTTypeDescription</key>
+			<string>Tydzień ekipy FORGE</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>forgeekipa</string>
+				</array>
+			</dict>
+		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
 			<string>app.forge.fitness.backup</string>

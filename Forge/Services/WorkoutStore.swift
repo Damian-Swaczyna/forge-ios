@@ -25,7 +25,7 @@ final class WorkoutStore {
     var errorMessage: String?
 
     let context: ModelContext
-    private let settings: AppSettings
+    let settings: AppSettings
     private let notifications: NotificationService
 
     init(context: ModelContext, settings: AppSettings, notifications: NotificationService) {
@@ -149,6 +149,24 @@ final class WorkoutStore {
         }
         save()
         return day
+    }
+
+    /// Adds the days of a ready plan after the present ones, or in their place. Workouts that were done stay.
+    func add(_ plan: ReadyPlan, replacing: Bool = false) {
+        let old = (try? context.fetch(FetchDescriptor<PlanDay>())) ?? []
+        if replacing { for day in old { context.delete(day) } }
+        var order = replacing ? -1 : old.map(\.order).max() ?? -1
+        for new in plan.days {
+            order += 1
+            let day = PlanDay(name: new.name, order: order)
+            context.insert(day)
+            for (n, target) in new.targets.enumerated() {
+                let item = PlanItem(target, order: n)
+                context.insert(item)
+                day.items = (day.items ?? []) + [item]
+            }
+        }
+        save()
     }
 
     private func forgetPlan(of workout: Workout) {
@@ -282,11 +300,30 @@ final class WorkoutStore {
         save()
     }
 
+    /// The same from outside a workout. A running one takes it over too.
+    func setRest(_ seconds: Int, slug: String) {
+        settings.update { $0.restByExercise[slug] = seconds }
+        guard let active else { return }
+        for item in active.orderedItems where item.exerciseSlug == slug { item.restSeconds = seconds }
+        save()
+    }
+    /// Working sets that aren't done yet.
+    func setOpenSets(of item: WorkoutExercise, to kg: Double) {
+        for set in item.orderedSets where !set.isCompleted && !set.isWarmup { set.weightKg = kg }
+        save()
+    }
+
     /// The step of the weight that the user set for this exercise on this machine. Nil without one.
     func weightStep(for item: WorkoutExercise) -> Double? { settings.values.weightSteps[WeightSteps.key(item.exerciseSlug, item.variant)] }
     /// Changes suggestions only. Weights that were already lifted stay as they are.
     func setWeightStep(_ kg: Double?, for item: WorkoutExercise) {
         settings.update { $0.weightSteps[WeightSteps.key(item.exerciseSlug, item.variant)] = kg }
+    }
+
+    /// Named machines of an exercise, latest first.
+    func machines(of slug: String) -> [String] {
+        var seen = Set<String>()
+        return sessions.flatMap(\.exercises).filter { $0.exerciseID == slug && !$0.variant.isEmpty && seen.insert($0.variant).inserted }.map(\.variant)
     }
 
     func setVariant(_ name: String, for item: WorkoutExercise) {
