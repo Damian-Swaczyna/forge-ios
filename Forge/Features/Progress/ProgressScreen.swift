@@ -42,7 +42,7 @@ private struct BodyProgress: View {
 
     var body: some View {
         let start = range.start(from: .now) ?? .distantPast
-        LinkCard(icon: "figure.stand", title: "Mapa zmian", detail: "Praca, pomiary i zdjęcia z kilku miesięcy") { ChangeMapView() }.accessibilityIdentifier("changeMap")
+        ProgressLinkCard(icon: "figure.stand", title: "Mapa zmian", detail: "Praca, pomiary i zdjęcia z kilku miesięcy") { ChangeMapView() }.accessibilityIdentifier("changeMap")
         PhotosCard()
         BodyCompositionCard(range: range)
         ForEach([MeasurementKind.weight, .waist] + MeasurementKind.allCases.filter { k in k != .weight && k != .bodyFat && k != .waist && all.contains { $0.kind == k } }) { kind in

@@ -3,7 +3,7 @@ import SwiftData
 import ForgeCore
 
 /// A row that opens another screen of the progress tab.
-struct LinkCard<Destination: View>: View {
+struct ProgressLinkCard<Destination: View>: View {
     let icon: String
     let title: String
     let detail: String
@@ -190,7 +190,7 @@ struct PartLevelCard: View {
     var body: some View {
         VStack(spacing: 0) {
             if !levels.isEmpty {
-                LinkCard(icon: "chart.bar.fill", title: "Poziom partii", detail: levels.prefix(3).map { "\($0.part.title) \($0.level)" }.joined(separator: " · ")) { PartLevelView(levels: levels) }
+                ProgressLinkCard(icon: "chart.bar.fill", title: "Poziom partii", detail: levels.prefix(3).map { "\($0.part.title) \($0.level)" }.joined(separator: " · ")) { PartLevelView(levels: levels) }
                     .accessibilityIdentifier("partLevels")
             }
         }

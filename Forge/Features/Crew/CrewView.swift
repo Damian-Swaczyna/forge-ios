@@ -41,7 +41,7 @@ struct CrewCard: View {
     @Environment(WorkoutStore.self) private var store
     @Query private var profiles: [UserProfile]
     var body: some View {
-        LinkCard(icon: "person.3.fill", title: "Ekipa", detail: detail) { CrewView() }.accessibilityIdentifier("crew")
+        ProgressLinkCard(icon: "person.3.fill", title: "Ekipa", detail: detail) { CrewView() }.accessibilityIdentifier("crew")
     }
     private var detail: String {
         guard let own = settings.ownCrewWeek(store.sessions, goal: profiles.first?.weeklyWorkoutGoal ?? 3), !settings.values.crew.isEmpty else { return "Mapa mięśni i liga planu ze znajomymi" }
