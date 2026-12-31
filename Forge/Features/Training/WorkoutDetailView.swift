@@ -331,6 +331,8 @@ private struct NewRecordsCard: View {
             withAnimation(.snappy(duration: 0.55)) { _ = old.remove(record.id) }
             try? await Task.sleep(for: .seconds(0.56))
             landed[record.id, default: 0] += 1
+            // One for each record, but many at once would only buzz.
+            if n < 3 { Haptics.record() }
             frame.draw(from: Double(n) / Double(records.count), to: Double(n + 1) / Double(records.count))
             if n == records.count - 1 { closed += 1 }
             try? await Task.sleep(for: .seconds(pause))

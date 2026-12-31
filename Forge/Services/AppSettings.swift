@@ -136,6 +136,8 @@ final class AppSettings {
         var agent = AgentPreferences()
         /// What was shown, accepted and rejected.
         var decisions: [InsightDecision] = []
+        /// Puts the cards for this kind of day first on the start screen.
+        var arrangesHome = true
         /// The gyms the user trains in. Without one, every exercise is offered.
         var gyms: [GymProfile] = []
         var gymID: UUID?

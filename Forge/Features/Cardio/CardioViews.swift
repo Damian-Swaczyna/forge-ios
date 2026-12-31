@@ -12,13 +12,13 @@ struct CardioCard: View {
     var body: some View {
         let week = CardioWeek(sessions: store.sessions, goalMinutes: settings.values.weeklyCardioMinutes, now: .now)
         VStack(spacing: Space.l) {
-            NavigationLink { CardioView() } label: {
+            GrowingLink { CardioView() } label: {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.s))
                 layout {
                     VStack(alignment: .leading, spacing: Space.s) {
                         Text("Cardio").font(.forgeTitle)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(week.minutes)").font(.forgeHero).monospacedDigit()
+                            Text("\(week.minutes)").font(.forgeHero).monospacedDigit().contentTransition(.numericText(value: Double(week.minutes))).animation(.smooth, value: week.minutes)
                             Text("/ \(week.goalMinutes)").font(.forgeNumber).foregroundStyle(Color.forgeSecondary)
                         }
                         Text("minut w tym tygodniu").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
@@ -32,7 +32,6 @@ struct CardioCard: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .accessibilityIdentifier("cardioCard")
             Button("Dodaj z Apple Treningów") { isImporting = true }.buttonStyle(.forgeSecondary)
         }

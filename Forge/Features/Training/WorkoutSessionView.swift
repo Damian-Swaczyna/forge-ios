@@ -189,6 +189,58 @@ private struct QuickBar: View {
     }
 }
 
+/// What the ticked sets add up to: the digits roll and the line goes on to the new value.
+private struct LiveVolume: View {
+    let item: WorkoutExercise
+    let workout: Workout
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    private let effects = LightEffects()
+
+    var body: some View {
+        let _ = store.changes
+        let record = item.record, working = item.orderedSets.filter { !$0.isWarmup }
+        let kg = Self.volume(record, bodyweightKg: nil)
+        let past = store.sessions.filter { $0.date < workout.startedAt }.sorted { $0.date < $1.date }
+            .compactMap { session in session.performance(of: item.exerciseSlug, kind: item.kind, variant: item.variant).map { Self.volume($0, bodyweightKg: session.bodyweightKg) } }.suffix(5)
+        HStack(spacing: Space.l) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(settings.volume(kg)).font(.forgeNumber).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText(value: kg))
+                Text("objętość, serie \(working.count(where: \.isCompleted)) / \(working.count)").font(.forgeLabel).monospacedDigit().foregroundStyle(Color.forgeSecondary).contentTransition(.numericText())
+            }
+            Spacer(minLength: 0)
+            if past.count > 1 { VolumeLine(values: past + [kg]).frame(width: 110, height: 40).accessibilityHidden(true) }
+        }
+        .animation(effects.isOn ? .smooth(duration: 0.8) : nil, value: kg)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("liveVolume")
+    }
+    private static func volume(_ record: ExerciseRecord, bodyweightKg: Double?) -> Double {
+        record.workingSets.map { StrengthAnalytics.volume($0, in: record, bodyweightKg: bodyweightKg) }.reduce(0, +)
+    }
+}
+
+/// The last workouts and the present one as a line. Its end moves as the value grows.
+private struct VolumeLine: View, Animatable {
+    let past: [Double]
+    var last: Double
+    nonisolated var animatableData: Double { get { last } set { last = newValue } }
+    init(values: [Double]) { (past, last) = (Array(values.dropLast()), values.last ?? 0) }
+
+    var body: some View {
+        Canvas { context, size in
+            let values = past + [last], low = 0.0, high = max(values.max() ?? 1, 1)
+            let points = values.enumerated().map { n, value in
+                CGPoint(x: 5 + (size.width - 10) * Double(n) / Double(max(values.count - 1, 1)), y: 5 + (size.height - 10) * (1 - (value - low) / (high - low)))
+            }
+            var path = Path()
+            path.addLines(points)
+            context.stroke(path, with: .color(.forgeAccentText), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            if let end = points.last { context.fill(Path(ellipseIn: CGRect(x: end.x - 4, y: end.y - 4, width: 8, height: 8)), with: .color(.forgeAccentText)) }
+        }
+    }
+}
+
 struct ExerciseCard: View {
     @Bindable var item: WorkoutExercise
     let workout: Workout
@@ -286,6 +338,8 @@ struct ExerciseCard: View {
                     }
                 }
             }
+
+            if workout.endedAt == nil, ticked > 0, item.kind == .weighted { LiveVolume(item: item, workout: workout) }
 
             if let deleted = store.deletedSet, deleted.itemID == item.id {
                 UndoBar(text: deleted.reps == 0 && deleted.seconds == 0 ? "Usunięto pustą serię." : "Usunięto serię: \(settings.describe(SetRecord(weightKg: deleted.weightKg, reps: deleted.reps, seconds: deleted.seconds, distanceMeters: deleted.distanceMeters), kind: item.kind)).") { withAnimation(.snappy) { _ = store.undoDelete() } }
@@ -614,7 +668,7 @@ struct RestBar: View {
                 }
                 .padding(Space.l)
                 .overlay { if isLit, RestLight.isRunning(left: left) { RestGlow(left: left) } }
-                .sensoryFeedback(.success, trigger: left <= 0) { _, done in done }
+                .onChange(of: left <= 0) { _, isOver in if isOver { Haptics.restEnd() } }
             }
             .background(.ultraThinMaterial, in: .rect(cornerRadius: Space.radius))
             .padding(.horizontal, Space.m)

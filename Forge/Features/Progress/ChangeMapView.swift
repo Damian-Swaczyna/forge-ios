@@ -9,7 +9,7 @@ struct ProgressLinkCard<Destination: View>: View {
     let detail: String
     @ViewBuilder let destination: () -> Destination
     var body: some View {
-        NavigationLink(destination: destination) {
+        GrowingLink(destination: destination) {
             HStack(spacing: Space.l) {
                 Image(systemName: icon).font(.title2).foregroundStyle(Color.forgeAccentText).frame(width: 32).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -22,7 +22,6 @@ struct ProgressLinkCard<Destination: View>: View {
             .forgeCard()
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
     }
 }
 

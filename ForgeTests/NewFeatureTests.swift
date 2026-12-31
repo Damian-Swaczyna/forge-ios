@@ -139,3 +139,14 @@ struct ScannerFrameTests {
         #expect(ScannerFrame.around(CGRect(x: 100, y: 200, width: 160, height: 4), in: size).midX == 180)
     }
 }
+
+@MainActor
+struct HomeOrderTests {
+    @Test func theDayComesFirstAndNothingHiddenComesBack() {
+        let own: [DashboardCard] = [.weight, .muscles, .cardio, .nutrition]
+        #expect(HomeDay.unknown.arranged(own) == own)
+        #expect(HomeDay.training.arranged(own) == [.muscles, .weight, .cardio, .nutrition])
+        #expect(HomeDay.done.arranged(own) == [.nutrition, .muscles, .weight, .cardio], "The hidden last workout stays hidden")
+        #expect(HomeDay.rest.arranged(own) == [.cardio, .nutrition, .weight, .muscles])
+    }
+}

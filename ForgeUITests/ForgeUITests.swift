@@ -460,6 +460,46 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["sendPicture"].exists)
     }
 
+    /// Cards that grow into their screen, numbers that follow a set, and the start screen that arranges itself.
+    func testMotion() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        sleep(1)
+        shot("140-start")
+        let heart = app.buttons["cardioCard"].firstMatch
+        for _ in 0..<5 where !(heart.exists && heart.isHittable) { app.swipeUp(velocity: .slow) }
+        heart.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["startCardio"].firstMatch.waitForExistence(timeout: 5))
+        shot("141-heart-open")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(heart.waitForExistence(timeout: 5))
+        for _ in 0..<5 where !app.buttons["startWorkout"].isHittable { app.swipeDown() }
+
+        app.buttons["startWorkout"].tap()
+        app.buttons["Dodaj ćwiczenie"].firstMatch.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS ' kg × '")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        app.buttons["addPicked"].tap()
+        for n in 0..<2 {
+            let reps = app.textFields.matching(identifier: "reps").element(boundBy: n)
+            XCTAssertTrue(reps.waitForExistence(timeout: 5))
+            enter("10", into: reps, app)
+            app.buttons["Gotowe"].firstMatch.tap()
+            app.buttons["complete"].firstMatch.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["liveVolume"].firstMatch.waitForExistence(timeout: 5))
+            sleep(1)
+            shot("14\(2 + n)-volume")
+        }
+        app.buttons["Zakończ"].tap()
+        app.buttons["Zakończ i zapisz"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
+        app.buttons["Gotowe"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'po treningu'")).firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("144-after-workout")
+    }
+
     /// The frame over the camera, and the product after a code. The camera itself needs a phone.
     func testScannerFrame() {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestFood", "-forgeTestCamera")

@@ -10,14 +10,20 @@ struct HomeView: View {
     @Environment(HealthSync.self) private var health
     @Query private var profiles: [UserProfile]
     @State private var isCustomizing = false
+    /// The kind of day that the cards are arranged for. It changes only when this screen can be seen, so that the move is seen too.
+    @State private var shownDay: HomeDay?
+    private let effects = LightEffects()
 
     var body: some View {
         @Bindable var router = router
         let profile = profiles.first
+        let today = settings.values.arrangesHome ? HomeDay(sessions: store.sessions, now: .now) : .unknown
+        let day = shownDay ?? today
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                    Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)) + (day.title.map { " · \($0)" } ?? "")).font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                        .contentTransition(.opacity)
                     Text(profile.map { $0.name.isEmpty ? "Cześć" : "Cześć, \($0.name)" } ?? "Cześć").font(.largeTitle.bold())
                 }
                 HStack(spacing: Space.m) {
@@ -36,7 +42,8 @@ struct HomeView: View {
                 SignatureCard()
                 BackupReminderCard()
                 TipCard()
-                ForEach(settings.values.cards) { card in
+                if day == .training { NextPlanDayCard().transition(.opacity.combined(with: .move(edge: .top))) }
+                ForEach(day.arranged(settings.values.cards)) { card in
                     switch card {
                     case .cardio: CardioCard()
                     case .muscles: WeekCard(goal: profile?.weeklyWorkoutGoal ?? 3)
@@ -61,8 +68,38 @@ struct HomeView: View {
         .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(.bar) }
         .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
         .task(id: "\(store.sessions.map(\.id).hashValue) \(health.lastSync?.description ?? "") \(router.today)") { await agent.refresh() }
+        .task(id: DayChange(day: today, isCovered: router.isWorkoutOpen)) {
+            guard !router.isWorkoutOpen, shownDay != today else { return }
+            if shownDay == nil || !effects.isOn { return shownDay = today }
+            try? await Task.sleep(for: .seconds(0.6))
+            guard !Task.isCancelled else { return }
+            withAnimation(.smooth(duration: 0.7)) { shownDay = today }
+        }
         .sheet(isPresented: $isCustomizing) { CustomizeHomeView() }
         .sheet(isPresented: $router.isAddingFood) { AddFoodView(day: .now) }
+    }
+}
+
+private struct DayChange: Hashable { let day: HomeDay, isCovered: Bool }
+
+extension HomeDay {
+    var title: String? {
+        switch self {
+        case .training: "dzień treningu"
+        case .done: "po treningu"
+        case .rest: "dzień wolny"
+        case .unknown: nil
+        }
+    }
+    /// The same cards, with those for this day first. Nothing hidden comes back, and the rest keeps the order that the user chose.
+    func arranged(_ cards: [DashboardCard]) -> [DashboardCard] {
+        let first: [DashboardCard] = switch self {
+        case .training: [.muscles]
+        case .done: [.lastWorkout, .nutrition, .muscles]
+        case .rest: [.cardio, .nutrition]
+        case .unknown: []
+        }
+        return first.filter(cards.contains) + cards.filter { !first.contains($0) }
     }
 }
 
@@ -128,7 +165,7 @@ private struct WeekCard: View {
         let loads = MuscleAnalytics.loads(week, weighting: settings.values.weighting)
         let count = held ?? week.count
         let streak = Trends.weekStreak(store.sessions.towardGoal.map(\.date), goal: goal, now: .now)
-        NavigationLink { WeeklyMusclesView() } label: {
+        GrowingLink { WeeklyMusclesView() } label: {
             HStack(spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.m) {
                     Text("Ten tydzień").font(.forgeTitle)
@@ -165,7 +202,6 @@ private struct WeekCard: View {
             .overlay { OneShot(trigger: light, duration: 1, delay: 0.8) { Embers(progress: $0, points: [UnitPoint(x: 0.08, y: 0.72)], perPoint: 16, rise: 90) } }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .onAppear { if !router.isWorkoutOpen { held = nil } }
         .onChange(of: router.isWorkoutOpen) { _, isOpen in
             guard !isOpen, let before = held else {
@@ -260,7 +296,7 @@ private struct NutritionCard: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.subheadline)
                 Spacer()
-                Text("\(Int(value.rounded()))").font(.forgeNumber).monospacedDigit()
+                Text("\(Int(value.rounded()))").font(.forgeNumber).monospacedDigit().contentTransition(.numericText(value: value)).animation(.smooth, value: value)
                 Text(target > 0 ? "/ \(Int(target)) \(unit)" : unit).font(.footnote).foregroundStyle(Color.forgeSecondary)
             }
             if target > 0 { ProgressBar(value: value / target) }
@@ -302,7 +338,7 @@ private struct LastWorkoutCard: View {
         if let workout = workouts.first {
             VStack(alignment: .leading, spacing: Space.s) {
                 SectionTitle(title: "Ostatni trening")
-                NavigationLink(value: workout) { WorkoutRow(workout: workout) }.buttonStyle(.plain)
+                GrowingLink { WorkoutDetailView(workout: workout) } label: { WorkoutRow(workout: workout) }
             }
         }
     }
@@ -335,6 +371,9 @@ struct CustomizeHomeView: View {
         let hidden = DashboardCard.allCases.filter { !shown.contains($0) }
         NavigationStack {
             List {
+                Section {
+                    Toggle("Układaj według dnia", isOn: Binding(get: { settings.values.arrangesHome }, set: { on in settings.update { $0.arrangesHome = on } })).tint(Color.forgeAccent)
+                } footer: { Text("W dzień treningu na górze jest plan, po treningu jego wynik, a w dzień wolny cardio i jedzenie. Reszta zostaje w Twojej kolejności.") }
                 Section("Widoczne") {
                     ForEach(shown) { Label($0.title, systemImage: $0.icon) }
                         .onMove { from, to in settings.update { $0.cards.move(fromOffsets: from, toOffset: to) } }

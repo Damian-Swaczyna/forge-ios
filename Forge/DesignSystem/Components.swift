@@ -96,7 +96,7 @@ struct StatTile: View {
     let value: String
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Text(value).font(.forgeNumber).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text(value).font(.forgeNumber).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText()).animation(.smooth, value: value)
             Text(label).font(.forgeLabel).foregroundStyle(Color.forgeSecondary).lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

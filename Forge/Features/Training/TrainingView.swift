@@ -59,7 +59,7 @@ struct TrainingView: View {
                 }
                 ForEach(history) { entry in
                     switch entry {
-                    case .forge(let workout): NavigationLink(value: workout) { WorkoutRow(workout: workout) }.buttonStyle(.plain)
+                    case .forge(let workout): GrowingLink { WorkoutDetailView(workout: workout) } label: { WorkoutRow(workout: workout) }
                     case .health(let workout): NavigationLink(value: workout) { HealthWorkoutRow(workout: workout) }.buttonStyle(.plain)
                     }
                 }
