@@ -87,6 +87,7 @@ struct WorkoutEditor: View {
     @State private var confirmsDiscard = false
 
     var body: some View {
+        let _ = store.changes
         ScrollView {
             LazyVStack(spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.s) {
@@ -205,6 +206,7 @@ struct ExerciseCard: View {
     private let effects = LightEffects()
 
     var body: some View {
+        let _ = store.changes
         let ticked = item.orderedSets.count(where: \.isCompleted)
         let previous = store.previousPerformance(of: item.exerciseSlug, kind: item.kind, variant: item.variant, before: workout)
         VStack(alignment: .leading, spacing: Space.m) {

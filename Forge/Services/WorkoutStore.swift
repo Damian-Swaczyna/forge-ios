@@ -19,6 +19,8 @@ final class WorkoutStore {
     private(set) var planned: [UUID: PlannedSession] = [:]
     /// The set that was deleted last, for as long as it can be brought back.
     private(set) var deletedSet: DeletedSet?
+    /// Goes up with every saved change. The workout screen reads it, so it redraws even if SwiftData's own notice came late or not at all.
+    private(set) var changes = 0
     /// A failed save, shown to the user by the root view.
     var errorMessage: String?
 
@@ -157,8 +159,8 @@ final class WorkoutStore {
 
     func target(for slug: String, in workout: Workout) -> PlanTarget? { planned[workout.id]?.targets.first { $0.exerciseID == slug } }
 
-    // Always change the array of the parent, because that is what the screens read, so they hear about it at once.
-    // Setting the other side (`item.workout = workout`) saves the same data, but when a screen hears about it is up to SwiftData.
+    // Rows go into the array of the parent, because that is what the screens read. Setting the other side (`item.workout = workout`)
+    // was heard at once too in the simulator, so it doesn't explain the late exercises seen on a phone with 0.4.2. See `changes`.
 
     func add(_ exercises: [Exercise], to workout: Workout) {
         var order = (workout.items ?? []).map(\.order).max() ?? -1
@@ -534,6 +536,7 @@ final class WorkoutStore {
     }
 
     func save() {
+        changes += 1
         do { try context.save() } catch { errorMessage = "Nie udało się zapisać zmian. \(error.localizedDescription)" }
     }
 

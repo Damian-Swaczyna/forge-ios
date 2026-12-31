@@ -47,23 +47,16 @@ final class InstantChangeTests {
         #expect(try s.container.mainContext.fetchCount(FetchDescriptor<WorkoutSet>()) == 3)
     }
 
-    // What a screen hears when only the other side is set, which is what 0.7.0 did. Two tests, because the first version of them,
-    // with the change and the save in one, was heard: on its own it proved nothing about when.
-    private func addedFromTheOtherSide(_ s: AppServices, _ workout: Workout) throws -> WorkoutExercise {
-        let item = WorkoutExercise(exercise: try exercise("machine-chest-press", s), order: 0, restSeconds: 90)
-        s.container.mainContext.insert(item)
-        return item
-    }
-    @Test func theOtherSideAloneIsSilentUntilItIsSaved() throws {
-        let s = try services(), workout = s.workouts.start(), item = try addedFromTheOtherSide(s, workout)
-        #expect(!hears({ workout.orderedItems.map(\.id) }) { item.workout = workout })
-        #expect(workout.orderedItems.map(\.id) == [item.id], "The data was right all along")
-    }
-    @Test func savingTellsAboutTheOtherSide() throws {
-        let s = try services(), workout = s.workouts.start(), item = try addedFromTheOtherSide(s, workout)
-        item.workout = workout
-        #expect(hears({ workout.orderedItems.map(\.id) }) { s.workouts.save() })
-        #expect(workout.orderedItems.map(\.id) == [item.id])
+    // 0.7.0 set only the other side (`item.workout = workout`). Two earlier tests expected that to be silent, and on the Mac it was heard at once,
+    // so it doesn't explain the late exercises seen on a phone. The screen therefore also listens to the store itself.
+    @Test func theStoreItselfAnnouncesEveryChange() throws {
+        let s = try services(), store = s.workouts, workout = store.start(), press = try exercise("machine-chest-press", s)
+        #expect(hears({ store.changes }) { store.add([press], to: workout) }, "an exercise")
+        let item = try #require(workout.orderedItems.first)
+        #expect(hears({ store.changes }) { store.addSet(to: item) }, "a set")
+        #expect(hears({ store.changes }) { store.deleteWithUndo(item.orderedSets[0]) }, "a deleted set")
+        #expect(hears({ store.changes }) { store.undoDelete() }, "a set that came back")
+        #expect(hears({ store.changes }) { store.remove(item) }, "a removed exercise")
     }
 
     @Test func foodShowsUpAtOnce() throws {

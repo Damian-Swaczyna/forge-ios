@@ -13,6 +13,7 @@ Zawiera wszystko z 0.7.1. Baza danych się nie zmieniła (dalej V6), historia zo
 - Trening z samym cardio nie liczy się do tygodniowego celu treningów siłowych, serii tygodni ani oceny trzymania się planu. W historii i statystykach dalej jest treningiem.
 
 ## Czego nie wiadomo
+- Dlaczego w 0.4.2 dodane ćwiczenia pojawiały się z opóźnieniem. W symulatorze nie udało się tego odtworzyć. Od 0.7.2 ekran treningu odświeża się po każdym zapisie. **NIEZWERYFIKOWANE** na iPhonie.
 - **NIEZWERYFIKOWANE** na iPhonie: odczyt prawdziwego zrzutu z aplikacji Apple (testy używają narysowanego podsumowania), stoper na ekranie blokady, płynność i zużycie baterii przez bijące serce.
 - Treningi, które Apple Zdrowie samo przysłało do FORGE, nie napełniają serca.
 
