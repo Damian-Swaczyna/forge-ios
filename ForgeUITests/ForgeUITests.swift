@@ -263,8 +263,11 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Sztanga"].firstMatch.tap()
         sleep(1)
         shot("101-picker-barbell")
+        // The sample never trained with a barbell, so nothing recent is left. It did use machines.
+        XCTAssertFalse(app.staticTexts["Ostatnio robione"].exists)
+        app.buttons["Maszyna"].firstMatch.tap()
         let first = app.buttons.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch
-        XCTAssertTrue(first.waitForExistence(timeout: 5), "A recent exercise with a barbell")
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "A recent exercise on a machine")
         first.tap()
         app.buttons["addPicked"].tap()
 
