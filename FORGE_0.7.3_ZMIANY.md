@@ -15,4 +15,8 @@ Zawiera wszystko z 0.7.2. Baza danych się nie zmieniła (dalej V6). Cele w ćwi
 - **Cardio w tygodniu** i **Tempo cardio** w zakładce Trening, gdy w okresie było cardio. Tempo wymaga dystansu i co najmniej 5 minut.
 - **Cel w ćwiczeniu** na stronie ćwiczenia, osobno dla każdej maszyny. Datę FORGE podaje dopiero po 4 treningach z co najmniej 3 tygodni, gdy ciężar rośnie, a wynik wypada w ciągu roku.
 
-**NIEZWERYFIKOWANE** na prawdziwym iPhonie.
+## Skaner kodów
+- Zgłoszenie: obraz się zacinał, był rozmazany i kod się nie czytał. Przyczyna na telefonie nie jest potwierdzona. Najbardziej prawdopodobna: główny obiektyw nie ostrzy z bliska.
+- Aparat jest teraz ustawiony na kody: iOS sam zmienia obiektyw na ten, który ostrzy z bliska, obraz jest przybliżony, a ostrość ustawia się ciągle dla małych odległości. Dotknięcie obrazu ostrzy w tym miejscu. Uruchamianie aparatu nie blokuje ekranu.
+
+**NIEZWERYFIKOWANE** na prawdziwym iPhonie. Symulator nie ma aparatu, więc skaner sprawdzi dopiero telefon.

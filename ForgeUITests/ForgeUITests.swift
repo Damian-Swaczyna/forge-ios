@@ -421,7 +421,10 @@ final class ForgeUITests: XCTestCase {
         app.buttons["Rozpocznij trening"].tap()
         app.buttons["Dodaj ćwiczenie"].tap()
         let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Brzuszki'")).firstMatch
-        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Nowe ćwiczenie"].waitForExistence(timeout: 5))
+        // With large text and the recent exercises on top it lies further down, and a list only knows the rows near the screen.
+        for _ in 0..<12 where !(press.exists && press.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(press.isHittable)
         press.tap()
         app.buttons["addPicked"].tap()
         XCTAssertTrue(app.textFields["reps"].firstMatch.waitForExistence(timeout: 5))

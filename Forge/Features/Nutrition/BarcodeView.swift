@@ -1,6 +1,5 @@
 import AVFoundation
 import SwiftUI
-import VisionKit
 import ForgeCore
 
 /// Reads a barcode with the camera or from the keyboard and finds the product: first on the phone, then online.
@@ -95,7 +94,7 @@ struct BarcodeView: View {
     }
 
     private func prepareCamera() async {
-        guard DataScannerViewController.isSupported else {
+        guard BarcodeReader.device != nil else {
             camera = .missing
             return
         }
@@ -123,37 +122,112 @@ struct BarcodeView: View {
     }
 }
 
-private struct BarcodeCamera: UIViewControllerRepresentable {
+private struct BarcodeCamera: UIViewRepresentable {
     let isActive: Bool
     let onCode: (String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
+    func makeCoordinator() -> BarcodeReader { BarcodeReader() }
+    func makeUIView(context: Context) -> CameraPreview {
+        let view = CameraPreview()
+        view.preview.videoGravity = .resizeAspectFill
+        view.preview.session = context.coordinator.session
+        view.onTap = { [reader = context.coordinator] in reader.focus(at: $0) }
+        return view
+    }
+    func updateUIView(_ view: CameraPreview, context: Context) {
+        context.coordinator.onCode = isActive ? onCode : nil
+        context.coordinator.run(isActive)
+    }
+    static func dismantleUIView(_ view: CameraPreview, coordinator: BarcodeReader) {
+        coordinator.onCode = nil
+        coordinator.run(false)
+    }
+}
 
-    func makeUIViewController(context: Context) -> DataScannerViewController {
-        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8, .upce])], isHighlightingEnabled: true)
-        scanner.delegate = context.coordinator
-        return scanner
+/// The picture of the camera. A tap focuses there.
+private final class CameraPreview: UIView {
+    override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+    var onTap: ((CGPoint) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+    }
+    required init?(coder: NSCoder) { nil }
+    @objc private func tapped(_ gesture: UITapGestureRecognizer) { onTap?(preview.captureDevicePointConverted(fromLayerPoint: gesture.location(in: self))) }
+}
+
+/// Reads product codes with a camera that is set up for things held close. Starting and focusing happen away from the main thread, so the screen never waits for the camera.
+/// The session and the device are touched on `queue` only, which is what makes the class safe to share.
+private final class BarcodeReader: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
+    let session = AVCaptureSession()
+    @MainActor var onCode: ((String) -> Void)?
+    private let queue = DispatchQueue(label: "app.forge.barcode")
+    private var camera: AVCaptureDevice?
+
+    /// A camera made of several lenses comes first: iOS then changes to the lens that can focus at a short distance. The main lens alone is blurred there on many iPhones.
+    static var device: AVCaptureDevice? {
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera], mediaType: .video, position: .back).devices.first
     }
 
-    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
-        context.coordinator.onCode = onCode
-        if isActive, !scanner.isScanning { try? scanner.startScanning() } else if !isActive, scanner.isScanning { scanner.stopScanning() }
+    func run(_ isOn: Bool) {
+        queue.async { [self] in
+            if isOn {
+                if camera == nil { setUp() }
+                if camera != nil, !session.isRunning { session.startRunning() }
+            } else if session.isRunning { session.stopRunning() }
+        }
     }
 
-    static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) { scanner.stopScanning() }
+    private func setUp() {
+        guard let device = Self.device, let input = try? AVCaptureDeviceInput(device: device) else { return }
+        let output = AVCaptureMetadataOutput()
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        if session.canSetSessionPreset(.hd1920x1080) { session.sessionPreset = .hd1920x1080 }
+        guard session.canAddInput(input), session.canAddOutput(output) else { return }
+        session.addInput(input)
+        session.addOutput(output)
+        output.setMetadataObjectsDelegate(self, queue: .main)
+        output.metadataObjectTypes = [.ean13, .ean8, .upce].filter(output.availableMetadataObjectTypes.contains)
+        camera = device
+        configure(device) {
+            // With several lenses 1 is the widest one, and the first change of lens is where the main one begins.
+            let main = device.virtualDeviceSwitchOverVideoZoomFactors.first.map { CGFloat(truncating: $0) } ?? 1
+            // Half as close again, so that a small code is big enough from a distance where the picture is sharp.
+            device.videoZoomFactor = min(main * 1.5, device.maxAvailableVideoZoomFactor)
+            if device.isAutoFocusRangeRestrictionSupported { device.autoFocusRangeRestriction = .near }
+            if device.isSmoothAutoFocusSupported { device.isSmoothAutoFocusEnabled = false }
+        }
+        aim(device, at: CGPoint(x: 0.5, y: 0.5))
+    }
 
-    @MainActor
-    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        var onCode: (String) -> Void
-        init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
+    /// In the coordinates of the camera, 0 to 1.
+    func focus(at point: CGPoint) { queue.async { [self] in if let camera { aim(camera, at: point) } } }
 
-        func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
-            for case .barcode(let item) in addedItems {
-                guard let code = item.payloadStringValue.flatMap(Barcode.normalized) else { continue }
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                onCode(code)
-                return
-            }
+    private func aim(_ device: AVCaptureDevice, at point: CGPoint) {
+        configure(device) {
+            if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = point }
+            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+            if device.isExposurePointOfInterestSupported { device.exposurePointOfInterest = point }
+            if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+        }
+    }
+    private func configure(_ device: AVCaptureDevice, _ change: () -> Void) {
+        guard (try? device.lockForConfiguration()) != nil else { return }
+        change()
+        device.unlockForConfiguration()
+    }
+
+    nonisolated func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
+        guard let code = objects.lazy.compactMap({ ($0 as? AVMetadataMachineReadableCodeObject)?.stringValue.flatMap(Barcode.normalized) }).first else { return }
+        // The output was told to call on the main queue.
+        MainActor.assumeIsolated {
+            guard let found = onCode else { return }
+            onCode = nil
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            found(code)
         }
     }
 }
