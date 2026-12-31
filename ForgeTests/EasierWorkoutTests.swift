@@ -19,6 +19,26 @@ final class EasierWorkoutTests {
     }
     private func count<T: PersistentModel>(_ type: T.Type, _ s: AppServices) throws -> Int { try s.container.mainContext.fetchCount(FetchDescriptor<T>()) }
 
+    @Test func aSuggestedWarmUpGoesWithTheTakenMachine() throws {
+        let s = try services(), store = s.workouts, workout = store.start()
+        store.add([try exercise("machine-chest-press", s)], to: workout)
+        let old = workout.orderedItems[0]
+        for set in old.orderedSets { set.weightKg = 60 }
+        store.addWarmUp(to: old)
+        #expect(old.orderedSets.filter(\.isWarmup).count == 2)
+        let new = try #require(store.swap(old, for: try exercise("seated-cable-row", s)))
+        #expect(workout.orderedItems.map(\.exerciseSlug) == ["seated-cable-row"])
+
+        // One that was changed by hand stays, and so does one that was done.
+        for set in new.orderedSets { set.weightKg = 60 }
+        store.addWarmUp(to: new)
+        let warm = new.orderedSets.filter(\.isWarmup)
+        warm[0].reps = 12
+        #expect(store.toggle(warm[1]))
+        #expect(store.swap(new, for: try exercise("lat-pulldown", s)) != nil)
+        #expect(workout.orderedItems.map(\.exerciseSlug) == ["seated-cable-row", "lat-pulldown"] && new.orderedSets.map(\.reps) == [12, 5])
+    }
+
     @Test func anUntouchedExerciseIsReplacedAtItsPlace() throws {
         let s = try services(), store = s.workouts, workout = store.start()
         let slugs = ["machine-chest-press", "seated-cable-row", "leg-press"]

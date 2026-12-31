@@ -188,13 +188,23 @@ final class WorkoutStore {
         return item
     }
 
+    /// Sets without a result. A warm-up set that FORGE filled in and nobody ticked or changed is only a suggestion, so it counts as empty.
+    func openSets(of item: WorkoutExercise) -> [WorkoutSet] {
+        let sets = item.orderedSets
+        let plan = sets.first { !$0.isWarmup }.map { WarmUp.sets(workingKg: $0.weightKg, stepKg: weightStep(for: item) ?? Coach.increment(item.record, settings.values.weightUnit)) } ?? []
+        return sets.filter { set in
+            guard !set.isCompleted, set.seconds == 0 else { return false }
+            return set.reps == 0 || set.isWarmup && plan.contains { $0.reps == set.reps && abs($0.weightKg - set.weightKg) < 0.01 }
+        }
+    }
+
     /// Goes on with another exercise because the machine is taken. Whatever has a result stays with the old one, only the empty sets move.
     @discardableResult
     func swap(_ item: WorkoutExercise, for exercise: Exercise) -> WorkoutExercise? {
         guard let workout = item.workout, exercise.slug != item.exerciseSlug else { return nil }
         // A stopwatch of this exercise first writes down its time.
         if let timed = cardioTimerSet, timed.item?.id == item.id { parkTimer() }
-        let empty = item.orderedSets.filter { !$0.isCompleted && $0.reps == 0 && $0.seconds == 0 }
+        let empty = openSets(of: item)
         let working = empty.count { !$0.isWarmup }
         let isUntouched = empty.count == item.orderedSets.count
         // With part of the sets done, only the rest is left to do. Otherwise it starts like any added exercise.
