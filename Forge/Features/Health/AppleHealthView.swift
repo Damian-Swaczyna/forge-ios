@@ -16,13 +16,16 @@ struct AppleHealthView: View {
         Form {
             if !health.isAvailable {
                 Section { Text("Apple Zdrowie nie jest dostępne na tym urządzeniu.") }
+            } else if health.usesShortcut {
+                fromShortcut
             } else if health.isConnected {
                 connected
             } else {
                 intro
+                shortcut
             }
             if let text = watchText { Section("Apple Watch") { Text(text) } }
-            if watch.status == .ready || watch.status == .notInstalled || health.isConnected { recording }
+            if watch.status == .ready || watch.status == .notInstalled || health.readsWorkouts { recording }
             if let message = health.errorMessage {
                 Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Color.forgeDanger) }
             }
@@ -32,6 +35,36 @@ struct AppleHealthView: View {
         .confirmationDialog("Odłączyć Apple Zdrowie?", isPresented: $confirmsDisconnect, titleVisibility: .visible) {
             Button("Odłącz", role: .destructive) { health.disconnect() }
         } message: { Text("FORGE usunie swoją kopię tych danych. W Apple Zdrowiu nic się nie zmieni.") }
+    }
+
+    /// The way around a signature without HealthKit.
+    private var shortcut: some View {
+        Section {
+            addShortcut
+            Button { Task { await health.runShortcut() } } label: { Label("Pobierz dane przez Skróty", systemImage: "arrow.down.heart") }.accessibilityIdentifier("runShortcut")
+        } header: { Text("Gdy połączenie się nie udaje") } footer: {
+            Text("Darmowe konto Apple może nie dawać FORGE dostępu do Zdrowia. Wtedy dane przyniesie aplikacja Skróty: kroki, kalorie, dystans, tętno spoczynkowe, masę ciała i sen, bez treningów z zegarka. Dodaj skrót raz, a potem stuknij „Pobierz”. Dane zostają na tym iPhonie.")
+        }
+    }
+    @ViewBuilder private var addShortcut: some View {
+        if let file = HealthInbox.shortcutFile {
+            ShareLink(item: file) { Label("Dodaj skrót FORGE Zdrowie", systemImage: "plus.square.on.square") }.accessibilityIdentifier("addShortcut")
+        }
+    }
+
+    private var fromShortcut: some View {
+        Group {
+            Section {
+                LabeledContent("Ostatnie pobranie", value: health.lastSync?.formatted(.dateTime.day().month().hour().minute()) ?? "jeszcze nie było")
+                Button { Task { await health.runShortcut() } } label: { Label("Pobierz nowe dane", systemImage: "arrow.down.heart") }.disabled(health.isSyncing).accessibilityIdentifier("runShortcut")
+                addShortcut
+            } footer: { Text("Dane przynosi aplikacja Skróty, więc odświeżają się wtedy, gdy stukniesz „Pobierz nowe dane”.") }
+            Section {
+                LabeledContent("Dni z aktywnością", value: "\(Set(metrics.map(\.startDate)).count)")
+                LabeledContent("Pomiary ciała", value: "\(measurements.count)")
+            } header: { Text("Wczytane dane") } footer: { if let note = health.shortcutNote { Text(note) } }
+            Section { Button("Odłącz Apple Zdrowie", role: .destructive) { confirmsDisconnect = true }.disabled(health.isSyncing) }
+        }
     }
 
     private var watchText: String? {
@@ -155,6 +188,13 @@ struct ActivityCard: View {
                         StatTile(label: "kcal aktywne", value: value(.activeEnergy).map { Int($0).formatted() } ?? "–")
                         StatTile(label: "marsz i bieg", value: value(.distance).map(settings.distance) ?? "–")
                     }
+                }
+                if health.usesShortcut {
+                    Button { Task { await health.runShortcut() } } label: {
+                        Label(health.lastSync.map { "Pobierz nowe dane, ostatnie z \($0.formatted(.dateTime.day().month().hour().minute()))" } ?? "Pobierz nowe dane", systemImage: "arrow.down.heart")
+                            .font(.footnote).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color.forgeAccentText)
                 }
             }
             .forgeCard()

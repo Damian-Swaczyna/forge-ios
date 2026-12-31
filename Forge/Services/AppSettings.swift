@@ -102,6 +102,10 @@ final class AppSettings {
         var restAlerts = true
         var mealNames = ["Śniadanie", "Drugie śniadanie", "Obiad", "Kolacja", "Przekąski"]
         var healthConnected = false
+        /// The Shortcuts app brings the numbers of Apple Health.
+        var healthFromShortcut = false
+        /// Belongs to one run of the shortcut.
+        var healthShortcutCode: HealthShortcutCode?
         /// Reading sleep was added later, so people who connected earlier have to be asked once more.
         var healthAskedForSleep = false
         var healthLastSync: Date?
@@ -182,6 +186,8 @@ final class AppSettings {
     func backupData() -> Data? {
         var copy = values
         copy.healthConnected = false
+        copy.healthFromShortcut = false
+        copy.healthShortcutCode = nil
         copy.healthAskedForSleep = false
         copy.healthLastSync = nil
         copy.healthAnchor = nil
@@ -203,6 +209,8 @@ final class AppSettings {
             $0 = new
             $0.didOnboard = true
             $0.healthConnected = old.healthConnected
+            $0.healthFromShortcut = old.healthFromShortcut
+            $0.healthShortcutCode = old.healthShortcutCode
             $0.healthAskedForSleep = old.healthAskedForSleep
             $0.healthLastSync = old.healthLastSync
             $0.healthAnchor = old.healthAnchor

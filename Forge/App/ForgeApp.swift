@@ -43,13 +43,13 @@ struct AppServices {
     let router = AppRouter()
     var foodCatalog: any FoodCatalog = OpenFoodFacts()
 
-    init(container: ModelContainer, settings: AppSettings, health reader: any HealthReading = HealthKitReader(), owner: any OwnerChecking = SystemOwnerCheck()) throws {
+    init(container: ModelContainer, settings: AppSettings, health reader: any HealthReading = HealthKitReader(), inbox: HealthInbox = HealthInbox(), owner: any OwnerChecking = SystemOwnerCheck()) throws {
         self.container = container
         self.settings = settings
         try SeedService.syncCatalog(container.mainContext)
         notifications = NotificationService()
         workouts = WorkoutStore(context: container.mainContext, settings: settings, notifications: notifications)
-        health = HealthSync(reader: reader, workouts: workouts, settings: settings)
+        health = HealthSync(reader: reader, inbox: inbox, workouts: workouts, settings: settings)
         watch = WatchLink(workouts: workouts, settings: settings)
         restActivity = RestActivity(workouts: workouts, watch: watch)
         lock = AppLock(settings: settings, owner: owner)

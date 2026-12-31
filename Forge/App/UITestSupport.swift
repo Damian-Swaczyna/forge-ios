@@ -39,8 +39,9 @@ enum UITestSupport {
             let last = try container.mainContext.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])).first
             reader = HealthTestData.reader(session: last.flatMap { w in w.endedAt.map { DateInterval(start: w.startedAt, end: $0) } })
         }
-        var services = try AppServices(container: container, settings: settings, health: reader, owner: arguments.contains("-forgeTestLock") ? TestOwner() : SystemOwnerCheck())
+        var services = try AppServices(container: container, settings: settings, health: reader, inbox: HealthInbox(file: folder.appending(path: "zdrowie.json")), owner: arguments.contains("-forgeTestLock") ? TestOwner() : SystemOwnerCheck())
         if arguments.contains("-forgeTestActivity") { services.restActivity.start() }
+        if arguments.contains("-forgeTestShortcut") { answerLikeShortcut(services.health) }
         if arguments.contains("-forgeTestFood") { services.foodCatalog = TestCatalog() }
         if arguments.contains("-forgeTestSample") {
             settings.update {
@@ -57,6 +58,26 @@ enum UITestSupport {
             try container.mainContext.save()
         }
         return services
+    }
+
+    /// Stands in for the Shortcuts app: sends back the code with two weeks of numbers.
+    private static func answerLikeShortcut(_ health: HealthSync) {
+        health.open = { [weak health] link in
+            let code = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "text" }?.value
+            let calendar = Calendar.current, dates = ISO8601DateFormatter()
+            var lines: [String] = []
+            for back in 0..<14 {
+                guard let day = calendar.date(byAdding: .day, value: -back, to: calendar.startOfDay(for: .now)) else { continue }
+                let start = dates.string(from: day), wave = Double((back * 37) % 11)
+                lines.append("steps|\(start)|\(start)|\(6200 + wave * 510)|count")
+                lines.append("activeEnergy|\(start)|\(start)|\(320 + wave * 31)|kcal")
+                lines.append("distance|\(start)|\(start)|\(4.3 + wave * 0.36)|km")
+            }
+            var answer = URLComponents(string: "forge://zdrowie")
+            answer?.queryItems = [.init(name: "k", value: code), .init(name: "d", value: lines.joined(separator: "\n"))]
+            if let url = answer?.url { Task { await health?.receive(url) } }
+            return true
+        }
     }
 
     static let showsTestCamera = ProcessInfo.processInfo.arguments.contains("-forgeTestCamera")

@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import Observation
+import UIKit
 import SwiftData
 import ForgeCore
 
@@ -22,19 +23,31 @@ final class HealthSync {
     /// Recordings that don't clearly belong to one FORGE workout. The user decides.
     private(set) var ambiguous: Set<String> = []
 
-    private let reader: any HealthReading
+    /// Why the last run of the shortcut brought less than expected.
+    private(set) var shortcutNote: String?
+
+    private let direct: any HealthReading
+    private let inbox: HealthInbox
+    private var reader: any HealthReading { usesShortcut ? inbox : direct }
+    /// Opens a link. Tests replace it.
+    var open: @MainActor (URL) async -> Bool = { await UIApplication.shared.open($0) }
     private let workouts: WorkoutStore
     private let settings: AppSettings
     private var context: ModelContext { workouts.context }
 
-    init(reader: any HealthReading, workouts: WorkoutStore, settings: AppSettings) {
-        self.reader = reader
+    init(reader: any HealthReading, inbox: HealthInbox = HealthInbox(), workouts: WorkoutStore, settings: AppSettings) {
+        direct = reader
+        self.inbox = inbox
         self.workouts = workouts
         self.settings = settings
     }
 
     var isAvailable: Bool { reader.isAvailable }
     var isConnected: Bool { settings.values.healthConnected }
+    /// The Shortcuts app brings the numbers, because the signature has no HealthKit.
+    var usesShortcut: Bool { settings.values.healthFromShortcut }
+    /// Recorded workouts and live heart rate come only straight from Apple Health.
+    var readsWorkouts: Bool { isConnected && !usesShortcut }
     var lastSync: Date? { settings.values.healthLastSync }
 
     /// Shows the system permission sheet the first time.
@@ -54,6 +67,45 @@ final class HealthSync {
         await sync(full: true)
     }
 
+    // MARK: Through the Shortcuts app
+
+    /// Starts the shortcut. It comes back with a link that `receive` reads.
+    func runShortcut() async {
+        guard !isSyncing else { return }
+        errorMessage = nil
+        shortcutNote = nil
+        let code = UUID().uuidString
+        settings.update { $0.healthShortcutCode = .init(text: code, date: .now) }
+        guard let link = HealthInbox.runLink(code: code), await open(link) else {
+            errorMessage = "Nie udało się otworzyć aplikacji Skróty. Zainstaluj ją z App Store."
+            return
+        }
+    }
+
+    /// Takes the numbers from the shortcut. A link without the code of the last run is ignored.
+    func receive(_ link: URL, now: Date = .now) async {
+        guard let (code, text) = HealthInbox.parts(of: link), !readsWorkouts,
+              let asked = settings.values.healthShortcutCode, asked.text == code, abs(now.timeIntervalSince(asked.date)) < 900 else { return }
+        settings.update { $0.healthShortcutCode = nil }
+        let post = HealthPost(text: text, now: now)
+        guard !post.isEmpty else {
+            errorMessage = post.skipped > 0 ? "FORGE nie zrozumiał danych ze skrótu. Napisz, jaką masz wersję iOS." : "Skrót nic nie przyniósł. Sprawdź zgody: aplikacja Zdrowie, Twoje zdjęcie, Aplikacje, Skróty."
+            return
+        }
+        do { try inbox.add(post, now: now) } catch {
+            errorMessage = "Nie udało się zapisać danych ze skrótu. \(error.localizedDescription)"
+            return
+        }
+        settings.update {
+            $0.healthConnected = true
+            $0.healthFromShortcut = true
+            $0.healthAskedForSleep = true
+        }
+        errorMessage = nil
+        await sync(full: true)
+        shortcutNote = post.skipped > 0 ? "Pominięte odczyty, których FORGE nie zrozumiał: \(post.skipped)." : nil
+    }
+
     /// Forgets everything that came from Apple Health. The permission itself can only be changed in iOS.
     func disconnect() {
         guard !isSyncing else { return }
@@ -62,12 +114,16 @@ final class HealthSync {
             try context.delete(model: HealthMetric.self)
             for row in try context.fetch(FetchDescriptor<BodyMeasurement>(predicate: #Predicate { $0.healthUUID != nil })) { context.delete(row) }
             try context.save()
+            try inbox.clear()
         } catch {
             errorMessage = Self.text(for: error)
             return
         }
+        shortcutNote = nil
         settings.update {
             $0.healthConnected = false
+            $0.healthFromShortcut = false
+            $0.healthShortcutCode = nil
             $0.healthLastSync = nil
             $0.healthAnchor = nil
             $0.decisions.removeAll(where: \.dependsOnAppleHealth)
@@ -82,7 +138,7 @@ final class HealthSync {
 
     /// Reads what the watch has passed on so far. Nothing is stored: the finished workout arrives with the next sync.
     func refreshLive(since start: Date) async {
-        guard isConnected, isAvailable else { return }
+        guard readsWorkouts, isAvailable else { return }
         do {
             let new = try await reader.live(since: start)
             guard isConnected, !Task.isCancelled else { return }
@@ -98,14 +154,14 @@ final class HealthSync {
         liveError = nil
     }
     func liveStatus(now: Date) -> AppleWorkoutStatus {
-        guard isConnected, isAvailable else { return .notConnected }
+        guard readsWorkouts, isAvailable else { return .notConnected }
         if let liveError { return .failed(liveError) }
         return live?.status(now: now) ?? .syncing
     }
 
     /// Where a finished FORGE workout stands. A recording can reach the iPhone minutes after its end.
     func linkStatus(isLinked: Bool) -> AppleWorkoutStatus {
-        guard isConnected, isAvailable else { return .notConnected }
+        guard readsWorkouts, isAvailable else { return .notConnected }
         return isLinked ? .linked : isSyncing ? .syncing : errorMessage.map { .failed($0) } ?? .notDetected
     }
 
@@ -125,6 +181,8 @@ final class HealthSync {
     /// Reads what is new. A full run reads the last year again, which also picks up permissions granted later.
     func sync(full: Bool = false) async {
         guard isConnected, isAvailable, !isSyncing else { return }
+        // Between two runs of the shortcut there is nothing new.
+        if usesShortcut, !full { return }
         isSyncing = true
         defer { isSyncing = false }
         let calendar = Calendar.current

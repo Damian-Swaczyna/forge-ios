@@ -975,6 +975,27 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["W wybranym tygodniu"].waitForExistence(timeout: 5))
     }
 
+    /// The way around a signature without HealthKit. The Shortcuts app itself is replaced: the simulator may not have it.
+    func testHealthShortcut() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestShortcut")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Profil"].tap()
+        app.staticTexts["Apple Zdrowie"].firstMatch.tap()
+        let run = app.buttons["runShortcut"].firstMatch
+        XCTAssertTrue(app.buttons["connectHealth"].waitForExistence(timeout: 5))
+        for _ in 0..<4 where !(run.exists && run.isHittable) { app.swipeUp() }
+        XCTAssertTrue(app.buttons["addShortcut"].firstMatch.exists, "The shortcut must be inside the app")
+        shot("150-shortcut-intro")
+        run.tap()
+        XCTAssertTrue(app.staticTexts["Dni z aktywnością"].waitForExistence(timeout: 10))
+        shot("151-shortcut-connected")
+        app.tabBars.buttons["Start"].tap()
+        let card = app.staticTexts["kcal aktywne"]
+        for _ in 0..<5 where !(card.exists && card.isHittable) { app.swipeUp() }
+        XCTAssertTrue(card.exists)
+        shot("152-shortcut-home")
+    }
+
     /// The real HealthKit store of the simulator: permission, import, linking and charts.
     func testAppleHealth() {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestHealth")

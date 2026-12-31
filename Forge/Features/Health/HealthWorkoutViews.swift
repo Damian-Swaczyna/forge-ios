@@ -142,7 +142,7 @@ struct SessionHealthCard: View {
     }
 
     var body: some View {
-        if health.isConnected, let end = workout.endedAt {
+        if health.readsWorkouts, let end = workout.endedAt {
             HeartRateCard(start: workout.startedAt, end: end, parts: linked, showsRecording: true) { status(end) }
                 .sheet(isPresented: $showsLinks) { RecordingPicker(workout: workout) }
                 .task { await waitForRecording(end) }
@@ -246,7 +246,7 @@ struct AppleWorkoutCard: View {
 
     var body: some View {
         Group {
-            if health.isConnected {
+            if health.readsWorkouts {
                 TimelineView(.periodic(from: .now, by: 15)) { timeline in content(timeline.date) }
                     .task(id: workout.id) {
                         while !Task.isCancelled {
@@ -254,7 +254,7 @@ struct AppleWorkoutCard: View {
                             try? await Task.sleep(for: .seconds(20))
                         }
                     }
-            } else if health.isAvailable, watch.status == .ready || watch.status == .notInstalled {
+            } else if !health.isConnected, health.isAvailable, watch.status == .ready || watch.status == .notInstalled {
                 Button { showsHealth = true } label: {
                     HStack {
                         Label("Połącz Apple Zdrowie, żeby widzieć tętno", systemImage: "applewatch").font(.subheadline)

@@ -63,7 +63,9 @@ struct RootView: View {
             Button("OK") {}
         } message: { Text(store.errorMessage ?? "") }
         // A crew file that was opened from a message.
-        .onOpenURL { if $0.isFileURL { crewMessage = settings.addCrew(file: $0) } }
+        .onOpenURL { link in
+            if link.isFileURL { crewMessage = settings.addCrew(file: link) } else { Task { await health.receive(link) } }
+        }
         .alert("Ekipa", isPresented: Binding(get: { crewMessage != nil }, set: { if !$0 { crewMessage = nil } })) { Button("OK") {} } message: { Text(crewMessage ?? "") }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in router.refreshDay() }
         .onReceive(NotificationCenter.default.publisher(for: .forgeSaveFailed)) { store.errorMessage = $0.object as? String }
