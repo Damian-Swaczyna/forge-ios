@@ -88,6 +88,8 @@ jobs:
             xcrun simctl bootstatus "$phone" -b > /dev/null
             xcrun simctl io "$phone" recordVideo --codec h264 --force film.mp4 > film.log 2>&1 &
             film=$!
+            # Screenshots hold the app up, so the motion is filmed without them.
+            case " ${{ matrix.tests }} " in *" testMotion "*) export TEST_RUNNER_FILM=1;; esac
           fi
           xcodebuild test-without-building -project Forge.xcodeproj -scheme Forge \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build \

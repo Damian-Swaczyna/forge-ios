@@ -21,6 +21,8 @@ final class ForgeUITests: XCTestCase {
     }
 
     private func shot(_ name: String) {
+        // While a film runs, a still pause instead: a screenshot freezes the picture.
+        if ProcessInfo.processInfo.environment["FILM"] != nil { sleep(3); return }
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
