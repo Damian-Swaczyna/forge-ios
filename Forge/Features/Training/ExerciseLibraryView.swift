@@ -8,14 +8,48 @@ struct ExerciseList<Row: View>: View {
     @Query(filter: #Predicate<Exercise> { !$0.isArchived }, sort: \Exercise.name) private var exercises: [Exercise]
     @State private var search = ""
     @State private var category: ExerciseCategory?
+    @State private var gear: Gear?
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
     /// Offered when nothing matches the search, with the typed name.
     let onCreate: (String) -> Void
-    @ViewBuilder let row: (Exercise) -> Row
+    /// The text is what was done last time, for the recent exercises.
+    @ViewBuilder let row: (Exercise, String?) -> Row
+
+    private enum Gear: String, CaseIterable, Identifiable {
+        case machine = "Maszyna", cable = "Wyciąg", dumbbell = "Hantle", barbell = "Sztanga", other = "Inne"
+        var id: String { rawValue }
+        func has(_ equipment: Equipment) -> Bool {
+            switch self {
+            case .machine: equipment == .machine
+            case .cable: equipment == .cable
+            case .dumbbell: equipment == .dumbbell
+            case .barbell: equipment == .barbell
+            case .other: ![.machine, .cable, .dumbbell, .barbell].contains(equipment)
+            }
+        }
+    }
+    private struct Recent: Identifiable {
+        let exercise: Exercise, note: String
+        var id: String { "recent-\(exercise.slug)" }
+    }
+    private func fits(_ e: Exercise) -> Bool { (category == nil || e.category == category) && gear?.has(e.equipment) != false }
+
+    /// What was trained lately, as long as nothing is typed.
+    private var recents: [Recent] {
+        guard search.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        let known = Dictionary(exercises.map { ($0.slug, $0) }) { first, _ in first }
+        return RecentExercise.list(store.sessions, limit: 60).compactMap { last in
+            guard let exercise = known[last.id], fits(exercise) else { return nil }
+            return Recent(exercise: exercise, note: "\(last.date.formatted(.dateTime.day().month())) · \(settings.describe(last.best, kind: last.kind))")
+        }
+        .prefix(5).map { $0 }
+    }
 
     private var results: [Exercise] {
         let finder = ExerciseFinder.Search(search)
         return exercises.compactMap { e -> (exercise: Exercise, words: Int, closeness: Double)? in
-            guard category == nil || e.category == category,
+            guard fits(e),
                   let fit = finder.fit(slug: e.slug, name: e.name, extra: [e.equipment.title, e.category.title, e.primaryMuscleNames]) else { return nil }
             return (e, fit.words, fit.closeness)
         }
@@ -29,23 +63,32 @@ struct ExerciseList<Row: View>: View {
     }
 
     var body: some View {
+        let recents = recents, results = results
         List {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Space.s) {
+            Section {
+                chips {
                     Chip(title: "Wszystkie", isOn: category == nil) { category = nil }
                     ForEach(ExerciseCategory.allCases) { c in Chip(title: c.title, isOn: category == c) { category = c } }
                 }
+                chips {
+                    // A second tap shows all the equipment again.
+                    ForEach(Gear.allCases) { g in Chip(title: g.rawValue, isOn: gear == g) { gear = gear == g ? nil : g } }
+                }
             }
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 0))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            ForEach(results) { row($0).listRowBackground(Color.forgeCard) }
+            if !recents.isEmpty {
+                Section("Ostatnio robione") {
+                    ForEach(recents) { row($0.exercise, $0.note).listRowBackground(Color.forgeCard) }
+                }
+            }
+            Section {
+                ForEach(results) { row($0, nil).listRowBackground(Color.forgeCard) }
+            } header: { if !recents.isEmpty { Text("Wszystkie ćwiczenia") } }
             if results.isEmpty {
                 let name = search.trimmingCharacters(in: .whitespaces)
                 ContentUnavailableView {
                     Label("Nie ma takiego ćwiczenia", systemImage: "magnifyingglass")
                 } description: {
-                    Text(name.isEmpty ? "Wybierz inną partię." : "Możesz dodać je jako własne. FORGE podpowie mięśnie, jeśli rozpozna nazwę.")
+                    Text(name.isEmpty ? "Wybierz inną partię albo inny sprzęt." : "Możesz dodać je jako własne. FORGE podpowie mięśnie, jeśli rozpozna nazwę.")
                 } actions: {
                     if !name.isEmpty { Button("Dodaj „\(name)”") { onCreate(name) }.buttonStyle(.forgeSecondary).accessibilityIdentifier("createFromSearch") }
                 }
@@ -55,18 +98,27 @@ struct ExerciseList<Row: View>: View {
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Ćwiczenie, mięsień lub sprzęt")
         .forgeScreen()
     }
+
+    private func chips(@ViewBuilder _ content: () -> some View) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: Space.s, content: content) }
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
 }
 
 struct ExerciseLabel: View {
     let exercise: Exercise
+    /// Replaces the muscles and the equipment.
+    var note: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Text(exercise.name).font(.body.weight(.medium))
                 if exercise.isFavorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.forgeAccentText).accessibilityLabel("Ulubione") }
             }
-            if let english = ExerciseFinder.englishNames[exercise.slug] { Text(english).font(.footnote) }
-            Text("\(exercise.primaryMuscleNames) · \(exercise.equipment.title)").font(.footnote).foregroundStyle(Color.forgeSecondary)
+            if note == nil, let english = ExerciseFinder.englishNames[exercise.slug] { Text(english).font(.footnote) }
+            Text(note ?? "\(exercise.primaryMuscleNames) · \(exercise.equipment.title)").font(.footnote).foregroundStyle(Color.forgeSecondary)
         }
         .foregroundStyle(Color.forgeText)
         .padding(.vertical, 2)
@@ -102,8 +154,8 @@ struct ExerciseLibraryView: View {
     @State private var creating: NewExercise?
     @Query(filter: #Predicate<Exercise> { $0.isArchived && $0.isCustom }) private var archived: [Exercise]
     var body: some View {
-        ExerciseList(onCreate: { creating = NewExercise(name: $0) }) { exercise in
-            NavigationLink { ExerciseDetailView(exercise: exercise) } label: { ExerciseLabel(exercise: exercise) }
+        ExerciseList(onCreate: { creating = NewExercise(name: $0) }) { exercise, note in
+            NavigationLink { ExerciseDetailView(exercise: exercise) } label: { ExerciseLabel(exercise: exercise, note: note) }
         }
         .navigationTitle("Ćwiczenia")
         .toolbar {
@@ -127,12 +179,12 @@ struct ExercisePicker: View {
 
     var body: some View {
         NavigationStack {
-            ExerciseList(onCreate: { creating = NewExercise(name: $0) }) { exercise in
+            ExerciseList(onCreate: { creating = NewExercise(name: $0) }) { exercise, note in
                 Button {
                     if let index = picked.firstIndex(of: exercise) { picked.remove(at: index) } else { picked.append(exercise) }
                 } label: {
                     HStack {
-                        ExerciseLabel(exercise: exercise)
+                        ExerciseLabel(exercise: exercise, note: note)
                         Spacer()
                         if let index = picked.firstIndex(of: exercise) {
                             Text("\(index + 1)").font(.subheadline.bold()).foregroundStyle(Color.forgeOnAccent)

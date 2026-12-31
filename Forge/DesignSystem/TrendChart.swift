@@ -7,6 +7,8 @@ struct TrendChart: View {
     let samples: [Sample]
     /// Draws a smoothed line through the raw points. Off for metrics where every point matters.
     var smooth = false
+    /// A dashed line to get to.
+    var goal: Double?
     let format: (Double) -> String
     var height: CGFloat = 200
     @State private var selectedDate: Date?
@@ -23,7 +25,7 @@ struct TrendChart: View {
         return points.min { abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate)) }
     }
     private var domain: ClosedRange<Double> {
-        let values = points.map(\.value)
+        let values = points.map(\.value) + (goal.map { [$0] } ?? [])
         guard let low = values.min(), let high = values.max() else { return 0...1 }
         let pad = max((high - low) * 0.15, abs(high) * 0.01, 0.5)
         return max(0, low - pad)...(high + pad)
@@ -58,6 +60,9 @@ struct TrendChart: View {
                     PointMark(x: .value("Data", point.date), y: .value("Wartość", point.value))
                         .foregroundStyle(smooth ? Color.forgeSecondary : Color.forgeAccentText)
                         .symbolSize(smooth ? 22 : 50)
+                }
+                if let goal {
+                    RuleMark(y: .value("Cel", goal)).foregroundStyle(Color.forgeAccentText.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
                 }
                 ForEach(selected.map { [$0] } ?? [], id: \.self) { point in
                     RuleMark(x: .value("Data", point.date)).foregroundStyle(Color.forgeSecondary.opacity(0.5))

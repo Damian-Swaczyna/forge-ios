@@ -27,6 +27,7 @@ struct ExerciseDetailView: View {
                     Text("\(exercise.category.title) · \(exercise.equipment.title) · \(exercise.difficulty.title)")
                         .font(.subheadline).foregroundStyle(Color.forgeSecondary)
                 }
+                if LiftGoal.fits(exercise.kind), !history.isEmpty { LiftGoalCard(slug: exercise.slug, kind: exercise.kind) }
                 if let data = exercise.imageData, let image = UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().clipShape(.rect(cornerRadius: Space.radius)).accessibilityLabel("Zdjęcie ćwiczenia")
                 }
@@ -107,6 +108,65 @@ struct ExerciseDetailView: View {
     }
 }
 
+/// A weight to reach, how much is missing, and when it comes at the present pace.
+private struct LiftGoalCard: View {
+    let slug: String
+    let kind: ExerciseKind
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    @State private var asks = false
+    @State private var text = ""
+
+    var body: some View {
+        let unit = settings.values.weightUnit
+        Group {
+            if let goal = store.liftGoal(for: slug, kind: kind) {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    HStack {
+                        Text("Cel").font(.forgeTitle).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button("Zmień") { ask(goal.goalKg) }.font(.subheadline.weight(.semibold)).tint(Color.forgeAccentText).frame(minHeight: 44)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                        Text(NumberText.short(unit.fromKg(goal.currentKg), decimals: 2)).font(.forgeHero)
+                        Text("/ \(settings.weight(goal.goalKg, decimals: 2))").font(.forgeNumber).foregroundStyle(Color.forgeSecondary)
+                    }
+                    .monospacedDigit()
+                    ProgressBar(value: goal.level)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(goal.isReached ? "Cel osiągnięty" : "Brakuje \(settings.weight(goal.missingKg, decimals: 2))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.forgeAccentText)
+                        Text(pace(goal)).font(.footnote).foregroundStyle(Color.forgeSecondary)
+                    }
+                }
+                .forgeCard()
+                .accessibilityIdentifier("liftGoal")
+            } else {
+                Button { ask(nil) } label: { Label("Ustaw cel", systemImage: "target") }.buttonStyle(.forgeSecondary).accessibilityIdentifier("setLiftGoal")
+            }
+        }
+        .alert("Cel w tym ćwiczeniu", isPresented: $asks) {
+            TextField("Na przykład 80", text: $text).keyboardType(.decimalPad)
+            Button("Zapisz") { if let value = NumberText.parse(text), value > 0, value <= 1000 { store.setLiftGoal(unit.toKg(value), for: slug, kind: kind) } }
+            if store.liftGoal(for: slug, kind: kind) != nil { Button("Usuń cel", role: .destructive) { store.setLiftGoal(nil, for: slug, kind: kind) } }
+            Button("Anuluj", role: .cancel) {}
+        } message: { Text(kind == .bodyweight ? "Ile \(unit.rawValue) dodatkowego ciężaru chcesz podnosić?" : "Ile \(unit.rawValue) chcesz podnosić w serii roboczej?") }
+    }
+
+    private func ask(_ kg: Double?) {
+        text = kg.map { NumberText.short(settings.values.weightUnit.fromKg($0), decimals: 2) } ?? ""
+        asks = true
+    }
+    private func pace(_ goal: LiftGoal) -> String {
+        let from = "Liczone z ostatnich treningów (\(goal.workouts)), od \(settings.weight(goal.startKg, decimals: 2))."
+        if goal.isReached { return "Możesz ustawić wyższy." }
+        guard let date = goal.expected else { return "Data pojawi się, gdy ciężar będzie rósł przez co najmniej 4 treningi w ciągu 3 tygodni." }
+        let parts = Calendar.current.dateComponents([.day, .month, .year], from: date)
+        let months = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"]
+        let when = switch parts.day ?? 1 { case ...10: "na początku"; case ...20: "w połowie"; default: "pod koniec" }
+        return "W tym tempie \(when) \(months[((parts.month ?? 1) - 1) % 12]) \(String(parts.year ?? 0)). \(from)"
+    }
+}
+
 /// Chart of one exercise. The metric picker only offers metrics that fit the exercise, so values with
 /// different units never share a chart.
 struct StrengthProgressCard: View {
@@ -131,7 +191,9 @@ struct StrengthProgressCard: View {
         let variant = chosenVariant ?? variants.first ?? ""
         let sessions = store.sessions(from: range.start(from: .now))
         let metrics = kind.metrics(bodyweightFraction: bodyweightFraction)
-        let metric = choice.flatMap { metrics.contains($0) ? $0 : nil } ?? StrengthAnalytics.suggestedMetric(kind: kind, bodyweightFraction: bodyweightFraction, exerciseID: slug, variant: variant, sessions: sessions)
+        // With a goal the chart opens with the weights it is about.
+        let goal = LiftGoal.fits(kind) ? settings.values.liftGoals[WeightSteps.key(slug, variant)] : nil
+        let metric = choice.flatMap { metrics.contains($0) ? $0 : nil } ?? (goal != nil && metrics.contains(.heaviestSet) ? .heaviestSet : nil) ?? StrengthAnalytics.suggestedMetric(kind: kind, bodyweightFraction: bodyweightFraction, exerciseID: slug, variant: variant, sessions: sessions)
         let weights = metric == .repsAtWeight ? StrengthAnalytics.repsAtWeights(exerciseID: slug, variant: variant, sessions: sessions) : []
         let series = weights.first { $0.weightKg == chosenWeight } ?? weights.first
         let points = metric == .repsAtWeight ? series?.points ?? [] : StrengthAnalytics.progression(metric, exerciseID: slug, variant: variant, sessions: sessions)
@@ -155,7 +217,8 @@ struct StrengthProgressCard: View {
                     : "Brak danych z tego okresu.")
                     .font(.subheadline).foregroundStyle(Color.forgeSecondary)
             } else {
-                TrendChart(samples: points.map { Sample(date: $0.date, value: settings.display($0.value, metric: metric)) }, format: { text($0, metric) })
+                TrendChart(samples: points.map { Sample(date: $0.date, value: settings.display($0.value, metric: metric)) },
+                           goal: metric == .heaviestSet ? goal.map { settings.display($0, metric: metric) } : nil, format: { text($0, metric) })
                 if let first = points.first, let last = points.last, points.count > 1 {
                     let change = last.value - first.value
                     Text("\(prefix(series))Zmiana w tym okresie: \(change < 0 ? "−" : "+")\(settings.text(abs(change), metric: metric))")

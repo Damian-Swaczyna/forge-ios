@@ -251,6 +251,97 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
     }
 
+    /// Recent exercises, equipment, warm-up, a taken machine, the review and a goal.
+    func testEasierWorkout() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.buttons["startWorkout"].tap()
+        XCTAssertTrue(app.buttons["Dodaj ćwiczenie"].waitForExistence(timeout: 5))
+        app.buttons["Dodaj ćwiczenie"].tap()
+        XCTAssertTrue(app.staticTexts["Ostatnio robione"].waitForExistence(timeout: 10))
+        shot("100-picker")
+        app.buttons["Sztanga"].firstMatch.tap()
+        sleep(1)
+        shot("101-picker-barbell")
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "A recent exercise with a barbell")
+        first.tap()
+        app.buttons["addPicked"].tap()
+
+        let warm = app.buttons["addWarmUp"].firstMatch
+        XCTAssertTrue(warm.waitForExistence(timeout: 5))
+        shot("102-warm-up-button")
+        warm.tap()
+        XCTAssertTrue(app.buttons["Rozgrzewka, opcje"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(warm.exists)
+        shot("103-warm-up")
+
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opcje ćwiczenia'")).firstMatch.tap()
+        app.buttons["Zamień"].firstMatch.tap()
+        let option = app.buttons["swapFor"].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 5))
+        shot("104-swap")
+        option.tap()
+        let reps = app.textFields["reps"].firstMatch
+        XCTAssertTrue(reps.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("105-swapped")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opcje ćwiczenia'")).count, 1, "The untouched one is gone")
+        let weight = app.textFields["weight"].firstMatch
+        if weight.exists, weight.value as? String == "" || weight.value as? String == "0" { enter("40", into: weight, app) }
+        enter("9", into: reps, app)
+        app.buttons["Gotowe"].firstMatch.tap()
+        app.buttons["complete"].firstMatch.tap()
+        app.buttons["Zakończ"].tap()
+        app.buttons["Zakończ i zapisz"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 5))
+        app.buttons["Gotowe"].firstMatch.tap()
+
+        // A past workout of the sample has everything to compare with.
+        app.tabBars.buttons["Trening"].tap()
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Nogi'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        let summary = app.staticTexts["reviewSummary"].firstMatch
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !(summary.exists && summary.isHittable) { app.swipeUp() }
+        XCTAssertTrue(summary.isHittable)
+        shot("106-review")
+        app.swipeUp()
+        shot("107-fatigue")
+    }
+
+    /// The goal of an exercise, from its page in the library.
+    func testLiftGoal() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.buttons["startWorkout"].tap()
+        app.buttons["Dodaj ćwiczenie"].tap()
+        let press = app.buttons.matching(NSPredicate(format: "label CONTAINS ' kg × '")).firstMatch
+        XCTAssertTrue(press.waitForExistence(timeout: 10))
+        press.tap()
+        app.buttons["addPicked"].tap()
+        let info = app.buttons.matching(NSPredicate(format: "label CONTAINS ','")).firstMatch
+        XCTAssertTrue(info.waitForExistence(timeout: 5))
+        info.tap()
+        let set = app.buttons["setLiftGoal"].firstMatch
+        XCTAssertTrue(set.waitForExistence(timeout: 5))
+        set.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("150")
+        app.alerts.buttons["Zapisz"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Brakuje'")).firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("108-goal")
+        let chart = app.staticTexts["Postęp"].firstMatch
+        for _ in 0..<5 where !chart.isHittable { app.swipeUp() }
+        app.swipeUp()
+        sleep(2)
+        shot("109-goal-chart")
+    }
+
     /// Light theme with accessibility-sized text: nothing may be cut off or unreachable.
     /// A plan day made from a past workout, edited, started, and the countdown outside of the app.
     func testPlan() {

@@ -74,6 +74,8 @@ struct WorkoutDetailView: View {
 
                 PlanResultCard(session: record)
 
+                SessionReviewCard(review: SessionReview(record, history: store.sessions))
+
                 if record.id == store.sessions.first?.id { CoachCard(session: record) }
 
                 SessionHealthCard(workout: workout)
@@ -146,6 +148,89 @@ struct WorkoutDetailView: View {
             MuscleModelView(title: workout.name, intensities: settings.highlighter.byRole(loads), loads: loads, sessions: [record], scopeTitle: "W tym treningu")
         }
         .sheet(item: $selected) { MuscleDetailSheet(muscle: $0, scope: [record], scopeTitle: "W tym treningu") }
+    }
+}
+
+/// Each exercise against its last time, and how the repetitions held up.
+private struct SessionReviewCard: View {
+    let review: SessionReview
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let compared = review.items.filter { $0.change != nil }, tired = review.items.filter { $0.fatigue != nil }
+        if !compared.isEmpty {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle(title: "Od ostatniego razu")
+                Text(summary).font(.subheadline.weight(.semibold)).foregroundStyle(Color.forgeAccentText).accessibilityIdentifier("reviewSummary")
+                ForEach(compared) { item in if let change = item.change { row(item, change) } }
+            }
+            .forgeCard()
+        }
+        if !tired.isEmpty {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle(title: "Zmęczenie w seriach", detail: "ten sam ciężar")
+                ForEach(tired) { item in if let fatigue = item.fatigue { row(item, fatigue) } }
+            }
+            .forgeCard()
+        }
+    }
+
+    private var summary: String {
+        let parts = [(review.count(.better), "lepiej"), (review.count(.same), "tak samo"), (review.count(.worse), "słabiej"), (review.count(.unclear), "inaczej"), (review.firstTimes, "pierwszy raz")]
+        return "Ćwiczenia: " + parts.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
+    }
+
+    private func row(_ item: SessionReview.Item, _ change: StrengthAnalytics.LastChange) -> some View {
+        let (icon, word) = switch change.result {
+        case .better: ("arrow.up", "lepiej")
+        case .same: ("equal", "tak samo")
+        case .worse: ("arrow.down", "słabiej")
+        case .unclear: ("arrow.up.arrow.down", "inaczej")
+        }
+        return HStack(spacing: Space.m) {
+            Image(systemName: icon).font(.subheadline.bold()).frame(width: 24)
+                .foregroundStyle(change.result == .better ? Color.forgeAccentText : Color.forgeSecondary).accessibilityLabel(word)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name).font(.subheadline.weight(.medium))
+                Text(change.result == .same ? settings.describe(change.new, kind: change.kind) : "\(settings.describe(change.old, kind: change.kind)) → \(settings.describe(change.new, kind: change.kind))")
+                    .font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
+            }
+            Spacer()
+            Text(difference(change)).font(.subheadline.weight(.semibold)).monospacedDigit().multilineTextAlignment(.trailing)
+                .foregroundStyle(change.result == .better ? Color.forgeAccentText : Color.forgeSecondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "+2,5 kg", "−2 powt.", "+5 kg, −3 powt."
+    private func difference(_ change: StrengthAnalytics.LastChange) -> String {
+        func signed(_ value: Double, _ text: String) -> String { "\(value < 0 ? "−" : "+")\(text)" }
+        guard change.result != .same else { return "bez zmian" }
+        var parts: [String] = []
+        if change.kind.usesReps {
+            let kg = change.new.weightKg - change.old.weightKg, reps = change.new.reps - change.old.reps
+            if abs(kg) >= 0.01 { parts.append(signed(kg, settings.weight(abs(kg), decimals: 2))) }
+            if reps != 0 { parts.append(signed(Double(reps), "\(abs(reps)) powt.")) }
+        } else {
+            let seconds = change.new.seconds - change.old.seconds
+            if seconds != 0 { parts.append(signed(Double(seconds), NumberText.duration(abs(seconds)))) }
+        }
+        return parts.joined(separator: "\n")
+    }
+
+    private func row(_ item: SessionReview.Item, _ fatigue: SessionReview.Fatigue) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(item.name).font(.subheadline.weight(.medium))
+                Spacer()
+                Text(fatigue.drop < 0.005 ? "bez spadku" : "−\(Int((fatigue.drop * 100).rounded()))%").font(.subheadline.weight(.semibold)).monospacedDigit()
+            }
+            Text("Powtórzenia: \(fatigue.reps.map(String.init).joined(separator: ", "))" + (fatigue.restSeconds.map { ". Przerwa \(NumberText.duration($0))" } ?? "")).font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
+            if let rest = fatigue.suggestedRest {
+                Text("Spróbuj przerwy \(NumberText.duration(rest)), żeby utrzymać powtórzenia.").font(.footnote).foregroundStyle(Color.forgeAccentText)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

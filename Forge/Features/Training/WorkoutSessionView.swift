@@ -200,6 +200,7 @@ struct ExerciseCard: View {
     @State private var asksForVariant = false
     @State private var variantText = ""
     @State private var asksForStep = false
+    @State private var isSwapping = false
     @State private var stepText = ""
     @State private var frame = FramePulse()
     @State private var finished = 0
@@ -280,7 +281,13 @@ struct ExerciseCard: View {
                 UndoBar(text: deleted.reps == 0 && deleted.seconds == 0 ? "Usunięto pustą serię." : "Usunięto serię: \(settings.describe(SetRecord(weightKg: deleted.weightKg, reps: deleted.reps, seconds: deleted.seconds, distanceMeters: deleted.distanceMeters), kind: item.kind)).") { withAnimation(.snappy) { _ = store.undoDelete() } }
             }
 
-            Button { withAnimation(.snappy) { store.addSet(to: item) } } label: { Label("Dodaj serię", systemImage: "plus") }.buttonStyle(.forgeSecondary)
+            if store.warmUp(for: item).isEmpty { addButton } else {
+                // One under the other when large text doesn't fit side by side.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.s) { warmUpButton; addButton }
+                    VStack(spacing: Space.s) { warmUpButton; addButton }
+                }
+            }
         }
         .forgeCard()
         .overlay { LightFrame(pulse: frame, delay: frame.to >= 0.999 ? 0.35 : 0.1) }
@@ -305,6 +312,7 @@ struct ExerciseCard: View {
             Button("Zapisz") { if let value = Double(stepText.replacing(",", with: ".")), let kg = WeightSteps.kg(value, settings.values.weightUnit) { store.setWeightStep(kg, for: item) } }
             Button("Anuluj", role: .cancel) {}
         } message: { Text("O ile \(settings.values.weightUnit.rawValue) rośnie ciężar na tej maszynie? Od 0,1 do 100.") }
+        .sheet(isPresented: $isSwapping) { SwapSheet(item: item, workout: workout) }
         .sheet(isPresented: $showsInfo) {
             if let exercise = item.exercise {
                 NavigationStack {
@@ -313,6 +321,13 @@ struct ExerciseCard: View {
                 }
             }
         }
+    }
+
+    private var warmUpButton: some View {
+        Button { withAnimation(.snappy) { store.addWarmUp(to: item) } } label: { Text("Dodaj rozgrzewkę").lineLimit(1) }.buttonStyle(.forgeSecondary).accessibilityIdentifier("addWarmUp")
+    }
+    private var addButton: some View {
+        Button { withAnimation(.snappy) { store.addSet(to: item) } } label: { Label("Dodaj serię", systemImage: "plus").lineLimit(1) }.buttonStyle(.forgeSecondary)
     }
 
     /// Set for this exercise on this machine only, because two machines rarely have the same plates.
@@ -335,6 +350,7 @@ struct ExerciseCard: View {
 
     private var menu: some View {
         Menu {
+            if workout.endedAt == nil { Button("Zamień", systemImage: "arrow.left.arrow.right") { isSwapping = true } }
             Button("Dodaj notatkę", systemImage: "note.text") { showsNotes = true }
             Button("Maszyna lub wariant…", systemImage: "gearshape.2") {
                 variantText = item.variant
@@ -351,6 +367,78 @@ struct ExerciseCard: View {
             }
         } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
             .accessibilityLabel("Opcje ćwiczenia \(item.exerciseName)")
+    }
+}
+
+/// Exercises for the same muscles, for when the machine is taken.
+private struct SwapSheet: View {
+    let item: WorkoutExercise
+    let workout: Workout
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+    @Query(filter: #Predicate<Exercise> { !$0.isArchived }, sort: \Exercise.name) private var exercises: [Exercise]
+    @State private var options: (known: [Exercise], new: [Exercise]) = ([], [])
+    @State private var isReady = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Zajęte").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                        Text(item.exerciseName).font(.headline)
+                        Text(item.exercise?.primaryMuscleNames ?? "").font(.footnote).foregroundStyle(Color.forgeAccentText)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .listRowBackground(Color.forgeCard)
+                }
+                if !options.known.isEmpty { Section("Już to robisz") { ForEach(options.known) { row($0) } } }
+                if !options.new.isEmpty { Section("Te same mięśnie") { ForEach(options.new) { row($0) } } }
+                Section {} footer: {
+                    Text(isReady && options.known.isEmpty && options.new.isEmpty ? "Nie ma w FORGE innego ćwiczenia na te mięśnie. Możesz dodać własne przez „Dodaj ćwiczenie”."
+                        : "Serie z wynikiem zostają przy starym ćwiczeniu. Zamieniasz tylko te, których jeszcze nie zrobiono.")
+                }
+            }
+            .forgeScreen()
+            .navigationTitle("Zamień ćwiczenie")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } } }
+            .onAppear(perform: find)
+        }
+        .tint(Color.forgeAccentText)
+    }
+
+    private func row(_ exercise: Exercise) -> some View {
+        Button {
+            withAnimation(.snappy) { _ = store.swap(item, for: exercise) }
+            dismiss()
+        } label: {
+            HStack {
+                ExerciseLabel(exercise: exercise, note: note(exercise))
+                Spacer()
+                Text("Zamień").font(.subheadline.weight(.semibold)).foregroundStyle(Color.forgeAccentText)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("swapFor")
+        .listRowBackground(Color.forgeCard)
+    }
+    private func note(_ exercise: Exercise) -> String? {
+        guard let last = store.previousPerformance(of: exercise.slug, before: workout),
+              let best = last.kind == .assisted ? last.sets.min(by: { $0.weightKg < $1.weightKg }) : last.sets.max(by: { ($0.weightKg, $0.reps, $0.seconds) < ($1.weightKg, $1.reps, $1.seconds) }) else { return nil }
+        return "Ostatnio \(settings.describe(best, kind: last.kind)) · \(exercise.equipment.title)"
+    }
+
+    /// Once, so that the list doesn't change under the finger.
+    private func find() {
+        guard !isReady, let taken = item.exercise else { return isReady = true }
+        func option(_ e: Exercise) -> Swap.Option { .init(id: e.slug, kind: e.kind, muscles: ExerciseCatalog.definition(e.slug)?.muscles ?? e.involvements) }
+        let found = Swap.options(for: option(taken), in: exercises.map(option), alreadyInWorkout: Set(workout.orderedItems.map(\.exerciseSlug)), sessions: store.sessions)
+        let bySlug = Dictionary(exercises.map { ($0.slug, $0) }) { first, _ in first }
+        options = (found.known.compactMap { bySlug[$0] }, found.new.compactMap { bySlug[$0] })
+        isReady = true
     }
 }
 

@@ -213,6 +213,50 @@ private struct StrengthProgress: View {
     }
 }
 
+/// Minutes of cardio per week, and whether the same time takes one further than before.
+private struct CardioProgress: View {
+    let sessions: [SessionRecord]
+    let weeks: Int
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let goal = settings.values.weeklyCardioMinutes, speeds = CardioTrend.speeds(sessions)
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "Cardio w tygodniu", detail: "cel: \(goal) min")
+            BarSeriesChart(bars: CardioTrend.weeklyMinutes(sessions, weeks: weeks, now: .now).map { .init(date: $0.date, value: $0.value) }, goal: Double(goal)) { "\(Int($0)) min" }
+        }
+        .forgeCard()
+        if !speeds.isEmpty {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle(title: "Tempo cardio", detail: "\(settings.distanceUnit)/h, średnio")
+                ForEach(speeds.prefix(5)) { row($0) }
+            }
+            .forgeCard()
+        }
+    }
+
+    private func row(_ speed: CardioTrend.Speed) -> some View {
+        let now = settings.displayDistance(speed.meters(in: 3600)), change = speed.before.map { now - settings.displayDistance($0 * 3600) }
+        let minutes = 20.0 * 60
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(speed.name).font(.subheadline.weight(.medium))
+                Text("20 min to teraz \(settings.distance(speed.meters(in: minutes)))" + (speed.before.map { ", wcześniej \(settings.distance($0 * minutes))" } ?? ""))
+                    .font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(NumberText.short(now)).font(.headline).monospacedDigit()
+                if let change {
+                    Text("\(change < 0 ? "−" : "+")\(NumberText.short(abs(change)))").font(.footnote).monospacedDigit()
+                        .foregroundStyle(change > 0 ? Color.forgeAccentText : Color.forgeSecondary)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct TrainingProgress: View {
     let range: TimeRange
     @Environment(WorkoutStore.self) private var store
@@ -240,6 +284,7 @@ private struct TrainingProgress: View {
                 BarSeriesChart(bars: Trends.weeklyCounts(sessions.towardGoal.map(\.date), weeks: weeks, now: .now).map { .init(date: $0.week, value: Double($0.count)) }, goal: Double(profiles.first?.weeklyWorkoutGoal ?? 3)) { Plural.workouts(Int($0)) }
             }
             .forgeCard()
+            if totals.contains(where: { $0.cardioSeconds > 0 }) { CardioProgress(sessions: sessions, weeks: weeks) }
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "Objętość w tygodniu", detail: settings.values.weightUnit.rawValue)
                 BarSeriesChart(bars: counts.map { week, _ in

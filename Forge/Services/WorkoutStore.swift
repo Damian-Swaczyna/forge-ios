@@ -166,20 +166,83 @@ final class WorkoutStore {
         var order = (workout.items ?? []).map(\.order).max() ?? -1
         for exercise in exercises {
             order += 1
-            let item = WorkoutExercise(exercise: exercise, order: order, restSeconds: settings.values.restByExercise[exercise.slug] ?? (exercise.kind == .cardio ? 0 : settings.values.defaultRest))
-            context.insert(item)
-            let last = previousPerformance(of: exercise.slug, kind: exercise.kind, before: workout)
-            item.variant = last?.variant ?? ""
-            let previous = last?.sets ?? []
-            let count = previous.isEmpty ? (exercise.kind == .cardio ? 1 : 3) : previous.count
-            for n in 0..<count {
-                // Weight is prefilled from last time. Reps are left to the user, with last time shown as a hint.
-                insert(WorkoutSet(order: n, weightKg: previous.indices.contains(n) ? previous[n].weightKg : 0), into: item)
-            }
-            // Last, so that the screen gets the exercise together with its sets.
-            workout.items = (workout.items ?? []) + [item]
+            append(exercise, order: order, to: workout)
         }
         save()
+    }
+
+    @discardableResult
+    private func append(_ exercise: Exercise, order: Int, to workout: Workout, sets wanted: Int? = nil) -> WorkoutExercise {
+        let item = WorkoutExercise(exercise: exercise, order: order, restSeconds: settings.values.restByExercise[exercise.slug] ?? (exercise.kind == .cardio ? 0 : settings.values.defaultRest))
+        context.insert(item)
+        let last = previousPerformance(of: exercise.slug, kind: exercise.kind, before: workout)
+        item.variant = last?.variant ?? ""
+        let previous = last?.sets ?? []
+        let count = wanted ?? (previous.isEmpty ? (exercise.kind == .cardio ? 1 : 3) : previous.count)
+        for n in 0..<count {
+            // Weight is prefilled from last time. Reps are left to the user, with last time shown as a hint.
+            insert(WorkoutSet(order: n, weightKg: previous.indices.contains(n) ? previous[n].weightKg : previous.last?.weightKg ?? 0), into: item)
+        }
+        // Last, so that the screen gets the exercise together with its sets.
+        workout.items = (workout.items ?? []) + [item]
+        return item
+    }
+
+    /// Goes on with another exercise because the machine is taken. Whatever has a result stays with the old one, only the empty sets move.
+    @discardableResult
+    func swap(_ item: WorkoutExercise, for exercise: Exercise) -> WorkoutExercise? {
+        guard let workout = item.workout, exercise.slug != item.exerciseSlug else { return nil }
+        // A stopwatch of this exercise first writes down its time.
+        if let timed = cardioTimerSet, timed.item?.id == item.id { parkTimer() }
+        let empty = item.orderedSets.filter { !$0.isCompleted && $0.reps == 0 && $0.seconds == 0 }
+        let working = empty.count { !$0.isWarmup }
+        let isUntouched = empty.count == item.orderedSets.count
+        // With part of the sets done, only the rest is left to do. Otherwise it starts like any added exercise.
+        let new = append(exercise, order: 0, to: workout, sets: isUntouched ? nil : max(1, working))
+        var items = workout.orderedItems.filter { $0.id != new.id }
+        let place = items.firstIndex { $0.id == item.id } ?? items.count
+        if deletedSet?.itemID == item.id { deletedSet = nil }
+        if isUntouched {
+            items.removeAll { $0.id == item.id }
+            items.insert(new, at: min(place, items.count))
+            workout.items?.removeAll { $0.id == item.id }
+            context.delete(item)
+        } else {
+            items.insert(new, at: min(place + 1, items.count))
+            let gone = Set(empty.map(\.id))
+            item.sets?.removeAll { gone.contains($0.id) }
+            for set in empty { context.delete(set) }
+            for (n, set) in item.orderedSets.enumerated() { set.order = n }
+        }
+        for (n, other) in items.enumerated() { other.order = n }
+        save()
+        return new
+    }
+
+    /// Warm-up sets that would fit this exercise now. Empty once it has begun, has a warm-up or its weight isn't known.
+    func warmUp(for item: WorkoutExercise) -> [(weightKg: Double, reps: Int)] {
+        let sets = item.orderedSets
+        guard item.kind == .weighted, item.workout?.endedAt == nil, !sets.contains(where: { $0.isWarmup || $0.isCompleted }), let first = sets.first else { return [] }
+        return WarmUp.sets(workingKg: first.weightKg, stepKg: weightStep(for: item) ?? Coach.increment(item.record, settings.values.weightUnit))
+    }
+    func addWarmUp(to item: WorkoutExercise) {
+        let plan = warmUp(for: item)
+        guard !plan.isEmpty else { return }
+        for set in item.orderedSets { set.order += plan.count }
+        for (n, part) in plan.enumerated() { insert(WorkoutSet(order: n, weightKg: part.weightKg, reps: part.reps, isWarmup: true), into: item) }
+        save()
+    }
+
+    /// The goal of an exercise on the machine that was used last.
+    func liftGoal(for slug: String, kind: ExerciseKind) -> LiftGoal? {
+        guard LiftGoal.fits(kind) else { return nil }
+        let variant = previousPerformance(of: slug, kind: kind)?.variant ?? ""
+        guard let kg = settings.values.liftGoals[WeightSteps.key(slug, variant)] else { return nil }
+        return LiftGoal(goalKg: kg, points: StrengthAnalytics.progression(.heaviestSet, exerciseID: slug, variant: variant, sessions: sessions), now: .now)
+    }
+    func setLiftGoal(_ kg: Double?, for slug: String, kind: ExerciseKind) {
+        let variant = previousPerformance(of: slug, kind: kind)?.variant ?? ""
+        settings.update { $0.liftGoals[WeightSteps.key(slug, variant)] = kg }
     }
 
     private func insert(_ set: WorkoutSet, into item: WorkoutExercise) {

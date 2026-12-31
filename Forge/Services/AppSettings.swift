@@ -121,6 +121,8 @@ final class AppSettings {
         var restByExercise: [String: Int] = [:]
         /// Steps of the weight in kilograms, set for an exercise on one machine. The keys come from `WeightSteps`.
         var weightSteps: [String: Double] = [:]
+        /// Weights to reach in kilograms, with the same keys as `weightSteps`.
+        var liftGoals: [String: Double] = [:]
         /// Asks for Face ID, Touch ID or the passcode of the phone.
         var locksApp = false
         /// Seconds away from FORGE after which it asks again.
@@ -200,6 +202,7 @@ final class AppSettings {
             $0.cardioTimer = old.cardioTimer
             // What was decided on this phone wins.
             $0.weightSteps.merge(old.weightSteps) { $1 }
+            $0.liftGoals.merge(old.liftGoals) { $1 }
             $0.healthChoices.merge(old.healthChoices) { $1 }
             let known = Set($0.decisions.map(\.id))
             $0.decisions += old.decisions.filter { !known.contains($0.id) }

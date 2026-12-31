@@ -121,3 +121,11 @@ Jeśli coś nie działa, zapisz krok i zrób zrzut ekranu.
 - [ ] Zacznij cardio ze stoperem i zablokuj iPhone'a. Czas idzie na ekranie blokady. Pauza go zatrzymuje.
 - [ ] Zamknij FORGE w trakcie i otwórz ponownie: stoper pokazuje właściwy czas.
 - [ ] Zakończ, wpisz dystans. Seria ma czas i dystans, minuty w tygodniu się zgadzają.
+
+## 17. Nowości 0.7.3
+- [ ] „Dodaj ćwiczenie” pokazuje ostatnio robione. Filtr „Maszyna” zostawia same maszyny.
+- [ ] Dodaj ćwiczenie z ciężarem i wybierz „Dodaj rozgrzewkę”. Czy takie ciężary da się ustawić na maszynie?
+- [ ] Menu ćwiczenia, „Zamień”: czy propozycje mają sens? Odhaczona seria zostaje przy starym ćwiczeniu.
+- [ ] Po treningu „Od ostatniego razu” zgadza się z tym, co pamiętasz.
+- [ ] Na stronie ćwiczenia ustaw cel. Pasek i brakujące kilogramy się zgadzają.
+- [ ] Po dwóch cardio z dystansem Postępy, Trening pokazują minuty i tempo.
