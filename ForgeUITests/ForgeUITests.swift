@@ -377,6 +377,7 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["setSuggestedRest"].waitForExistence(timeout: 5))
         shot("117-why")
         app.buttons["setSuggestedRest"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Przerwa ustawiona'")).firstMatch.waitForExistence(timeout: 5))
         shot("118-rest-set")
     }
 
@@ -486,7 +487,7 @@ final class ForgeUITests: XCTestCase {
             XCTAssertTrue(reps.waitForExistence(timeout: 5))
             enter("10", into: reps, app)
             app.buttons["Gotowe"].firstMatch.tap()
-            app.buttons["complete"].firstMatch.tap()
+            app.buttons.matching(identifier: "complete").element(boundBy: n).tap()
             XCTAssertTrue(app.descendants(matching: .any)["liveVolume"].firstMatch.waitForExistence(timeout: 5))
             sleep(1)
             shot("14\(2 + n)-volume")
