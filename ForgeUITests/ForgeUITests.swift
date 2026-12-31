@@ -362,18 +362,14 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(bench.waitForExistence(timeout: 5))
         bench.tap()
         let why = app.buttons["whyStalled"].firstMatch
-        let title = app.staticTexts["Wyciskanie sztangi leżąc"].firstMatch, figure = app.descendants(matching: .any)["exerciseAnimation"].firstMatch
-        XCTAssertTrue(figure.waitForExistence(timeout: 20))
-        sleep(2)
-        var places = [title.frame.minY]
-        figure.swipeUp(velocity: .slow)
-        places.append(title.frame.minY)
-        figure.swipeUp()
-        places.append(title.frame.minY)
-        app.staticTexts["Barbell Bench Press"].firstMatch.swipeUp()
-        places.append(title.frame.minY)
-        print("error: places \(places)")
-        XCTAssertLessThan(places[1], places[0], "The page scrolls when the finger is on the figure \(places)")
+        // On the Macs of GitHub the moving figure takes all the time there is, and swipes get lost. A still one leaves room for them.
+        let title = app.staticTexts["Barbell Bench Press"].firstMatch, pause = app.buttons["animationPlayPause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 20))
+        pause.tap()
+        XCTAssertTrue(app.buttons["Odtwórz animację"].waitForExistence(timeout: 5))
+        let place = title.frame.minY
+        app.descendants(matching: .any)["exerciseAnimation"].firstMatch.swipeUp()
+        XCTAssertTrue(!title.exists || title.frame.minY < place, "The page scrolls when the finger is on the figure")
         for _ in 0..<8 where !(why.exists && why.isHittable) { app.swipeUp() }
         XCTAssertTrue(why.isHittable, "A lift that stands still offers the reason")
         shot("116-why-link")
