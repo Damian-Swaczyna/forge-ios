@@ -11,6 +11,12 @@ struct BarcodeView: View {
     @State private var status = Status.ready
     @State private var camera = Camera.checking
     @State private var typed = ""
+    /// Where the camera saw the code.
+    @State private var place: CGRect?
+    @State private var reads = 0
+    @State private var isLit = false
+    @State private var didRead = false
+    private let effects = LightEffects()
 
     private enum Status: Equatable {
         case ready, looking(String), notFound(String), failed(String, message: String)
@@ -23,12 +29,12 @@ struct BarcodeView: View {
                 switch camera {
                 case .checking: ProgressView().frame(maxWidth: .infinity, minHeight: 200)
                 case .on:
-                    BarcodeCamera(isActive: status == .ready) { look($0) }
-                        .frame(height: 320)
+                    picture
+                        .overlay { ScannerFrame(found: place, isFound: didRead, reads: reads) }
+                        .overlay(alignment: .bottomTrailing) { torch }
+                        .frame(height: 400)
                         .clipShape(.rect(cornerRadius: Space.radius))
                         .overlay(RoundedRectangle(cornerRadius: Space.radius).strokeBorder(Color.forgeStroke))
-                        .accessibilityLabel("Podgląd aparatu")
-                    if status == .ready { Text("Skieruj aparat na kod kreskowy.").foregroundStyle(Color.forgeSecondary) }
                 case .denied:
                     EmptyCard(icon: "camera", title: "Aparat jest wyłączony", message: "Włącz go dla FORGE w Ustawieniach iPhone'a albo wpisz kod poniżej.")
                     Button("Otwórz Ustawienia") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.buttonStyle(.forgeSecondary)
@@ -60,6 +66,7 @@ struct BarcodeView: View {
         .navigationTitle("Kod kreskowy")
         .navigationBarTitleDisplayMode(.inline)
         .task { await prepareCamera() }
+        .onChange(of: status) { if status == .ready { didRead = false } }
         .task(id: status) {
             guard case .looking(let code) = status else { return }
             await find(code)
@@ -93,7 +100,48 @@ struct BarcodeView: View {
         }
     }
 
+    @ViewBuilder private var picture: some View {
+        #if DEBUG
+        if UITestSupport.showsTestCamera {
+            LinearGradient(colors: [.gray, .black], startPoint: .top, endPoint: .bottom)
+                .onTapGesture { read("5900000000015", at: CGRect(x: 100, y: 190, width: 160, height: 4)) }.accessibilityElement().accessibilityIdentifier("testCamera")
+        } else { camera(isActive: status == .ready) }
+        #else
+        camera(isActive: status == .ready)
+        #endif
+    }
+    private func camera(isActive: Bool) -> some View {
+        BarcodeCamera(isActive: isActive, isLit: isLit && isActive) { read($0, at: $1) }.accessibilityElement().accessibilityLabel("Podgląd aparatu. Umieść kod kreskowy w ramce.")
+    }
+    private var hasTorch: Bool {
+        #if DEBUG
+        if UITestSupport.showsTestCamera { return true }
+        #endif
+        return BarcodeReader.device?.hasTorch == true
+    }
+    @ViewBuilder private var torch: some View {
+        if hasTorch {
+            Button { isLit.toggle() } label: {
+                Image(systemName: isLit ? "flashlight.on.fill" : "flashlight.off.fill").font(.headline).foregroundStyle(isLit ? Color.stageAccent : .white)
+                    .frame(width: 46, height: 46).background(.black.opacity(0.6), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .padding(Space.l)
+            .accessibilityLabel(isLit ? "Wyłącz latarkę" : "Włącz latarkę")
+        }
+    }
+    private func read(_ code: String, at rect: CGRect?) {
+        guard status == .ready else { return }
+        place = rect
+        didRead = true
+        if effects.isOn { reads += 1 }
+        look(code)
+    }
+
     private func prepareCamera() async {
+        #if DEBUG
+        if UITestSupport.showsTestCamera { return camera = .on }
+        #endif
         guard BarcodeReader.device != nil else {
             camera = .missing
             return
@@ -105,16 +153,24 @@ struct BarcodeView: View {
         if case .looking = status { return }
         status = .looking(code)
     }
+    /// Lets the tick be seen before the product opens. The search is already running meanwhile.
+    private func finishLight(since start: Date) async {
+        guard didRead, effects.isOn else { return }
+        try? await Task.sleep(for: .seconds(max(0, 0.7 - Date.now.timeIntervalSince(start))))
+    }
 
     private func find(_ code: String) async {
-        let store = NutritionStore(context: context)
+        let store = NutritionStore(context: context), start = Date.now
         if let saved = store.product(barcode: code) {
+            await finishLight(since: start)
+            guard !Task.isCancelled else { return }
             onRoute(.amount(saved))
             return
         }
         do {
             guard let catalog else { throw FoodCatalogError.unavailable }
             let found = try await catalog.product(barcode: code)
+            await finishLight(since: start)
             guard !Task.isCancelled else { return }
             if let found { onRoute(.picked(found, store: store)) } else { status = .notFound(code) }
         } catch is CancellationError {
@@ -124,19 +180,22 @@ struct BarcodeView: View {
 
 private struct BarcodeCamera: UIViewRepresentable {
     let isActive: Bool
-    let onCode: (String) -> Void
+    let isLit: Bool
+    let onCode: (String, CGRect?) -> Void
 
     func makeCoordinator() -> BarcodeReader { BarcodeReader() }
     func makeUIView(context: Context) -> CameraPreview {
         let view = CameraPreview()
         view.preview.videoGravity = .resizeAspectFill
         view.preview.session = context.coordinator.session
+        context.coordinator.preview = view.preview
         view.onTap = { [reader = context.coordinator] in reader.focus(at: $0) }
         return view
     }
     func updateUIView(_ view: CameraPreview, context: Context) {
         context.coordinator.onCode = isActive ? onCode : nil
         context.coordinator.run(isActive)
+        context.coordinator.light(isLit)
     }
     static func dismantleUIView(_ view: CameraPreview, coordinator: BarcodeReader) {
         coordinator.onCode = nil
@@ -162,7 +221,8 @@ private final class CameraPreview: UIView {
 /// The session and the device are touched on `queue` only, which is what makes the class safe to share.
 private final class BarcodeReader: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
     let session = AVCaptureSession()
-    @MainActor var onCode: ((String) -> Void)?
+    @MainActor var onCode: ((String, CGRect?) -> Void)?
+    @MainActor weak var preview: AVCaptureVideoPreviewLayer?
     private let queue = DispatchQueue(label: "app.forge.barcode")
     private var camera: AVCaptureDevice?
 
@@ -206,6 +266,13 @@ private final class BarcodeReader: NSObject, AVCaptureMetadataOutputObjectsDeleg
     /// In the coordinates of the camera, 0 to 1.
     func focus(at point: CGPoint) { queue.async { [self] in if let camera { aim(camera, at: point) } } }
 
+    func light(_ isOn: Bool) {
+        queue.async { [self] in
+            guard let camera, camera.hasTorch, camera.isTorchAvailable, camera.isTorchActive != isOn else { return }
+            configure(camera) { camera.torchMode = isOn ? .on : .off }
+        }
+    }
+
     private func aim(_ device: AVCaptureDevice, at point: CGPoint) {
         configure(device) {
             if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = point }
@@ -221,13 +288,15 @@ private final class BarcodeReader: NSObject, AVCaptureMetadataOutputObjectsDeleg
     }
 
     nonisolated func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        guard let code = objects.lazy.compactMap({ ($0 as? AVMetadataMachineReadableCodeObject)?.stringValue.flatMap(Barcode.normalized) }).first else { return }
+        guard let object = objects.first(where: { ($0 as? AVMetadataMachineReadableCodeObject)?.stringValue.flatMap(Barcode.normalized) != nil }) as? AVMetadataMachineReadableCodeObject,
+              let code = object.stringValue.flatMap(Barcode.normalized) else { return }
+        nonisolated(unsafe) let seen = object
         // The output was told to call on the main queue.
         MainActor.assumeIsolated {
             guard let found = onCode else { return }
             onCode = nil
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            found(code)
+            found(code, preview?.transformedMetadataObject(for: seen)?.bounds)
         }
     }
 }

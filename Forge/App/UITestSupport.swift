@@ -13,6 +13,7 @@ import ForgeCore
 ///   -forgeTestGoal       set the weekly goal so that the next workout reaches it
 ///   -forgeTestLock       a stand-in for Face ID: refuses every first try, accepts the second
 ///   -forgeTestMore       a lift that stands still, a second machine and two friends in the crew
+///   -forgeTestCamera     a grey picture instead of the camera; a tap on it reads a code
 ///   -forgeTestImport     a Strong file instead of the file picker
 ///   -forgeTestHealth     write sample data to the simulator's Apple Health when it is connected
 @MainActor
@@ -58,6 +59,7 @@ enum UITestSupport {
         return services
     }
 
+    static let showsTestCamera = ProcessInfo.processInfo.arguments.contains("-forgeTestCamera")
     static let importFile: String? = ProcessInfo.processInfo.arguments.contains("-forgeTestImport") ? """
     Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE
     2026-03-02 17:30:00,"Push",52m,"Bench Press (Barbell)",1,60,8,0,0,"","",

@@ -452,6 +452,22 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["sendPicture"].exists)
     }
 
+    /// The frame over the camera, and the product after a code. The camera itself needs a phone.
+    func testScannerFrame() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestFood", "-forgeTestCamera")
+        app.tabBars.buttons["Dieta"].tap()
+        app.buttons["Dodaj jedzenie"].firstMatch.tap()
+        app.buttons["Skanuj kod kreskowy"].tap()
+        let camera = app.descendants(matching: .any)["testCamera"].firstMatch
+        XCTAssertTrue(camera.waitForExistence(timeout: 10))
+        shot("133-scanner")
+        app.buttons["Włącz latarkę"].tap()
+        shot("134-scanner-light")
+        camera.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        shot("135-scanner-found")
+        XCTAssertTrue(app.buttons["logProduct"].waitForExistence(timeout: 5))
+    }
+
     /// A Strong file: review, a missing unit, saving, and taking it back.
     func testImportHistory() {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestImport")

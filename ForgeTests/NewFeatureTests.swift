@@ -129,3 +129,13 @@ final class NewFeatureTests {
         #expect(a.size.width * a.scale == 1080 && b.size.height > a.size.height)
     }
 }
+
+@MainActor
+struct ScannerFrameTests {
+    @Test func theFrameStaysInsideThePicture() {
+        let size = CGSize(width: 360, height: 400), whole = CGRect(origin: .zero, size: size)
+        for code in [CGRect(x: 0, y: 0, width: 30, height: 1), CGRect(x: 340, y: 395, width: 60, height: 2), CGRect(x: -500, y: 900, width: 2000, height: 2000)] { #expect(whole.contains(ScannerFrame.around(code, in: size))) }
+        #expect(ScannerFrame.around(.null, in: size) == ScannerFrame.resting(in: size))
+        #expect(ScannerFrame.around(CGRect(x: 100, y: 200, width: 160, height: 4), in: size).midX == 180)
+    }
+}

@@ -17,6 +17,9 @@ Zawiera wszystko z 0.7.3. Baza danych się nie zmieniła (dalej V6). Siłownie, 
 - **Gotowe plany.** Siedem planów w Trening → Plan treningowy. Stają się zwykłymi dniami, obok obecnego planu albo zamiast niego.
 - **Siłownia.** Profil → Siłownia. Wybór ćwiczeń, „Zamień” i gotowe plany pokazują tylko to, co jest na miejscu. Historia zawsze pokazuje wszystko.
 
+## Skaner kodów
+Ramka pokazuje, gdzie trzymać kod, światło przesuwa się w środku, a po odczycie ramka obejmuje kod i pojawia się znak. Latarka jest w rogu. Bez „Efektów świetlnych” zostaje nieruchoma ramka i znak.
+
 ## Import ze Strong i Hevy
 Profil → Eksport i kopia danych. Najpierw podgląd: treningi, serie i dopasowanie ćwiczeń. Gdy plik nie podaje jednostki, FORGE o nią pyta. Treningi, które już są w historii, pomija. Wszystko trafia do bazy w jednym zapisie albo wcale, a import można zaraz cofnąć.
 
