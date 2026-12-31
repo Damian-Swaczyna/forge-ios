@@ -166,6 +166,7 @@ private struct ExerciseFigureView: UIViewRepresentable {
 private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
     private let figure: ExerciseFigure
     private var link: CADisplayLink?
+    private weak var turn: UIPanGestureRecognizer?
     var isMoving = false { didSet { updateLink() } }
 
     init(figure: ExerciseFigure) {
@@ -178,6 +179,7 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
         pan.delegate = self
         addGestureRecognizer(pan)
+        turn = pan
     }
     @available(*, unavailable) required init?(coder: NSCoder) { return nil }
 
@@ -211,8 +213,9 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
         figure.muscles.drag(x: Float(move.x) * 0.01, y: 0)
     }
     /// Only sideways drags turn the figure; the page still scrolls up and down.
+    /// UIKit asks this view about the drag of the page around it too, and that one must never be refused here.
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        guard let pan = gesture as? UIPanGestureRecognizer else { return super.gestureRecognizerShouldBegin(gesture) }
+        guard let pan = turn, gesture === pan else { return super.gestureRecognizerShouldBegin(gesture) }
         let speed = pan.velocity(in: self)
         return abs(speed.x) > abs(speed.y)
     }
