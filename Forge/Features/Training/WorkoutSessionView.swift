@@ -229,9 +229,15 @@ private struct VolumeLine: View, Animatable {
 
     var body: some View {
         Canvas { context, size in
-            let values = past + [last], low = 0.0, high = max(values.max() ?? 1, 1)
-            let points = values.enumerated().map { n, value in
-                CGPoint(x: 5 + (size.width - 10) * Double(n) / Double(max(values.count - 1, 1)), y: 5 + (size.height - 10) * (1 - (value - low) / (high - low)))
+            let values: [Double] = past + [last]
+            let high: Double = max(values.max() ?? 1, 1)
+            let step: Double = (size.width - 10) / Double(max(values.count - 1, 1))
+            let height: Double = size.height - 10
+            var points: [CGPoint] = []
+            for (n, value) in values.enumerated() {
+                let x: Double = 5 + step * Double(n)
+                let y: Double = 5 + height * (1 - value / high)
+                points.append(CGPoint(x: x, y: y))
             }
             var path = Path()
             path.addLines(points)
