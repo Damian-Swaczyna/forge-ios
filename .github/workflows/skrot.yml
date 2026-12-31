@@ -1,0 +1,28 @@
+name: skrot
+# Signs the shortcut that brings Apple Health into FORGE. Runs only when a commit message has [skrot].
+on:
+  push:
+    branches: ["claude/**"]
+permissions:
+  contents: write
+jobs:
+  sign:
+    if: contains(github.event.head_commit.message, '[skrot]')
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir out
+          python3 tools/skrot/build.py unsigned.shortcut
+          plutil -lint unsigned.shortcut
+          shortcuts sign --mode anyone --input unsigned.shortcut --output "out/FORGE Zdrowie.shortcut" 2>&1 | grep -v "ERROR: Unrecognized attribute" | tee out/sign.txt || true
+          ls -la out
+          # Does the simulator have the Shortcuts app to import it?
+          phone=$(xcrun simctl list devices available | grep "iPhone 17 Pro (" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$phone" || true
+          xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl listapps "$phone" | grep -iE "CFBundleIdentifier.*(shortcut|workflow)" | tee out/apps.txt || true
+          cd out && git init -q -b ci-skrot && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Shortcut of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-skrot
