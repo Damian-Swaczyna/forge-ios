@@ -232,7 +232,7 @@ struct AboutView: View {
             Section { LabeledContent("Wersja", value: ["CFBundleShortVersionString", "CFBundleVersion"].compactMap { Bundle.main.object(forInfoDictionaryKey: $0) as? String }.joined(separator: ", kompilacja ")) }
             Section("Model anatomiczny") {
                 Text("BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International")
-                Text("Zmiany: modele mięśni zostały zrenderowane jako ilustracja, a fragmenty osłaniające głębsze mięśnie zostały przycięte.")
+                Text("Zmiany: modele mięśni i serca zostały zrenderowane jako ilustracja, z własnym światłem i powierzchnią, a fragmenty osłaniające głębsze mięśnie i naczynia przy sercu zostały przycięte.")
                     .font(.footnote).foregroundStyle(Color.forgeSecondary)
                 if let url = URL(string: "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html") { Link("Źródło i licencja", destination: url) }
             }

@@ -40,7 +40,8 @@ final class CardioStoreTests {
     @Test func noWayOutLosesTheTime() throws {
         let s = try services(), store = s.workouts, set = try #require(store.startCardio(try exercise("treadmill-run", s)))
         store.parkTimer(now: Date.now + 300)
-        #expect(set.seconds >= 300 && WorkoutStore.unticked(try #require(store.active)).count == 1, "The question about unticked sets catches it")
+        let running = try #require(store.active)
+        #expect(set.seconds >= 300 && WorkoutStore.unticked(running).count == 1, "The question about unticked sets catches it")
         store.finish(keepingUnticked: true)
         #expect((store.sessions.first?.exercises.first?.sets.first?.seconds ?? 0) >= 300 && s.settings.values.cardioTimer == nil)
     }
@@ -58,7 +59,8 @@ final class CardioStoreTests {
         let name = "forge.cardio.\(UUID().uuidString)", s = try services(name)
         do {
             _ = try #require(s.workouts.startCardio(try exercise("treadmill-run", s)))
-            #expect(AppSettings(defaults: try #require(UserDefaults(suiteName: name))).values.cardioTimer == s.settings.values.cardioTimer)
+            let defaults = try #require(UserDefaults(suiteName: name))
+            #expect(AppSettings(defaults: defaults).values.cardioTimer == s.settings.values.cardioTimer)
         }
         let backup = try #require(s.settings.backupData()), other = try services()
         other.settings.restore(backup)
@@ -77,7 +79,8 @@ final class CardioStoreTests {
         #expect(store.similarCardio(start: start + 300, seconds: 900) == nil && store.similarCardio(start: start - 86_400, seconds: 1694) == nil)
         // It can't end in the future, and other exercises aren't cardio.
         let late = try #require(store.addCardio(.init(exercise: try exercise("outdoor-run", s), start: .now, seconds: 600)))
-        #expect(try #require(late.endedAt) <= .now)
+        let end = try #require(late.endedAt)
+        #expect(end <= .now)
         #expect(store.addCardio(.init(exercise: try exercise("leg-press", s), start: start, seconds: 600)) == nil && store.sessions.count == 2)
     }
 
@@ -85,7 +88,8 @@ final class CardioStoreTests {
         let defaults = try #require(UserDefaults(suiteName: "forge.cardio.\(UUID().uuidString)"))
         AppSettings(defaults: defaults).update { $0.cards = [.muscles, .weight] }
         #expect(AppSettings(defaults: defaults).values.cards == [.muscles, .weight], "Hidden stays hidden")
-        var stored = try #require(try JSONSerialization.jsonObject(with: try #require(defaults.data(forKey: "forge.settings"))) as? [String: Any])
+        let saved = try #require(defaults.data(forKey: "forge.settings"))
+        var stored = try #require(try JSONSerialization.jsonObject(with: saved) as? [String: Any])
         stored["weeklyCardioMinutes"] = nil
         defaults.set(try JSONSerialization.data(withJSONObject: stored), forKey: "forge.settings")
         let updated = AppSettings(defaults: defaults).values
