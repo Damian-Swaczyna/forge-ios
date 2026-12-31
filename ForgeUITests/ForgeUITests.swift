@@ -164,7 +164,6 @@ final class ForgeUITests: XCTestCase {
     /// Cardio with time and distance, next to a machine, and exercises that have to show up at once.
     func testCardio() {
         let app = launch("-forgeTestReset", "-forgeTestSample")
-        app.tabBars.buttons["Trening"].tap()
         let start = app.buttons["startWorkout"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 20))
         start.tap()
