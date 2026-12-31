@@ -213,6 +213,9 @@ final class ForgeUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rodzaj'")).firstMatch.tap()
         app.buttons["Bieg w terenie"].firstMatch.tap()
         enter("50", into: app.textFields["Czas"].firstMatch, app)
+        // The next field may be behind the keyboard's bar.
+        app.buttons["Gotowe"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         enter("8,2", into: app.textFields["Dystans"].firstMatch, app)
         app.buttons["Gotowe"].firstMatch.tap()
         shot("91-heart-import")
@@ -856,6 +859,8 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(file.waitForExistence(timeout: 10), app.debugDescription)
         file.tap()
         let password = app.secureTextFields["restorePassword"], open = app.buttons["openBackup"]
+        // The picker belongs to iOS, and on a slow Mac it misses a tap while it still slides in.
+        if !password.waitForExistence(timeout: 10), file.exists, file.isHittable { file.tap() }
         XCTAssertTrue(password.waitForExistence(timeout: 10), app.debugDescription)
         password.tap()
         password.typeText("zle haslo")
