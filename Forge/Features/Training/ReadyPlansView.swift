@@ -6,6 +6,7 @@ import ForgeCore
 struct ReadyPlansView: View {
     var onAdded: () -> Void = {}
     @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
     @State private var days: Int?
 
     var body: some View {
@@ -43,6 +44,7 @@ struct ReadyPlansView: View {
         .forgeScreen()
         .navigationTitle("Gotowe plany")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } } }
     }
 }
 

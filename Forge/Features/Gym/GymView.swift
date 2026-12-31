@@ -45,7 +45,7 @@ struct GymView: View {
 
     @ViewBuilder private func profile(_ gym: GymProfile) -> some View {
         VStack(spacing: Space.s) {
-            ForEach(Self.choices, id: \.item) { choice in
+            ForEach(Self.choices.filter { choice in exercises.contains { $0.equipment == choice.item } }, id: \.item) { choice in
                 let count = exercises.count { $0.equipment == choice.item }
                 Toggle(isOn: Binding(get: { gym.equipment.contains(choice.item) }, set: { isOn in
                     settings.updateGym { if isOn { $0.equipment.insert(choice.item) } else { $0.equipment.remove(choice.item) } }

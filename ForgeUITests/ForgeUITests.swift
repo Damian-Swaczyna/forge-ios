@@ -362,7 +362,19 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(bench.waitForExistence(timeout: 5))
         bench.tap()
         let why = app.buttons["whyStalled"].firstMatch
-        for _ in 0..<8 where !(why.exists && why.isHittable) { app.swipeUp(velocity: .slow) }
+        let title = app.staticTexts["Wyciskanie sztangi leżąc"].firstMatch, figure = app.descendants(matching: .any)["exerciseAnimation"].firstMatch
+        XCTAssertTrue(figure.waitForExistence(timeout: 20))
+        sleep(2)
+        var places = [title.frame.minY]
+        figure.swipeUp(velocity: .slow)
+        places.append(title.frame.minY)
+        figure.swipeUp()
+        places.append(title.frame.minY)
+        app.staticTexts["Barbell Bench Press"].firstMatch.swipeUp()
+        places.append(title.frame.minY)
+        print("error: places \(places)")
+        XCTAssertLessThan(places[1], places[0], "The page scrolls when the finger is on the figure \(places)")
+        for _ in 0..<8 where !(why.exists && why.isHittable) { app.swipeUp() }
         XCTAssertTrue(why.isHittable, "A lift that stands still offers the reason")
         shot("116-why-link")
         why.tap()

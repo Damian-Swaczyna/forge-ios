@@ -115,7 +115,8 @@ struct PlanView: View {
         .forgeScreen()
         .navigationTitle("Plan treningowy")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $showsReady) { ReadyPlansView { showsReady = false } }
+        // A sheet, because a pushed page with links of its own made this one redraw without end.
+        .sheet(isPresented: $showsReady) { NavigationStack { ReadyPlansView { showsReady = false } }.tint(Color.forgeAccentText) }
         .sheet(item: $editing) { PlanDayEditor(day: $0) }
         .sheet(isPresented: $isReordering) { PlanOrderSheet(days: days) }
     }
