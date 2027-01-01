@@ -975,6 +975,55 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["W wybranym tygodniu"].waitForExistence(timeout: 5))
     }
 
+    /// Adds the signed shortcut to the real Shortcuts app of the simulator and lets it read the simulator's Apple Health.
+    /// Not in the usual parts, because those screens belong to iOS. Run it with [only testRealShortcut].
+    func testRealShortcut() {
+        // Fills Apple Health first.
+        var app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestHealth")
+        app.tabBars.buttons["Profil"].tap()
+        app.staticTexts["Apple Zdrowie"].firstMatch.tap()
+        app.buttons["connectHealth"].tap()
+        allowHealth(app)
+        XCTAssertTrue(app.staticTexts["Dni z aktywnością"].waitForExistence(timeout: 60))
+
+        app = launch("-forgeTestReset", "-forgeTestSample")
+        app.tabBars.buttons["Profil"].tap()
+        app.staticTexts["Apple Zdrowie"].firstMatch.tap()
+        let add = app.buttons["addShortcut"].firstMatch
+        XCTAssertTrue(app.buttons["connectHealth"].waitForExistence(timeout: 5))
+        for _ in 0..<4 where !(add.exists && add.isHittable) { app.swipeUp() }
+        add.tap()
+        sleep(4)
+        shot("160-share")
+        let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts"), springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for place in [app, springboard] {
+            let target = place.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Skróty', 'Shortcuts'}")).firstMatch
+            if target.exists { target.tap(); break }
+        }
+        for n in 0..<4 {
+            sleep(4)
+            shot("161-import-\(n)")
+            let confirm = shortcuts.buttons.matching(NSPredicate(format: "label IN {'Dodaj skrót', 'Add Shortcut', 'Continue', 'Dalej'}")).firstMatch
+            if confirm.exists { confirm.tap() }
+        }
+        app.activate()
+        let run = app.buttons["runShortcut"].firstMatch
+        for _ in 0..<4 where !(run.exists && run.isHittable) { app.swipeUp() }
+        run.tap()
+        for n in 0..<14 {
+            sleep(3)
+            shot("17\(n < 10 ? "0" : "1")\(n % 10)-run")
+            if app.staticTexts["Ostatnie pobranie"].exists { break }
+            for place in [shortcuts, springboard] {
+                let allow = place.buttons.matching(NSPredicate(format: "label IN {'Zawsze pozwalaj', 'Always Allow', 'Pozwalaj', 'Allow', 'Zezwól', 'Turn On All', 'Włącz wszystko', 'Open', 'Otwórz', 'OK'}")).firstMatch
+                if allow.exists, allow.isHittable { allow.tap(); break }
+            }
+        }
+        XCTAssertTrue(app.staticTexts["Ostatnie pobranie"].waitForExistence(timeout: 20))
+        sleep(2)
+        shot("180-real-result")
+    }
+
     /// The way around a signature without HealthKit. The Shortcuts app itself is replaced: the simulator may not have it.
     func testHealthShortcut() {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestShortcut")
