@@ -1006,6 +1006,25 @@ final class ForgeUITests: XCTestCase {
             let confirm = shortcuts.buttons.matching(NSPredicate(format: "label IN {'Dodaj skrót', 'Add Shortcut', 'Continue', 'Dalej'}")).firstMatch
             if confirm.exists { confirm.tap() }
         }
+        // The editor is open now. It offers access to each kind of data and shows what the filters understood.
+        for n in 0..<26 {
+            let allow = shortcuts.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Allow Access', 'Pozwól na dostęp', 'Zezwól na dostęp'}")).firstMatch
+            if allow.exists, allow.isHittable {
+                allow.tap()
+                sleep(3)
+                shot("162-access-\(n)")
+                for place in [shortcuts, springboard] {
+                    let all = place.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'UIA.Health.AuthSheet.AllCategoryButton' OR label IN {'Turn On All', 'Włącz wszystkie', 'Włącz wszystko'}")).firstMatch
+                    if all.exists { all.tap() }
+                    let ok = place.buttons.matching(NSPredicate(format: "identifier == 'UIA.Health.Allow.Button' OR label IN {'Allow', 'Pozwól', 'Pozwalaj'}")).firstMatch
+                    if ok.exists { ok.tap(); break }
+                }
+                sleep(1)
+            } else {
+                shortcuts.swipeUp(velocity: .slow)
+            }
+            shot("163-editor-\(n < 10 ? "0" : "")\(n)")
+        }
         app.activate()
         let run = app.buttons["runShortcut"].firstMatch
         for _ in 0..<4 where !(run.exists && run.isHittable) { app.swipeUp() }
