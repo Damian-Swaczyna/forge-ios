@@ -1035,7 +1035,8 @@ final class ForgeUITests: XCTestCase {
             }
             for place in [app, springboard] {
                 let target = place.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Skróty', 'Shortcuts'}")).firstMatch
-                if target.exists { target.tap(); break }
+                // While Shortcuts opens, the home screen lists its window under the same name.
+                if target.exists, target.isHittable, target.frame.height < 200 { target.tap(); break }
             }
             _ = shortcuts.wait(for: .runningForeground, timeout: 6)
         }
