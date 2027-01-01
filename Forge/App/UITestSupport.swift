@@ -126,7 +126,7 @@ enum UITestSupport {
         }
     }
 
-    static func addSample(_ context: ModelContext, before end: Date) throws {
+    static func addSample(_ context: ModelContext, before end: Date = .now) throws {
         let calendar = Calendar.current
         let exercises = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Exercise>()).map { ($0.slug, $0) })
         let plans: [(String, [(String, Double, Int)])] = [
