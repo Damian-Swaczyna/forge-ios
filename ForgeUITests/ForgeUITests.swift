@@ -1044,7 +1044,9 @@ final class ForgeUITests: XCTestCase {
             sleep(4)
             shot("161-import-\(n)")
             let confirm = shortcuts.buttons.matching(NSPredicate(format: "label IN {'Dodaj skrót', 'Add Shortcut', 'Continue', 'Dalej'}")).firstMatch
-            if confirm.exists { confirm.tap() }
+            // A second import asks first, above the same button.
+            let replace = shortcuts.buttons.matching(NSPredicate(format: "label IN {'Replace', 'Zastąp'}")).firstMatch
+            if replace.exists { replace.tap() } else if confirm.exists { confirm.tap() }
         }
         // The editor is open now. It offers access to each kind of data and shows what the filters understood.
         for n in 0..<26 {
@@ -1078,9 +1080,13 @@ final class ForgeUITests: XCTestCase {
                 if allow.exists, allow.isHittable { allow.tap(); break }
             }
         }
-        XCTAssertTrue(app.staticTexts["Ostatnie pobranie"].waitForExistence(timeout: 20))
+        _ = app.wait(for: .runningForeground, timeout: 20)
         sleep(2)
-        shot("180-real-result")
+        shot("180-real-back")
+        // The row sits at the top of the page, and the button that was tapped is further down.
+        for _ in 0..<4 where !app.staticTexts["Ostatnie pobranie"].exists { app.swipeDown() }
+        shot("181-real-result")
+        XCTAssertTrue(app.staticTexts["Ostatnie pobranie"].waitForExistence(timeout: 5))
     }
 
     /// The way around a signature without HealthKit. The Shortcuts app itself is replaced: the simulator may not have it.

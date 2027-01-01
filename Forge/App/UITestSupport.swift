@@ -33,7 +33,8 @@ enum UITestSupport {
         let container = try Database.container(url: folder.appending(path: "forge.store"))
         if arguments.contains("-forgeTestSample") {
             try SeedService.syncCatalog(container.mainContext)
-            try addSample(container.mainContext)
+            // The extra workouts end today, so the sample ones must not come after them.
+            try addSample(container.mainContext, before: arguments.contains("-forgeTestMore") ? Calendar.current.startOfDay(for: .now) : .now)
         }
         var reader = HealthKitReader()
         if arguments.contains("-forgeTestHealth") {
@@ -125,7 +126,7 @@ enum UITestSupport {
         }
     }
 
-    static func addSample(_ context: ModelContext) throws {
+    static func addSample(_ context: ModelContext, before end: Date) throws {
         let calendar = Calendar.current
         let exercises = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Exercise>()).map { ($0.slug, $0) })
         let plans: [(String, [(String, Double, Int)])] = [
@@ -137,7 +138,7 @@ enum UITestSupport {
         for week in 0..<10 {
             for (n, plan) in plans.enumerated() {
                 guard let day = calendar.date(byAdding: .day, value: -7 * (9 - week) + n * 2, to: monday),
-                      let start = calendar.date(bySettingHour: 17, minute: 30, second: 0, of: day), start < .now else { continue }
+                      let start = calendar.date(bySettingHour: 17, minute: 30, second: 0, of: day), start < end else { continue }
                 let workout = Workout(name: plan.0, startedAt: start)
                 context.insert(workout)
                 workout.endedAt = start.addingTimeInterval(3480)
