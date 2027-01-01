@@ -1,0 +1,5 @@
+Query chain:
+ →Find: Target Application 'app.forge.fitness'
+  ↪︎Find: Descendants matching type Any
+    ↪︎Find: Elements matching predicate 'identifier == "UIA.Health.AuthSheet.AllCategoryButton" OR label IN {"Turn On All", "Włącz wszystkie", "Włącz wszystko"}'
+      ↪︎Find: First Match
