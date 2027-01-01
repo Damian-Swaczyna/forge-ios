@@ -1,6 +1,23 @@
-# FORGE 0.10: Apple Zdrowie przez Skróty
+# FORGE 0.10: Apple Zdrowie, wybór treningu i codzienne skróty
 
-Zawiera wszystko z 0.9. Baza danych się nie zmieniła (V6).
+Zawiera wszystko z 0.9. Baza danych się nie zmieniła (V6). Zestawy posiłków i lżejszy tydzień są w ustawieniach, więc trafiają też do kopii.
+
+## Nowe funkcje
+
+- **Wybór treningu:** na Treningu i na Starcie są wszystkie dni planu, a nie tylko następny. Jedno dotknięcie pokazuje inny dzień, drugie go zaczyna. Ostatnia propozycja, „Zaległe mięśnie”, to ćwiczenia na partie z najmniejszą pracą w ostatnich 7 dniach, także bez planu. Bez planu albo z jednym dniem jest przycisk do gotowych planów.
+- **Widżet** na ekran główny (mały i średni) i na ekran blokady: następny trening i tydzień. Dotknięcie otwiera Trening. Nie ma w nim wagi, jedzenia ani danych o zdrowiu. Gdy FORGE ma blokadę, widżet nie pokazuje ćwiczeń.
+- **Zestawy posiłków:** zakładka przy posiłku zapisuje go jako „Moje śniadanie”. Potem jedno dotknięcie w Diecie dodaje całość, a „Cofnij” ją usuwa.
+- **Lżejszy tydzień:** FORGE proponuje go, gdy od 6 tygodni nie było przerwy, a co najmniej połowa ocenionych ćwiczeń (minimum 2) nie rośnie. Przez 7 dni te same ciężary i połowa serii. Plan się nie zmienia.
+- **Podsumowanie miesiąca** w Postępach: co urosło, co stoi i jedna rzecz do poprawy.
+
+## Spokojniejszy wygląd
+
+- **Start:** wskazówka tygodnia to jedna linia, rozwija się dotknięciem.
+- **Trening:** dzisiejszy trening na górze, pod nim cztery małe przyciski w jednym rzędzie i historia.
+- **Postępy:** najpierw zdanie o tym, co się zmieniło. Okres wykresów jest w prawym górnym rogu.
+- **Dieta:** makroskładniki raz. Z celami są trzy paski, bez celów jeden pasek z proporcjami.
+
+## Apple Zdrowie przez Skróty
 
 Darmowe konto Apple może podpisać FORGE bez dostępu do Zdrowia. Aplikacja Skróty ma własny dostęp, więc może przynieść dane za FORGE.
 
@@ -13,4 +30,4 @@ Darmowe konto Apple może podpisać FORGE bez dostępu do Zdrowia. Aplikacja Skr
 
 Skrót powstaje w `tools/skrot/build.py`, a podpisuje go praca `skrot` na Macu.
 
-**NIEZWERYFIKOWANE** na prawdziwym iPhonie: sam skrót (symulator go nie sprawdza), nazwy danych i jednostki w polskim iOS, fazy snu.
+**NIEZWERYFIKOWANE** na prawdziwym iPhonie: sam skrót (symulator go nie sprawdza), nazwy danych i jednostki w polskim iOS, fazy snu. Także widżet: Sideloadly z darmowym kontem może nie dać mu wspólnego miejsca na dane. Wtedy widżet tylko otwiera FORGE.

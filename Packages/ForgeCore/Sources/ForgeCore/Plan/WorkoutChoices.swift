@@ -11,6 +11,12 @@ public struct WorkoutChoice: Hashable, Sendable, Identifiable {
     public var name: String
     public var targets: [PlanTarget]
     public var isNext: Bool
+    public init(source: Source, name: String, targets: [PlanTarget], isNext: Bool) {
+        self.source = source
+        self.name = name
+        self.targets = targets
+        self.isNext = isNext
+    }
     public var id: String {
         switch source {
         case .plan(let id): id.uuidString
