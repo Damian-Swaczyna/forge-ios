@@ -1018,9 +1018,16 @@ final class ForgeUITests: XCTestCase {
         shot("160-share")
         let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts"), springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         // The share sheet needs a while before it takes a tap.
-        for n in 0..<6 where shortcuts.state != .runningForeground {
+        for n in 0..<9 where shortcuts.state != .runningForeground {
             sleep(3)
             // The sheet belongs to another process, and a tap on its element sometimes goes nowhere. Its place always works.
+            let isOpen = [app, springboard].contains { $0.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Skróty', 'Shortcuts'}")).firstMatch.exists }
+            shot("160-share-\(n)")
+            if !isOpen {
+                // On a slow Mac the first tap can get lost.
+                if add.exists, add.isHittable { add.tap() }
+                continue
+            }
             if n % 2 == 0 {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.745)).tap()
                 if shortcuts.wait(for: .runningForeground, timeout: 8) { break }

@@ -42,7 +42,6 @@ struct TrainingView: View {
                 } else {
                     Button(action: open) { Label("Wróć do treningu", systemImage: "play.fill") }.buttonStyle(.forgePrimary)
                 }
-                LighterWeekCard()
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: Space.s) {
                     NavigationLink { ExerciseLibraryView() } label: { ShortcutTile(title: "Ćwiczenia", icon: "list.bullet") }.accessibilityLabel("Ćwiczenia")
@@ -51,6 +50,8 @@ struct TrainingView: View {
                     NavigationLink { AssistantView() } label: { ShortcutTile(title: "Asystent", icon: "text.bubble") }.accessibilityLabel("Zapytaj asystenta")
                 }
                 .buttonStyle(.plain)
+
+                LighterWeekCard()
 
                 SectionTitle(title: "Historia", detail: history.isEmpty ? nil : Plural.workouts(history.count)).padding(.top, Space.s)
                 if history.isEmpty {

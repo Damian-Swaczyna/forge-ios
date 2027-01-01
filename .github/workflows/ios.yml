@@ -49,6 +49,9 @@ jobs:
               # A test outside the parts runs only when it is asked for.
               extra = sorted(names - set(" ".join(parts).split()))
               parts = [" ".join(t for t in p.split() if t in names) for p in parts] + extra
+          # [also testC] adds tests to all the others.
+          also = re.search(r"\[also ([A-Za-z ]+)\]", os.environ["MESSAGE"] or "")
+          if also: parts += also[1].split()
           print("tests=" + json.dumps([p for p in parts if p]))
           PY
   app:
