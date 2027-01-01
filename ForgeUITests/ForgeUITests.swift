@@ -20,6 +20,13 @@ final class ForgeUITests: XCTestCase {
         field.typeText(text)
     }
 
+    /// Scrolls down to something. A lazy list only knows what is near the screen.
+    private func reach(_ element: XCUIElement, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        _ = element.waitForExistence(timeout: 3)
+        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(element.exists, "Not found: \(element)", file: file, line: line)
+    }
+
     private func shot(_ name: String) {
         // While a film runs, a still pause instead: a screenshot freezes the picture.
         if ProcessInfo.processInfo.environment["FILM"] != nil { sleep(3); return }
@@ -83,7 +90,8 @@ final class ForgeUITests: XCTestCase {
         app.terminate()
         app = launch()
         app.tabBars.buttons["Trening"].tap()
-        XCTAssertTrue(app.staticTexts["1 trening"].waitForExistence(timeout: 10), "The workout must survive a relaunch")
+        reach(app.staticTexts["1 trening"], app)
+        XCTAssertTrue(app.staticTexts["1 trening"].exists, "The workout must survive a relaunch")
     }
 
     /// The light effects of 0.7.0: they must not cover or block anything, and one switch turns them off.
@@ -305,8 +313,7 @@ final class ForgeUITests: XCTestCase {
         // A past workout of the sample has everything to compare with.
         app.tabBars.buttons["Trening"].tap()
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Nogi'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        reach(row, app)
         row.tap()
         let summary = app.staticTexts["reviewSummary"].firstMatch
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
@@ -356,6 +363,7 @@ final class ForgeUITests: XCTestCase {
 
         // From the library to the reason in one tap more.
         app.tabBars.buttons["Trening"].tap()
+        reach(app.buttons["Ćwiczenia"].firstMatch, app)
         app.buttons["Ćwiczenia"].firstMatch.tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
@@ -397,6 +405,7 @@ final class ForgeUITests: XCTestCase {
         shot("120-gym")
 
         app.tabBars.buttons["Trening"].tap()
+        reach(app.buttons["Plan treningowy"].firstMatch, app)
         app.buttons["Plan treningowy"].firstMatch.tap()
         app.buttons["readyPlans"].tap()
         XCTAssertTrue(app.buttons["readyPlan"].firstMatch.waitForExistence(timeout: 5))
@@ -411,6 +420,7 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Maszyny B"].waitForExistence(timeout: 5), "The days are in the user's plan")
         app.navigationBars.buttons.firstMatch.tap()
 
+        reach(app.buttons["Rozpocznij trening"], app)
         app.buttons["Rozpocznij trening"].tap()
         app.buttons["Dodaj ćwiczenie"].tap()
         XCTAssertTrue(app.staticTexts["Ostatnio robione"].waitForExistence(timeout: 10))
@@ -579,20 +589,20 @@ final class ForgeUITests: XCTestCase {
         let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestActivity")
         app.tabBars.buttons["Trening"].tap()
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Nogi'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 20))
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        reach(row, app)
         row.tap()
         app.buttons["Opcje treningu"].tap()
         app.buttons["Dodaj do planu jako dzień"].tap()
         XCTAssertTrue(app.alerts["Dodano do planu"].waitForExistence(timeout: 5))
         app.alerts.buttons["OK"].tap()
         app.navigationBars.buttons.firstMatch.tap()
-        app.swipeDown()
+        for _ in 0..<3 { app.swipeDown() }
         let start = app.buttons["startPlanDay"]
         XCTAssertTrue(start.waitForExistence(timeout: 5), "The next day of the plan must be offered")
         sleep(1)
         shot("60-next-day")
 
+        reach(app.buttons["Plan treningowy"], app)
         app.buttons["Plan treningowy"].tap()
         app.buttons["Dodaj dzień"].tap()
         app.buttons["Dodaj ćwiczenie"].tap()
@@ -610,7 +620,10 @@ final class ForgeUITests: XCTestCase {
         shot("62-plan")
         app.navigationBars.buttons.firstMatch.tap()
 
+        for _ in 0..<2 { app.swipeDown() }
         XCTAssertTrue(start.waitForExistence(timeout: 5))
+        // The other day is there too, and one tap shows it.
+        XCTAssertGreaterThanOrEqual(app.buttons.matching(identifier: "workoutChoice").count, 2)
         start.tap()
         let reps = app.textFields["reps"].firstMatch
         XCTAssertTrue(reps.waitForExistence(timeout: 5))
@@ -649,6 +662,7 @@ final class ForgeUITests: XCTestCase {
         shot("30-large-home")
         app.tabBars.buttons["Trening"].tap()
         shot("31-large-training")
+        reach(app.buttons["Rozpocznij trening"], app)
         app.buttons["Rozpocznij trening"].tap()
         app.buttons["Dodaj ćwiczenie"].tap()
         let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Brzuszki'")).firstMatch
@@ -675,6 +689,7 @@ final class ForgeUITests: XCTestCase {
 
         app.tabBars.buttons["Trening"].tap()
         shot("12-training")
+        reach(app.buttons["Mapa mięśni"].firstMatch, app)
         app.buttons["Mapa mięśni"].firstMatch.tap()
         app.buttons["Poprzedni tydzień"].tap()
         sleep(1)
@@ -715,6 +730,7 @@ final class ForgeUITests: XCTestCase {
         let app = launch("-forgeTestReset", "-forgeTestSample")
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Trening"].tap()
+        reach(app.buttons["Zapytaj asystenta"], app)
         app.buttons["Zapytaj asystenta"].tap()
         let neglected = app.buttons["ask-neglected"]
         XCTAssertTrue(neglected.waitForExistence(timeout: 10))
@@ -744,6 +760,7 @@ final class ForgeUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
 
+        reach(app.buttons["Mapa mięśni"].firstMatch, app)
         app.buttons["Mapa mięśni"].firstMatch.tap()
         app.buttons["Dni od pracy"].tap()
         XCTAssertTrue(app.staticTexts["Dni od ostatniej pracy"].waitForExistence(timeout: 5))
@@ -760,9 +777,10 @@ final class ForgeUITests: XCTestCase {
         sleep(1)
         shot("68-past-workout")
         app.buttons["Anuluj"].tap()
-        XCTAssertTrue(app.buttons["Rozpocznij trening"].waitForExistence(timeout: 5))
+        reach(app.buttons["Rozpocznij trening"], app)
         sleep(1)
 
+        reach(app.buttons["Rozpocznij trening"], app)
         app.buttons["Rozpocznij trening"].tap()
         app.buttons["Dodaj ćwiczenie"].tap()
         let search = app.searchFields.firstMatch
@@ -785,6 +803,7 @@ final class ForgeUITests: XCTestCase {
     func testExerciseAnimation() {
         let app = launch("-forgeTestReset", "-forgeTestSample")
         app.tabBars.buttons["Trening"].tap()
+        reach(app.buttons["Ćwiczenia"].firstMatch, app)
         app.buttons["Ćwiczenia"].firstMatch.tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10))
@@ -883,6 +902,7 @@ final class ForgeUITests: XCTestCase {
     func testExerciseNames() {
         let app = launch("-forgeTestReset", "-forgeTestSample")
         app.tabBars.buttons["Trening"].tap()
+        reach(app.buttons["Ćwiczenia"], app)
         app.buttons["Ćwiczenia"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10))
@@ -905,6 +925,7 @@ final class ForgeUITests: XCTestCase {
     func testAnalysisAndPhotos() {
         let app = launch("-forgeTestReset", "-forgeTestSample")
         app.tabBars.buttons["Trening"].tap()
+        reach(app.buttons.matching(NSPredicate(format: "label CONTAINS 'serii'")).firstMatch, app)
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'serii'")).firstMatch.tap()
         let advice = app.staticTexts["Zalecenia"]
         XCTAssertTrue(app.scrollViews.firstMatch.waitForExistence(timeout: 5))
@@ -1091,7 +1112,7 @@ final class ForgeUITests: XCTestCase {
 
         app.tabBars.buttons["Trening"].tap()
         let run = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bieg'"))
-        XCTAssertTrue(run.firstMatch.waitForExistence(timeout: 5))
+        reach(run.firstMatch, app)
         XCTAssertEqual(run.count, 1, "The second recording of the run must be hidden")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trening siłowy'")).firstMatch.exists, "The strength recording belongs to a FORGE workout")
         shot("44-health-history")
@@ -1101,6 +1122,7 @@ final class ForgeUITests: XCTestCase {
         shot("45-health-run")
         app.navigationBars.buttons.firstMatch.tap()
 
+        reach(app.buttons.matching(NSPredicate(format: "label CONTAINS 'serii'")).firstMatch, app)
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'serii'")).firstMatch.tap()
         XCTAssertTrue(app.scrollViews.firstMatch.waitForExistence(timeout: 5))
         app.swipeUp()
@@ -1113,7 +1135,8 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Kroki"].waitForExistence(timeout: 5))
         sleep(1)
         shot("47-health-activity")
-        app.buttons["30D"].tap()
+        app.buttons["chartRange"].tap()
+        app.buttons["30 dni"].tap()
         app.swipeUp()
         sleep(1)
         shot("48-health-activity-month")
@@ -1310,5 +1333,110 @@ final class ForgeUITests: XCTestCase {
         let allow = app.buttons.matching(NSPredicate(format: "identifier == 'UIA.Health.Allow.Button' OR label IN {'Allow', 'Pozwól', 'Pozwalaj'}")).firstMatch
         XCTAssertTrue(allow.waitForExistence(timeout: 5), app.debugDescription)
         allow.tap()
+    }
+
+    /// What everybody meets every day: the choice of a workout, one line of advice, food sets, the month and the lighter week.
+    func testEveryday() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestLighter")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        sleep(2)
+        shot("170-home")
+        let tip = app.buttons["weeklyTip"]
+        if tip.waitForExistence(timeout: 5) {
+            tip.tap()
+            sleep(1)
+            shot("171-home-tip")
+        }
+
+        // Without a plan there is one offer and the way to ready plans. With it, every day can be chosen.
+        app.tabBars.buttons["Trening"].tap()
+        sleep(2)
+        shot("172-training-no-plan")
+        reach(app.buttons["moreWorkouts"], app)
+        app.buttons["moreWorkouts"].tap()
+        app.buttons["readyPlan"].firstMatch.tap()
+        let add = app.buttons["addReadyPlan"]
+        reach(add, app)
+        add.tap()
+        for _ in 0..<2 { app.swipeDown() }
+        let choices = app.buttons.matching(identifier: "workoutChoice")
+        XCTAssertTrue(choices.element(boundBy: 2).waitForExistence(timeout: 5), "Two days and the gaps")
+        sleep(1)
+        shot("173-training-choice")
+        let other = choices.element(boundBy: 1), name = other.label
+        other.tap()
+        sleep(1)
+        shot("174-training-other")
+        XCTAssertEqual(app.buttons["startPlanDay"].label, "Zacznij: \(name)")
+        app.buttons["startPlanDay"].tap()
+        XCTAssertTrue(app.textFields["reps"].firstMatch.waitForExistence(timeout: 10))
+        // The plan says 3 sets, a lighter week makes 2 of them.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Plan: 2 ×'")).firstMatch.exists)
+        shot("175-lighter-workout")
+        app.buttons["Zwiń trening"].tap()
+
+        app.tabBars.buttons["Postępy"].tap()
+        sleep(2)
+        shot("176-progress")
+        app.buttons["monthSummary"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["improvement"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("177-month")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.tabBars.buttons["Dieta"].tap()
+        sleep(1)
+        shot("178-diet")
+        let save = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'jako zestaw'")).firstMatch
+        reach(save, app)
+        save.tap()
+        XCTAssertTrue(app.alerts.buttons["Zapisz"].waitForExistence(timeout: 5))
+        shot("179-food-set-name")
+        app.alerts.buttons["Zapisz"].tap()
+        let set = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dodaj zestaw'")).firstMatch
+        reach(set, app)
+        set.tap()
+        XCTAssertTrue(app.buttons["undo"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("180-food-set-added")
+        app.buttons["undo"].tap()
+    }
+
+    /// Puts the widget on the home screen of the simulator. Only run when asked for, because it depends on iOS itself.
+    func testWidget() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        sleep(3)
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2)
+        sleep(1)
+        shot("190-edit")
+        for label in ["Edytuj", "Edit"] where board.buttons[label].exists { board.buttons[label].tap(); break }
+        sleep(1)
+        for label in ["Dodaj widżet", "Add Widget"] where board.buttons[label].exists { board.buttons[label].tap(); break }
+        sleep(2)
+        shot("191-gallery")
+        let search = board.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("FORGE")
+        sleep(2)
+        shot("192-search")
+        let found = board.cells.matching(NSPredicate(format: "label CONTAINS 'FORGE'")).firstMatch
+        (found.exists ? found : board.staticTexts["FORGE"].firstMatch).tap()
+        sleep(3)
+        shot("193-small")
+        board.swipeLeft()
+        sleep(2)
+        shot("194-medium")
+        let add = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Dodaj widżet' OR label CONTAINS 'Add Widget'")).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        sleep(3)
+        XCUIDevice.shared.press(.home)
+        sleep(6)
+        shot("195-on-home")
     }
 }

@@ -13,6 +13,7 @@ import ForgeCore
 ///   -forgeTestGoal       set the weekly goal so that the next workout reaches it
 ///   -forgeTestLock       a stand-in for Face ID: refuses every first try, accepts the second
 ///   -forgeTestMore       a lift that stands still, a second machine and two friends in the crew
+///   -forgeTestLighter    a lighter week that has just started
 ///   -forgeTestCamera     a grey picture instead of the camera; a tap on it reads a code
 ///   -forgeTestImport     a Strong file instead of the file picker
 ///   -forgeTestHealth     write sample data to the simulator's Apple Health when it is connected
@@ -49,6 +50,7 @@ enum UITestSupport {
                 $0.lastBackup = .now
                 $0.theme = arguments.contains("-forgeTestLight") ? .light : .dark
             }
+            if arguments.contains("-forgeTestLighter") { settings.update { $0.lighterWeek = .now } }
             if arguments.contains("-forgeTestMore") { try addMore(container.mainContext, settings) }
             services.workouts.rebuildHistory()
         }

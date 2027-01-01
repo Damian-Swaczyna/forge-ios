@@ -105,7 +105,9 @@ final class WorkoutStore {
             copy.variant = item.variant
             context.insert(copy)
             workout.items = (workout.items ?? []) + [copy]
-            for (n, set) in item.orderedSets.filter(\.isCompleted).enumerated() {
+            let done = item.orderedSets.filter(\.isCompleted), warmUps = done.filter(\.isWarmup), working = done.filter { !$0.isWarmup }
+            let kept = settings.isLighterWeek() && copy.kind != .cardio ? warmUps + working.prefix(LighterWeek.sets(working.count)) : done
+            for (n, set) in kept.enumerated() {
                 insert(WorkoutSet(order: n, weightKg: set.weightKg, reps: set.reps, seconds: set.seconds, isWarmup: set.isWarmup, distanceMeters: set.distanceMeters), into: copy)
             }
         }
@@ -119,7 +121,8 @@ final class WorkoutStore {
         if let active { return active }
         let library = Dictionary(((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).map { ($0.slug, $0) }, uniquingKeysWith: { a, _ in a })
         // An exercise that is gone from the library can't be done, so it doesn't count as skipped either.
-        let targets = day.orderedItems.map(\.target).filter { library[$0.exerciseID] != nil }
+        var targets = day.orderedItems.map(\.target).filter { library[$0.exerciseID] != nil }
+        if settings.isLighterWeek() { for index in targets.indices where targets[index].kind != .cardio { targets[index].sets = LighterWeek.sets(targets[index].sets) } }
         let workout = start(name: day.name, exercises: targets.compactMap { library[$0.exerciseID] })
         for (item, target) in zip(workout.orderedItems, targets) {
             while item.orderedSets.count < target.sets { addSet(to: item) }
@@ -128,6 +131,21 @@ final class WorkoutStore {
         let record = PlannedSession(dayID: day.id, dayName: day.name, targets: targets)
         context.insert(PlanSession(workoutID: workout.id, record))
         planned[workout.id] = record
+        save()
+        return workout
+    }
+
+    /// Starts one of the offered workouts that isn't a day of the plan.
+    @discardableResult
+    func start(_ choice: WorkoutChoice) -> Workout {
+        if let active { return active }
+        let library = Dictionary(((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).map { ($0.slug, $0) }, uniquingKeysWith: { a, _ in a })
+        let workout = start(name: choice.name, exercises: choice.targets.compactMap { library[$0.exerciseID] })
+        for item in workout.orderedItems where item.kind != .cardio {
+            let wanted = settings.isLighterWeek() ? LighterWeek.sets(3) : 3
+            while item.orderedSets.count < wanted { addSet(to: item) }
+            while item.orderedSets.count > wanted, let last = item.orderedSets.last { delete(last) }
+        }
         save()
         return workout
     }
@@ -676,6 +694,8 @@ final class WorkoutStore {
         let goal = (workout?.id ?? session?.id).flatMap { planned[$0]?.targets.first { $0.exerciseID == slug } }, range = goal.flatMap { $0.kind.usesReps ? $0.range : nil }
         let calendar = Calendar.current
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: workout?.startedAt ?? .now)).day
+        // In a lighter week the workout repeats the last weights. What comes after the workout is for the time after it.
+        if workout != nil, settings.isLighterWeek() { return Coach.repeating(last) }
         return Coach.nextStep(for: last, previous: earlier.first, unit: settings.values.weightUnit, daysSince: days, range: range, history: Array(earlier),
                               machineStep: settings.values.weightSteps[WeightSteps.key(slug, last.variant)])
     }

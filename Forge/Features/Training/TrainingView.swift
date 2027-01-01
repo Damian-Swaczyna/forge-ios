@@ -10,6 +10,8 @@ struct TrainingView: View {
     @Query(filter: #Predicate<HealthWorkout> { $0.sessionID == nil && !$0.isDuplicate }) private var imported: [HealthWorkout]
 
     @Environment(HealthSync.self) private var health
+    @Environment(AgentStore.self) private var agent
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var past: Workout?
     @State private var discarded: Workout?
 
@@ -34,22 +36,21 @@ struct TrainingView: View {
         let history = history
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.l) {
-                Button {
-                    store.start()
-                    router.isWorkoutOpen = true
-                } label: { Label(store.active == nil ? "Rozpocznij trening" : "Wróć do treningu", systemImage: "play.fill") }
-                    .buttonStyle(.forgePrimary)
-
-                NextPlanDayCard()
-
-                HStack(spacing: Space.m) {
-                    NavigationLink { ExerciseLibraryView() } label: { Label("Ćwiczenia", systemImage: "list.bullet") }.buttonStyle(.forgeSecondary)
-                    NavigationLink { WeeklyMusclesView() } label: { Label("Mapa mięśni", systemImage: "figure.stand") }.buttonStyle(.forgeSecondary)
+                if store.active == nil {
+                    NextPlanDayCard()
+                    Button(action: open) { Label("Pusty trening", systemImage: "plus") }.buttonStyle(.forgeSecondary).accessibilityIdentifier("Rozpocznij trening")
+                } else {
+                    Button(action: open) { Label("Wróć do treningu", systemImage: "play.fill") }.buttonStyle(.forgePrimary)
                 }
+                LighterWeekCard()
 
-                NavigationLink { PlanView() } label: { Label("Plan treningowy", systemImage: "calendar") }.buttonStyle(.forgeSecondary)
-
-                NavigationLink { AssistantView() } label: { Label("Zapytaj asystenta", systemImage: "text.bubble") }.buttonStyle(.forgeSecondary)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: Space.s) {
+                    NavigationLink { ExerciseLibraryView() } label: { ShortcutTile(title: "Ćwiczenia", icon: "list.bullet") }.accessibilityLabel("Ćwiczenia")
+                    NavigationLink { WeeklyMusclesView() } label: { ShortcutTile(title: "Mapa", icon: "figure.stand") }.accessibilityLabel("Mapa mięśni")
+                    NavigationLink { PlanView() } label: { ShortcutTile(title: "Plan", icon: "calendar") }.accessibilityLabel("Plan treningowy")
+                    NavigationLink { AssistantView() } label: { ShortcutTile(title: "Asystent", icon: "text.bubble") }.accessibilityLabel("Zapytaj asystenta")
+                }
+                .buttonStyle(.plain)
 
                 SectionTitle(title: "Historia", detail: history.isEmpty ? nil : Plural.workouts(history.count)).padding(.top, Space.s)
                 if history.isEmpty {
@@ -68,6 +69,8 @@ struct TrainingView: View {
         }
         .forgeScreen()
         .navigationTitle("Trening")
+        // The choices and the lighter week look at everything up to the last workout.
+        .task(id: store.sessions.map(\.id)) { await agent.refresh() }
         .toolbar { Button("Dodaj miniony trening", systemImage: "calendar.badge.plus") { past = store.addPast(at: .now) } }
         // Without a single set it was only a try, so nothing stays behind.
         .sheet(item: $past, onDismiss: {
@@ -79,6 +82,27 @@ struct TrainingView: View {
         }
         .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
         .navigationDestination(for: HealthWorkout.self) { HealthWorkoutDetailView(workout: $0) }
+    }
+
+    private func open() {
+        store.start()
+        router.isWorkoutOpen = true
+    }
+}
+
+/// One of the small buttons above the history.
+private struct ShortcutTile: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(.title3).foregroundStyle(Color.forgeAccentText).frame(height: 24)
+            Text(title).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, minHeight: 64)
+        .padding(.horizontal, 4)
+        .background(Color.forgeRaised, in: .rect(cornerRadius: 14))
+        .contentShape(Rectangle())
     }
 }
 

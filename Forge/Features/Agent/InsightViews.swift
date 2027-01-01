@@ -99,24 +99,32 @@ struct ConflictRow: View {
     }
 }
 
-/// At most one tip on the start screen, and none during a workout.
+/// At most one tip on the start screen, and none during a workout. One line until it is tapped.
 struct TipCard: View {
     @Environment(AgentStore.self) private var agent
+    @State private var isOpen = false
     var body: some View {
         if let tip = agent.tip() {
             VStack(alignment: .leading, spacing: Space.m) {
-                NavigationLink { AssistantView() } label: {
-                    HStack {
-                        Text("Wskazówka tygodnia").font(.forgeTitle)
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(Color.forgeSecondary)
+                Button { withAnimation(.snappy) { isOpen.toggle() } } label: {
+                    HStack(spacing: Space.m) {
+                        Image(systemName: isOpen ? "lightbulb" : tip.kind.icon).foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
+                        Text(isOpen ? "Wskazówka tygodnia" : tip.title).font(.subheadline.weight(.semibold)).lineLimit(isOpen ? 2 : 1)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down").font(.footnote).foregroundStyle(Color.forgeSecondary).rotationEffect(.degrees(isOpen ? 180 : 0))
                     }
+                    .frame(minHeight: 28)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                InsightRow(insight: tip)
+                .accessibilityLabel(isOpen ? "Zwiń wskazówkę tygodnia" : "Wskazówka tygodnia: \(tip.title)")
+                .accessibilityIdentifier("weeklyTip")
+                if isOpen {
+                    InsightRow(insight: tip)
+                    NavigationLink { AssistantView() } label: { Label("Zapytaj asystenta", systemImage: "text.bubble") }.buttonStyle(.forgeSecondary)
+                }
             }
-            .forgeCard()
+            .forgeCard(padding: isOpen ? Space.l : Space.m)
             .onAppear { agent.markShown(tip) }
         }
     }

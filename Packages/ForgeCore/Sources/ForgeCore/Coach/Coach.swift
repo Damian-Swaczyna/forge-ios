@@ -220,6 +220,15 @@ public enum Coach {
         }
     }
 
+    /// The last result once more, for a lighter week.
+    public static func repeating(_ exercise: ExerciseRecord) -> NextStep? {
+        let sets = exercise.workingSets, reason = "Lżejszy tydzień: ten sam ciężar, połowa serii."
+        guard !sets.isEmpty, exercise.kind != .cardio else { return nil }
+        if exercise.kind == .timed { return step(exercise, .keep, seconds: sets.map(\.seconds).max() ?? 0, reason) }
+        let top = exercise.kind == .assisted ? sets.map(\.weightKg).min() ?? 0 : sets.map(\.weightKg).max() ?? 0
+        return step(exercise, .keep, weight: top, reps: sets.filter { $0.weightKg == top }.map(\.reps).max() ?? 0, reason)
+    }
+
     private static func stepAfterBreak(_ e: ExerciseRecord, _ sets: [SetRecord], days: Int, _ unit: WeightUnit, _ own: Double?, _ chosen: Double?) -> NextStep {
         let isLong = days > veryLongBreak
         let reason = "Ostatni raz \(Plural.text(days, "dzień", "dni", "dni")) temu. " + (isLong ? "Zacznij lżej i sprawdź, jak idzie, zanim znów zwiększysz trudność." : "Najpierw powtórz ostatni wynik, a dopiero potem go popraw.")

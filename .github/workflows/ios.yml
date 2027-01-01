@@ -40,7 +40,8 @@ jobs:
                    "testScreensWithSampleData testAppleHealth testBackup testAppLock",
                    "testExerciseAnimation testFoodLookup testExerciseNames testAnalysisAndPhotos testWorkoutSafety",
                    "testLightEffects testCardio testCardioTimer testEasierWorkout testLiftGoal",
-                   "testProgressHelp testGymPlatesAndPlans testImportHistory testScannerFrame testMotion testHealthShortcut"]
+                   "testProgressHelp testGymPlatesAndPlans testImportHistory testScannerFrame testMotion testHealthShortcut",
+                   "testEveryday"]
           # [only testA testB] in the commit message limits the UI tests to those. The unit tests always run.
           only = re.search(r"\[only ([A-Za-z ]+)\]", os.environ["MESSAGE"] or "")
           if only:
@@ -166,7 +167,7 @@ jobs:
           # An ad-hoc signature carries the HealthKit entitlement, so that Sideloadly can ask Apple for it.
           # The countdown on the lock screen is an extension with a signature of its own. FORGE-basic.ipa goes without it, in case signing it fails.
           # The others: signing with a free Apple account can fail on a watch app, so the usual one is for the iPhone only.
-          codesign -f -s - out/Payload/Forge.app/PlugIns/ForgeWidgets.appex
+          codesign -f -s - --entitlements Config/ForgeWidgets.entitlements out/Payload/Forge.app/PlugIns/ForgeWidgets.appex
           codesign -f -s - --entitlements Config/ForgeWatch.entitlements out/Payload/Forge.app/Watch/ForgeWatch.app
           codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
           (cd out && zip -qry FORGE-watch.ipa Payload)

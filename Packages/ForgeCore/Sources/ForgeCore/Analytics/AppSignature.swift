@@ -4,12 +4,12 @@ import Foundation
 /// An app from the App Store has no such file, and then nothing is shown.
 public enum AppSignature {
     /// Reads the end date out of `embedded.mobileprovision`: a property list wrapped in a signature.
-    public static func expiration(in profile: Data) -> Date? {
+    public static func expiration(in profile: Data) -> Date? { list(in: profile)?["ExpirationDate"] as? Date }
+
+    static func list(in profile: Data) -> [String: Any]? {
         guard let start = profile.range(of: Data("<?xml".utf8)),
-              let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound..<profile.endIndex),
-              let list = try? PropertyListSerialization.propertyList(from: Data(profile[start.lowerBound..<end.upperBound]), format: nil) as? [String: Any]
-        else { return nil }
-        return list["ExpirationDate"] as? Date
+              let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound..<profile.endIndex) else { return nil }
+        return try? PropertyListSerialization.propertyList(from: Data(profile[start.lowerBound..<end.upperBound]), format: nil) as? [String: Any]
     }
 
     /// A day before the end, but never at night: the evening before instead. Nil when that moment has passed.

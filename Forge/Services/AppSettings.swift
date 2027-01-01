@@ -152,6 +152,12 @@ final class AppSettings {
         /// A random number that stands for this user in those files.
         var crewID: UUID?
         var crewName = ""
+        /// Food that is added with one tap.
+        var foodSets: [FoodSet] = []
+        /// When the running or the last lighter week started.
+        var lighterWeek: Date?
+        /// "Nie teraz" keeps the offer away until then.
+        var lighterWeekSnoozed: Date?
     }
 
     private(set) var values: Values
@@ -197,6 +203,7 @@ final class AppSettings {
         (copy.locksApp, copy.lockDelay, copy.coversApp) = (false, 0, true)
         copy.backupSnoozedUntil = nil
         copy.cardioTimer = nil
+        copy.lighterWeekSnoozed = nil
         copy.decisions.removeAll(where: \.dependsOnAppleHealth)
         return try? JSONEncoder().encode(copy)
     }
@@ -231,6 +238,9 @@ final class AppSettings {
             for week in old.crew { _ = Crew.add(week, to: &$0.crew) }
             $0.crewID = old.crewID ?? $0.crewID
             if !old.crewName.isEmpty { $0.crewName = old.crewName }
+            for set in old.foodSets { FoodSet.add(set, to: &$0.foodSets) }
+            $0.lighterWeek = old.lighterWeek ?? $0.lighterWeek
+            $0.lighterWeekSnoozed = old.lighterWeekSnoozed
             let known = Set($0.decisions.map(\.id))
             $0.decisions += old.decisions.filter { !known.contains($0.id) }
         }
@@ -243,6 +253,8 @@ final class AppSettings {
     var highlighter: MuscleHighlighter {
         MuscleHighlighter(primaryIntensity: values.primaryIntensity, secondaryIntensity: values.secondaryIntensity)
     }
+
+    func isLighterWeek(now: Date = .now) -> Bool { LighterWeek.isActive(start: values.lighterWeek, now: now) }
 
     // MARK: Gym
 

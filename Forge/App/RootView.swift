@@ -28,6 +28,7 @@ struct RootView: View {
     @Environment(AppRouter.self) private var router
     @Environment(HealthSync.self) private var health
     @Environment(AppLock.self) private var lock
+    @Environment(AgentStore.self) private var agent
     @Environment(\.scenePhase) private var phase
     @Environment(\.modelContext) private var context
     @Environment(\.notifications) private var notifications
@@ -64,7 +65,11 @@ struct RootView: View {
         } message: { Text(store.errorMessage ?? "") }
         // A crew file that was opened from a message.
         .onOpenURL { link in
-            if link.isFileURL { crewMessage = settings.addCrew(file: link) } else { Task { await health.receive(link) } }
+            if link.isFileURL { crewMessage = settings.addCrew(file: link) } else if link.host() == "trening" {
+                // From the widget. A running workout is opened at once.
+                router.tab = .training
+                if store.active != nil { router.isWorkoutOpen = true }
+            } else { Task { await health.receive(link) } }
         }
         .alert("Ekipa", isPresented: Binding(get: { crewMessage != nil }, set: { if !$0 { crewMessage = nil } })) { Button("OK") {} } message: { Text(crewMessage ?? "") }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in router.refreshDay() }
@@ -76,12 +81,17 @@ struct RootView: View {
             guard let notifications else { return }
             SupplementStore(context: context, notifications: notifications).syncReminders()
         }
+        // On the way out everything is known that was changed in the meantime, also the plan.
+        .onChange(of: phase, initial: true) { _, new in if new != .inactive { updateWidget() } }
         .onChange(of: store.sessions.map(\.id)) {
+            updateWidget()
             health.reconcile()
             // A Watch workout for the session that was just saved may already be in Apple Health.
             Task { await health.sync() }
         }
     }
+
+    private func updateWidget() { WidgetLink.update(workouts: store, settings: settings, snapshot: agent.snapshot) }
 
     /// Everything that moves the reminder about a backup.
     private struct BackupPlan: Hashable {

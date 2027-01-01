@@ -5,10 +5,13 @@ import WidgetKit
 
 @main
 struct ForgeWidgets: WidgetBundle {
-    var body: some Widget { RestWidget() }
+    var body: some Widget {
+        WeekWidget()
+        RestWidget()
+    }
 }
 
-private extension Color {
+extension Color {
     // The lime and graphite of the app's dark theme.
     static let accent = Color(red: 198 / 255, green: 241 / 255, blue: 53 / 255)
     static let card = Color(red: 23 / 255, green: 25 / 255, blue: 28 / 255)

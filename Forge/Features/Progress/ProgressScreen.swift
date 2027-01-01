@@ -13,12 +13,8 @@ struct ProgressScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
+                HeadlineCard()
                 Picker("Widok", selection: $page) { ForEach(Page.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Space.s) {
-                        ForEach(TimeRange.allCases) { r in Chip(title: r.rawValue, isOn: r == range) { withAnimation(.snappy) { range = r } } }
-                    }
-                }
                 switch page {
                 case .body: BodyProgress(range: range)
                 case .strength: StrengthProgress(range: range)
@@ -31,6 +27,57 @@ struct ProgressScreen: View {
         }
         .forgeScreen()
         .navigationTitle("Postępy")
+        .toolbar {
+            Menu {
+                Picker("Okres", selection: $range.animation(.snappy)) { ForEach(TimeRange.allCases) { Text($0.name).tag($0) } }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(range.name)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline.weight(.medium))
+            }
+            .tint(Color.forgeAccentText)
+            .accessibilityLabel("Okres wykresów: \(range.name)")
+            .accessibilityIdentifier("chartRange")
+        }
+    }
+}
+
+extension TimeRange {
+    var name: String {
+        switch self {
+        case .week: "7 dni"
+        case .month: "30 dni"
+        case .quarter: "90 dni"
+        case .halfYear: "6 miesięcy"
+        case .year: "Rok"
+        case .all: "Całość"
+        }
+    }
+}
+
+/// What changed, in one sentence. A tap opens the month.
+private struct HeadlineCard: View {
+    @Environment(AgentStore.self) private var agent
+    @Environment(WorkoutStore.self) private var store
+    var body: some View {
+        GrowingLink { MonthSummaryView() } label: {
+            VStack(alignment: .leading, spacing: Space.s) {
+                HStack {
+                    Text("Ostatnie tygodnie").font(.forgeLabel).foregroundStyle(Color.forgeAccentText)
+                    Spacer()
+                    Text("Podsumowanie miesiąca").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                    Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                }
+                Text(agent.snapshot.map(ProgressHeadline.text) ?? " ").font(.title3.weight(.semibold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+            .forgeCard()
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .accessibilityIdentifier("monthSummary")
+        .task(id: store.sessions.map(\.id)) { await agent.refresh() }
     }
 }
 

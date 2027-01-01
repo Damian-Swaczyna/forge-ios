@@ -73,6 +73,11 @@ public enum AgentAnswers {
 
     static func nextWorkout(_ s: AgentSnapshot) -> AgentAnswer {
         if let day = TrainingPlanner.nextDay(s.plan, sessions: s.sessions, planned: s.planned) { return planned(day, s) }
+        return missingWork(s)
+    }
+
+    /// Exercises for the muscles with the least work in the last seven days, whatever the plan says.
+    public static func missingWork(_ s: AgentSnapshot) -> AgentAnswer {
         guard let last = s.sessions.first else {
             return AgentAnswer(title: "", summary: "Nie mam jeszcze żadnego treningu, więc nie ma z czego zaplanować następnego.", missing: ["pierwszy zapisany trening"], isAnswered: false)
         }

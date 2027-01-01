@@ -2,39 +2,98 @@ import SwiftUI
 import SwiftData
 import ForgeCore
 
-/// The next day of the plan on the training screen. Without a plan it isn't there.
+/// What to train today: every day of the plan and a workout for the muscles that got little work. The next day is chosen first, one tap shows another.
 struct NextPlanDayCard: View {
     @Query(sort: \PlanDay.order) private var days: [PlanDay]
     @Environment(WorkoutStore.self) private var store
     @Environment(AppRouter.self) private var router
+    @Environment(AgentStore.self) private var agent
+    @Environment(AppSettings.self) private var settings
+    @State private var chosen: String?
+    @State private var showsReady = false
 
     var body: some View {
-        let next = TrainingPlanner.nextDay(days.map(\.record), sessions: store.sessions, planned: store.planned)
-        if store.active == nil, let next, let day = days.first(where: { $0.id == next.id }) {
+        if store.active == nil {
+            let choices = WorkoutChoice.all(days.map(\.record), sessions: store.sessions, planned: store.planned, gaps: agent.snapshot.map(AgentAnswers.missingWork))
+            let choice = choices.first { $0.id == chosen } ?? choices.first, isLighter = settings.isLighterWeek()
             VStack(alignment: .leading, spacing: Space.m) {
-                HStack(alignment: .firstTextBaseline) {
+                if let choice {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Następny w planie").font(.forgeLabel).foregroundStyle(Color.forgeAccentText)
-                        Text(day.name).font(.forgeTitle)
+                        Text(caption(choice)).font(.forgeLabel).foregroundStyle(Color.forgeAccentText).contentTransition(.opacity)
+                        Text(choice.name).font(.forgeTitle).contentTransition(.opacity)
                     }
-                    Spacer()
-                    if days.count > 1 {
-                        Menu("Inny dzień") {
-                            ForEach(days.filter { $0.id != day.id && !$0.orderedItems.isEmpty }) { other in Button(other.name) { start(other) } }
+                    if choices.count > 1 {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: Space.s) {
+                                ForEach(choices) { item in
+                                    Chip(title: item.name, isOn: item.id == choice.id) { withAnimation(.snappy) { chosen = item.id } }.accessibilityIdentifier("workoutChoice")
+                                }
+                            }
                         }
-                        .font(.subheadline.weight(.semibold)).tint(Color.forgeAccentText).frame(minHeight: 44)
+                        .scrollClipDisabled()
                     }
+                    PlanTargets(targets: isLighter ? choice.targets.map(lighter) : choice.targets)
+                    if isLighter { Text("Lżejszy tydzień: te same ciężary, połowa serii.").font(.footnote).foregroundStyle(Color.forgeSecondary) }
+                    Button { start(choice) } label: { Label("Zacznij: \(choice.name)", systemImage: "play.fill") }.buttonStyle(.forgePrimary).accessibilityIdentifier("startPlanDay")
                 }
-                PlanTargets(targets: next.targets)
-                Button { start(day) } label: { Label("Zacznij: \(day.name)", systemImage: "play.fill") }.buttonStyle(.forgePrimary).accessibilityIdentifier("startPlanDay")
+                // One day is no choice yet.
+                if days.count < 2 {
+                    if choice == nil {
+                        Text("Nie masz jeszcze planu").font(.forgeTitle)
+                        Text("Wybierz gotowy na 2, 3 albo 4 dni. FORGE będzie proponować dni po kolei, a Ty wybierzesz, który robisz.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                    }
+                    Button { showsReady = true } label: { Label("Więcej treningów: gotowe plany", systemImage: "list.clipboard") }.buttonStyle(.forgeSecondary).accessibilityIdentifier("moreWorkouts")
+                }
             }
             .forgeCard()
+            .task { if agent.snapshot == nil { await agent.refresh() } }
+            .sheet(isPresented: $showsReady) { NavigationStack { ReadyPlansView { showsReady = false } }.tint(Color.forgeAccentText) }
         }
     }
 
-    private func start(_ day: PlanDay) {
-        store.start(day)
+    private func caption(_ choice: WorkoutChoice) -> String {
+        if case .gaps = choice.source { return "Najmniej pracy w ostatnich 7 dniach" }
+        return choice.isNext ? "Następny w planie" : "Inny dzień planu"
+    }
+    private func lighter(_ target: PlanTarget) -> PlanTarget {
+        var new = target
+        if new.kind != .cardio { new.sets = LighterWeek.sets(new.sets) }
+        return new
+    }
+    private func start(_ choice: WorkoutChoice) {
+        if case .plan(let id) = choice.source, let day = days.first(where: { $0.id == id }) { store.start(day) } else { store.start(choice) }
+        chosen = nil
         router.isWorkoutOpen = true
+    }
+}
+
+/// Offers a lighter week when many results stand still, and says while it lasts.
+struct LighterWeekCard: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(AgentStore.self) private var agent
+    @Environment(WorkoutStore.self) private var store
+
+    var body: some View {
+        if let start = settings.values.lighterWeek, settings.isLighterWeek() {
+            VStack(alignment: .leading, spacing: Space.s) {
+                SectionTitle(title: "Lżejszy tydzień", detail: "do \(start.addingTimeInterval(Double(LighterWeek.days) * 86_400).formatted(.dateTime.day().month()))")
+                Text("FORGE podaje połowę serii z tym samym ciężarem. Zostaw w zapasie 3–4 powtórzenia. Potem wszystko wraca samo.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                Button("Zakończ wcześniej") { settings.update { $0.lighterWeek = .now.addingTimeInterval(-Double(LighterWeek.days) * 86_400) } }.buttonStyle(.forgeSecondary)
+            }
+            .forgeCard()
+        } else if store.active == nil, settings.values.lighterWeekSnoozed.map({ $0 <= .now }) ?? true,
+                  let proposal = agent.snapshot.flatMap({ LighterWeek.proposal($0, last: settings.values.lighterWeek) }) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle(title: "Może lżejszy tydzień?")
+                Text("\(proposal.reason) Przez 7 dni te same ciężary i połowa serii, a potem dalej normalnie.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                HStack(spacing: Space.m) {
+                    Button("Zacznij") { withAnimation(.snappy) { settings.update { $0.lighterWeek = .now } } }.buttonStyle(.forgeSecondary).accessibilityIdentifier("startLighterWeek")
+                    Button("Nie teraz") { withAnimation(.snappy) { settings.update { $0.lighterWeekSnoozed = .now.addingTimeInterval(14 * 86_400) } } }.buttonStyle(.forgeSecondary)
+                }
+                Text("To zwyczaj treningowy, a nie pewna przyczyna zastoju. Przy bólu idź do specjalisty.").font(.footnote).foregroundStyle(Color.forgeSecondary)
+            }
+            .forgeCard()
+        }
     }
 }
 

@@ -8,7 +8,9 @@ struct NutritionView: View {
     @State private var isAdding = false
     @State private var copied: [UUID]?
     @State private var deleted: NutritionStore.DeletedEntry?
+    @State private var copiedText = ""
     @Environment(\.modelContext) private var context
+    @Environment(AppSettings.self) private var settings
 
     private var day: Date { DayKey.date(from: dayKey) ?? .now }
 
@@ -27,10 +29,12 @@ struct NutritionView: View {
                 .tint(Color.forgeAccentText)
                 DayNutrition(dayKey: dayKey, onCopied: { ids, key in
                     copied = ids.isEmpty ? nil : ids
+                    copiedText = "Skopiowano \(Plural.text(ids.count, "wpis", "wpisy", "wpisów"))."
                     dayKey = key
                 }, onDeleted: { entry in withAnimation(.snappy) { deleted = entry } }).id(dayKey)
                 if let copied { undoBar(copied) }
                 Button { isAdding = true } label: { Label("Dodaj jedzenie", systemImage: "plus") }.buttonStyle(.forgePrimary)
+                if !settings.values.foodSets.isEmpty { sets }
                 WeekCaloriesCard().id(router.today)
                 NavigationLink { NutritionHistoryView() } label: { Label("Historia i wykresy", systemImage: "chart.bar.xaxis") }.buttonStyle(.forgeSecondary)
             }
@@ -60,8 +64,30 @@ struct NutritionView: View {
         .onChange(of: router.today) { old, new in if dayKey == old { dayKey = new } }
     }
 
+    /// One tap adds the whole set to this day.
+    private var sets: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Space.s) {
+                ForEach(settings.values.foodSets) { set in
+                    Button {
+                        withAnimation(.snappy) {
+                            copied = NutritionStore(context: context).log(set, on: day, order: settings.values.mealNames.firstIndex(of: set.meal) ?? 99)
+                            copiedText = "Dodano: \(set.name), \(Int(set.total.kcal.rounded())) kcal."
+                        }
+                    } label: {
+                        Label(set.name, systemImage: "plus").font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 44).background(Color.forgeRaised, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dodaj zestaw \(set.name)")
+                    .contextMenu { Button("Usuń zestaw", systemImage: "trash", role: .destructive) { settings.update { $0.foodSets.removeAll { $0.id == set.id } } } }
+                }
+            }
+        }
+        .scrollClipDisabled()
+    }
+
     private func undoBar(_ ids: [UUID]) -> some View {
-        UndoBar(text: "Skopiowano \(Plural.text(ids.count, "wpis", "wpisy", "wpisów")).") {
+        UndoBar(text: copiedText) {
             NutritionStore(context: context).undoCopy(ids)
             copied = nil
         }
@@ -77,6 +103,9 @@ private struct DayNutrition: View {
     @Environment(\.modelContext) private var context
     @State private var editing: FoodEntry?
     @State private var copying: CopySource?
+    @State private var saving: Meal?
+    @State private var setName = ""
+    @Environment(AppSettings.self) private var settings
     /// The sums from before the last meal, while the sheet for adding food closes.
     @State private var held: Macros?
     @State private var change = 0
@@ -113,12 +142,16 @@ private struct DayNutrition: View {
             if target.kcal > 0 { ProgressBar(value: total.kcal / target.kcal, light: light) } else {
                 NavigationLink("Ustaw cele kalorii i białka") { ProfileEditor() }.tint(Color.forgeAccentText)
             }
-            HStack(alignment: .top, spacing: Space.m) {
-                macro("Białko", total.protein, target.protein, .seriesProtein, reached: proteinLight)
-                macro("Węglowodany", total.carbs, target.carbs, .seriesCarbs)
-                macro("Tłuszcz", total.fat, target.fat, .seriesFat)
+            // Bars toward the goals, or the shares where there are no goals. Never both.
+            if target.protein + target.carbs + target.fat > 0 {
+                HStack(alignment: .top, spacing: Space.m) {
+                    macro("Białko", total.protein, target.protein, .seriesProtein, reached: proteinLight)
+                    macro("Węglowodany", total.carbs, target.carbs, .seriesCarbs)
+                    macro("Tłuszcz", total.fat, target.fat, .seriesFat)
+                }
+            } else {
+                MacroShareBar(macros: sum)
             }
-            MacroShareBar(macros: sum)
             if !meals.isEmpty { Text(fiberText(sum.fiber)).font(.footnote).foregroundStyle(Color.forgeSecondary) }
             if let note = gapNote { Label(note, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Color.seriesFat) }
         }
@@ -153,6 +186,11 @@ private struct DayNutrition: View {
             VStack(alignment: .leading, spacing: Space.m) {
                 HStack {
                     SectionTitle(title: meal.name, detail: "\(Int(meal.total.kcal.rounded())) kcal")
+                    Button {
+                        setName = FoodSet.suggestedName(for: meal.name)
+                        saving = meal
+                    } label: { Image(systemName: "bookmark").font(.footnote).frame(width: 44, height: 32).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundStyle(Color.forgeSecondary).accessibilityLabel("Zapisz \(meal.name) jako zestaw")
                     Button { copying = CopySource(title: meal.name, meals: [meal]) } label: { Image(systemName: "doc.on.doc").font(.footnote).frame(width: 44, height: 32).contentShape(Rectangle()) }
                         .buttonStyle(.plain).foregroundStyle(Color.forgeSecondary).accessibilityLabel("Kopiuj posiłek \(meal.name)")
                 }
@@ -174,6 +212,14 @@ private struct DayNutrition: View {
             }
             .forgeCard()
         }
+        .alert("Zapisz jako zestaw", isPresented: Binding(get: { saving != nil }, set: { if !$0 { saving = nil } }), presenting: saving) { meal in
+            TextField("Nazwa", text: $setName)
+            Button("Zapisz") {
+                let name = setName.trimmingCharacters(in: .whitespaces)
+                settings.update { FoodSet.add(NutritionStore.set(from: meal, name: name.isEmpty ? meal.name : name), to: &$0.foodSets) }
+            }
+            Button("Anuluj", role: .cancel) {}
+        } message: { _ in Text("Potem dodasz to wszystko jednym dotknięciem. Zestaw o tej samej nazwie zostanie zastąpiony.") }
         .sheet(item: $editing) { EntryEditor(entry: $0, onDeleted: onDeleted) }
         .sheet(item: $copying) { source in
             CopySheet(source: source) { target in onCopied(store.copy(source.meals, to: target), DayKey.key(for: target)) }

@@ -54,6 +54,27 @@ struct AddFoodView: View {
                         Button { route = .quick } label: { Label("Szybki wpis samych wartości", systemImage: "bolt") }
                     }
                 }
+                if query.isEmpty, !settings.values.foodSets.isEmpty {
+                    Section("Zestawy") {
+                        ForEach(settings.values.foodSets) { set in
+                            Button {
+                                _ = store.log(set, in: mealName, on: day, order: settings.values.mealNames.firstIndex(of: mealName) ?? 99)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(set.name)
+                                        Text("\(Int(set.total.kcal.rounded())) kcal, \(Plural.text(set.items.count, "produkt", "produkty", "produktów"))").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "plus.circle.fill").foregroundStyle(Color.forgeAccentText)
+                                }
+                                .foregroundStyle(Color.forgeText).contentShape(Rectangle())
+                            }
+                        }
+                        .onDelete { offsets in settings.update { $0.foodSets.remove(atOffsets: offsets) } }
+                    }
+                }
                 Section("Twoje produkty") {
                     if results.isEmpty {
                         Text(products.isEmpty ? "Zapisane produkty pojawią się tutaj, więc wpiszesz je tylko raz." : "Brak wyników.").foregroundStyle(Color.forgeSecondary)

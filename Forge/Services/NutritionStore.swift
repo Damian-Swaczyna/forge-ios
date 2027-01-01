@@ -127,6 +127,28 @@ struct NutritionStore {
         context.commit()
         return ids
     }
+    // MARK: Sets
+
+    static func set(from meal: Meal, name: String) -> FoodSet {
+        FoodSet(name: name, meal: meal.name, items: meal.orderedEntries.map { .init(name: $0.name, amount: $0.amount, unit: $0.unit, macros: $0.macros, unknown: $0.unknownRaw, productID: $0.product?.id) })
+    }
+    /// Adds every item of the set to its meal, or to another one. Returns the new entries, for undoing.
+    func log(_ set: FoodSet, in name: String? = nil, on day: Date, order: Int) -> [UUID] {
+        guard !set.items.isEmpty else { return [] }
+        let target = meal(named: name ?? set.meal, order: order, on: day)
+        let ids = set.items.enumerated().map { index, item in
+            let entry = FoodEntry(name: item.name, amount: item.amount, unit: item.unit, macros: item.macros)
+            entry.unknownRaw = item.unknown
+            context.insert(entry)
+            if let id = item.productID { entry.product = (try? context.fetch(FetchDescriptor<FoodProduct>(predicate: #Predicate { $0.id == id })))?.first }
+            target.entries = (target.entries ?? []) + [entry]
+            entry.loggedAt = Date.now.addingTimeInterval(Double(index) / 1000)
+            return entry.id
+        }
+        context.commit()
+        return ids
+    }
+
     func undoCopy(_ ids: [UUID]) {
         for entry in (try? context.fetch(FetchDescriptor<FoodEntry>(predicate: #Predicate { ids.contains($0.id) }))) ?? [] { delete(entry) }
     }
