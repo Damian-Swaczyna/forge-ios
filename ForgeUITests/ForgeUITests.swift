@@ -996,10 +996,16 @@ final class ForgeUITests: XCTestCase {
         sleep(4)
         shot("160-share")
         let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts"), springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for place in [app, springboard] {
-            let target = place.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Skróty', 'Shortcuts'}")).firstMatch
-            if target.exists { target.tap(); break }
+        // The share sheet needs a while before it takes a tap.
+        for _ in 0..<5 where shortcuts.state != .runningForeground {
+            sleep(3)
+            for place in [app, springboard] {
+                let target = place.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Skróty', 'Shortcuts'}")).firstMatch
+                if target.exists { target.tap(); break }
+            }
+            _ = shortcuts.wait(for: .runningForeground, timeout: 6)
         }
+        XCTAssertEqual(shortcuts.state, .runningForeground)
         for n in 0..<4 {
             sleep(4)
             shot("161-import-\(n)")
