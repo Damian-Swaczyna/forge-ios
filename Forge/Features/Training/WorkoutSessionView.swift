@@ -782,7 +782,7 @@ private struct LiveSetRow: View {
         if let label = kind.weightLabel {
             let step = store.weightStep(for: item) ?? Coach.increment(item.record, unit)
             panel(label, id: "weight", unit: unit.rawValue + (item.isPerSide ? "/str." : ""), value: unit.fromKg(set.weightKg), placeholder: hint.map { NumberText.short(unit.fromKg($0.weightKg), decimals: 2) } ?? "0",
-                  decimals: 2, maximum: 2000, step: settings.weight(step), set: { set.weightKg = unit.toKg($0) }) { withAnimation(.snappy) { store.nudge(set, by: step * $0) } }
+                  decimals: 2, maximum: 2000, step: settings.weight(step), set: { set.weightKg = unit.toKg($0) }) { way in withAnimation(.snappy) { store.nudge(set, by: step * way) } }
         }
         if kind.usesReps {
             panel("Powtórzenia", id: "reps", unit: "powt.", value: Double(set.reps), placeholder: hint.map { "\($0.reps)" } ?? "0", decimals: 0, maximum: 999, step: "jedno powtórzenie",
