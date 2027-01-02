@@ -853,7 +853,8 @@ final class ForgeUITests: XCTestCase {
             let weight = app.textFields["weight"].firstMatch, reps = app.textFields["reps"].firstMatch
             XCTAssertTrue(weight.waitForExistence(timeout: 10))
             for (field, text) in [(weight, kg), (reps, "12")] {
-                field.tap()
+                // At its end, so that deleting empties it.
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
                 if let old = field.value as? String, !old.isEmpty { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count + 2)) }
                 field.typeText(text)
             }

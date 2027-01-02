@@ -43,14 +43,17 @@ final class EquipmentRig {
         }
         return node
     }
-    private static func geometry(_ part: EquipmentModels.Part) -> SCNGeometry {
+    static func geometry(_ part: EquipmentModels.Part) -> SCNGeometry {
+        geometry(positions: part.positions, normals: part.normals, indices: part.indices.map { UInt32($0) }, material: StageLook.equipment(part.look))
+    }
+    static func geometry(positions: [Float], normals: [Float], indices: [UInt32], material: SCNMaterial) -> SCNGeometry {
         func source(_ values: [Float], _ semantic: SCNGeometrySource.Semantic) -> SCNGeometrySource {
             SCNGeometrySource(data: values.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: semantic, vectorCount: values.count / 3, usesFloatComponents: true,
                               componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12)
         }
-        let element = SCNGeometryElement(data: part.indices.withUnsafeBufferPointer { Data(buffer: $0) }, primitiveType: .triangles, primitiveCount: part.indices.count / 3, bytesPerIndex: 2)
-        let geometry = SCNGeometry(sources: [source(part.positions, .vertex), source(part.normals, .normal)], elements: [element])
-        geometry.materials = [StageLook.equipment(part.look)]
+        let element = SCNGeometryElement(data: indices.withUnsafeBufferPointer { Data(buffer: $0) }, primitiveType: .triangles, primitiveCount: indices.count / 3, bytesPerIndex: 4)
+        let geometry = SCNGeometry(sources: [source(positions, .vertex), source(normals, .normal)], elements: [element])
+        geometry.materials = [material]
         return geometry
     }
 }
@@ -98,28 +101,30 @@ private final class StackNode {
 
     private func height(_ plate: Int) -> Float { (Float(plate) + 0.5) * stack.pitch }
 
-    /// Plates as one piece per material, so that twenty of them cost as much as one.
+    /// Plates as one shape per material, so that twenty of them cost as many draw calls as one.
     private func pile(_ plates: Range<Int>, lifted: Bool, extra: Bool) -> SCNNode {
-        let whole = SCNNode()
+        var shapes: [EquipmentModels.Look: (positions: [Float], normals: [Float], indices: [UInt32])] = [:]
         func add(_ name: String, at place: SIMD3<Float>) {
-            guard let piece = pieces[name] else { return }
-            let made = EquipmentRig.node(piece, of: "stack")
-            made.simdPosition = place
-            if lifted {
-                for child in made.childNodes {
-                    guard let shape = child.geometry?.copy() as? SCNGeometry else { continue }
-                    switch child.name {
-                    case EquipmentModels.Look.plate.rawValue: shape.materials = [StageLook.liftedPlate]
-                    case EquipmentModels.Look.plateEdge.rawValue: shape.materials = [StageLook.equipment(.accent)]
-                    default: break
-                    }
-                    child.geometry = shape
-                }
+            for part in pieces[name]?.parts ?? [] {
+                var shape = shapes[part.look] ?? ([], [], [])
+                let first = UInt32(shape.positions.count / 3)
+                for (n, value) in part.positions.enumerated() { shape.positions.append(value + place[n % 3]) }
+                shape.normals += part.normals
+                shape.indices += part.indices.map { UInt32($0) + first }
+                shapes[part.look] = shape
             }
-            whole.addChildNode(made)
         }
         for plate in plates { add(plate == stack.plates - 1 ? "head" : "plate", at: SIMD3(0, 0, height(plate))) }
         if extra { add("extra", at: SIMD3(0.02, 0, Float(stack.plates) * stack.pitch + 0.009)) }
-        return whole.childNodes.isEmpty ? whole : whole.flattenedClone()
+        let whole = SCNNode()
+        for (look, shape) in shapes {
+            let material = switch look {
+            case .plate where lifted: StageLook.liftedPlate
+            case .plateEdge where lifted: StageLook.equipment(.accent)
+            default: StageLook.equipment(look)
+            }
+            whole.addChildNode(SCNNode(geometry: EquipmentRig.geometry(positions: shape.positions, normals: shape.normals, indices: shape.indices, material: material)))
+        }
+        return whole
     }
 }

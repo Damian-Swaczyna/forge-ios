@@ -138,6 +138,8 @@ private struct StageReadout: View {
                     Text(settings.describe(SetRecord(weightKg: load.weightKg, reps: load.reps), kind: .weighted)).font(.forgeNumber).monospacedDigit().contentTransition(.numericText())
                     Text(source(load.source)).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.65))
                 }
+                // Beside the head, also with long numbers.
+                .frame(maxWidth: 140, alignment: .leading)
                 .animation(.snappy, value: load)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("shownLoad")
@@ -146,7 +148,7 @@ private struct StageReadout: View {
             if let name { Text(name).font(.caption.weight(.semibold)).foregroundStyle(phase.state == .lifting ? Color.stageAccent : .white.opacity(0.65)).accessibilityHidden(true) }
         }
         .foregroundStyle(.white)
-        .lineLimit(1).minimumScaleFactor(0.7)
+        .lineLimit(1).minimumScaleFactor(0.6)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, Space.l).padding(.top, Space.s)
     }

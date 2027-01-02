@@ -52,8 +52,8 @@ enum StageLook {
         key.shadowMode = .forward
         key.shadowMapSize = CGSize(width: 1024, height: 1024)
         key.shadowSampleCount = 8
-        key.shadowRadius = 3
-        key.shadowColor = UIColor(white: 0, alpha: 0.55)
+        key.shadowRadius = 8
+        key.shadowColor = UIColor(white: 0, alpha: 0.42)
         key.shadowBias = 4
         key.automaticallyAdjustsShadowProjection = false
         key.orthographicScale = CGFloat(reach)
