@@ -29,6 +29,13 @@ final class AnimationTests: XCTestCase {
                 opening.append(clock.now - start)
                 renderer.scene = figure.muscles.scene
                 renderer.pointOfView = figure.muscles.camera
+                if opening.count <= 4 {
+                    for n in 0..<2 {
+                        let first = clock.now
+                        _ = renderer.snapshot(atTime: 0, with: CGSize(width: side, height: side), antialiasingMode: .multisampling4X)
+                        print("3D TIMES picture \(n) of \(exercise.id) \(clock.now - first)")
+                    }
+                }
                 pictures.append([0, 0.5, 1].map { place in
                     figure.show(place)
                     return renderer.snapshot(atTime: 0, with: CGSize(width: side, height: side), antialiasingMode: .multisampling4X)

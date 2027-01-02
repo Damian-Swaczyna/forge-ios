@@ -18,6 +18,8 @@ struct ExerciseAnimation: View {
     @State private var failed = false
     @State private var page = Page.motion
     @State private var picked: MuscleGroup?
+    /// The first picture is drawn.
+    @State private var isReady = false
     private let effects = LightEffects()
 
     private enum Page: Hashable { case motion, muscles }
@@ -63,7 +65,7 @@ struct ExerciseAnimation: View {
         if let figure {
             let isMuscles = page == .muscles
             VStack(spacing: 0) {
-                ExerciseFigureView(figure: figure, isPlaying: isPlaying, isStanding: isMuscles, scans: effects.scansMuscles, moves: !reduceMotion) { muscle in
+                ExerciseFigureView(figure: figure, isPlaying: isPlaying, isStanding: isMuscles, scans: effects.scansMuscles, moves: !reduceMotion, onReady: { isReady = true }) { muscle in
                     guard page == .muscles else { return }
                     withAnimation(Motion.change) { picked = muscle == picked ? nil : muscle }
                 }
@@ -71,6 +73,7 @@ struct ExerciseAnimation: View {
                     .accessibilityLabel(isMuscles ? "Mięśnie w tym ćwiczeniu. \(names(.primary)). \(names(.secondary))" : "Animacja ćwiczenia")
                     .accessibilityHint("Przeciągnij w bok, aby obrócić. Rozsuń palce, aby przybliżyć.")
                     .accessibilityIdentifier("exerciseAnimation")
+                    .overlay { if !isReady { ProgressView().tint(.white).allowsHitTesting(false) } }
                     .overlay(alignment: .top) {
                         if isMuscles { legend.transition(.opacity) } else { StageReadout(load: load, kind: kind, phase: phase).allowsHitTesting(false).transition(.opacity) }
                     }
@@ -141,6 +144,8 @@ struct ExerciseAnimation: View {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Circle().fill(Color.stageAccent.opacity(role == .primary ? 1 : 0.4)).frame(width: 8, height: 8)
                             Text(text).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(role == .primary ? 0.95 : 0.65)).fixedSize(horizontal: false, vertical: true)
+                                // Beside the head.
+                                .frame(maxWidth: 118, alignment: .leading)
                         }
                     }
                 }
@@ -400,10 +405,12 @@ private struct ExerciseFigureView: UIViewRepresentable {
     let scans: Bool
     /// Off with "Reduce Motion": the figure changes its place at once.
     let moves: Bool
+    let onReady: () -> Void
     let onPick: (MuscleGroup?) -> Void
 
     func makeUIView(context: Context) -> ExerciseFigureUIView { ExerciseFigureUIView(figure: figure) }
     func updateUIView(_ view: ExerciseFigureUIView, context: Context) {
+        view.onReady = onReady
         view.onPick = onPick
         view.isMoving = isPlaying
         view.stand(isStanding, scans: scans, animated: moves)
@@ -416,6 +423,23 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
     private var link: CADisplayLink?
     private weak var turn: UIPanGestureRecognizer?
     var onPick: (MuscleGroup?) -> Void = { _ in }
+    var onReady: () -> Void = {}
+    /// Meshes and shaders are made ready away from the main thread, so that the page doesn't stand still while it opens.
+    private var isPrepared = false
+    private var isPreparing = false
+    private func prepareScene() {
+        guard !isPreparing else { return }
+        isPreparing = true
+        prepare([figure.muscles.scene]) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isPrepared = true
+                UIView.animate(withDuration: 0.25) { self.alpha = 1 }
+                self.onReady()
+                self.updateLink()
+            }
+        }
+    }
     var isMoving = false { didSet { updateLink() } }
     private var isStanding = false
     private var scans = true
@@ -438,6 +462,7 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
         scene = figure.muscles.scene
         pointOfView = figure.muscles.camera
         backgroundColor = .clear
+        alpha = 0
         antialiasingMode = .multisampling4X
         let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
         pan.delegate = self
@@ -463,11 +488,12 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
     }
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window != nil { prepareScene() }
         updateLink()
     }
 
     private func updateLink() {
-        let runs = (isMoving && !isStanding || figure.standing != goal) && window != nil
+        let runs = (isMoving && !isStanding || figure.standing != goal) && window != nil && isPrepared
         guard runs != (link != nil) else { return }
         link?.invalidate()
         link = nil

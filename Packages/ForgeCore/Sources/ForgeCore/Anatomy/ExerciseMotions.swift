@@ -207,11 +207,19 @@ public struct ExerciseMotions: Sendable {
             }
             func points(_ count: Int) -> [SIMD3<Float>] {
                 let v = shorts(count * 3)
-                return (0..<count).map { SIMD3(v[3 * $0], v[3 * $0 + 1], v[3 * $0 + 2]) / 10_000 }
+                return (0..<count).map { (k: Int) -> SIMD3<Float> in
+                    let first = 3 * k
+                    let point = SIMD3<Float>(v[first], v[first + 1], v[first + 2])
+                    return point / 10_000
+                }
             }
             func turns(_ count: Int) -> [SIMD4<Float>] {
                 let v = shorts(count * 4)
-                return (0..<count).map { SIMD4(v[4 * $0], v[4 * $0 + 1], v[4 * $0 + 2], v[4 * $0 + 3]) / 32_767 }
+                return (0..<count).map { (k: Int) -> SIMD4<Float> in
+                    let first = 4 * k
+                    let turn = SIMD4<Float>(v[first], v[first + 1], v[first + 2], v[first + 3])
+                    return turn / 32_767
+                }
             }
             func vector(_ v: [Float]) -> SIMD3<Float> { SIMD3(v[0], v[1], v[2]) }
             let rotations = turns(samples * bones), positions = points(samples * bones)

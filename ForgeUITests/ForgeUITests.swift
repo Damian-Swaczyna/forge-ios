@@ -895,7 +895,8 @@ final class ForgeUITests: XCTestCase {
             let search = app.searchFields.firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: 10))
             if let old = search.value as? String, n > 0 {
-                search.tap()
+                // At its end, so that deleting empties it.
+                search.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
                 search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
                 search.typeText(name)
             } else { enter(name, into: search, app) }

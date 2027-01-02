@@ -447,7 +447,7 @@ struct ExerciseCard: View {
         HStack(alignment: .top, spacing: 0) {
             Button { showsInfo = true } label: {
                 HStack(alignment: .top, spacing: Space.m) {
-                    if workout.endedAt == nil, !typeSize.isAccessibilitySize, item.kind != .cardio { WorkingMuscles(item: item) }
+                    if workout.endedAt == nil, !typeSize.isAccessibilitySize, item.kind != .cardio { WorkingMuscles(item: item).growSource("exercise", in: space) }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.exerciseName).font(.title3.weight(.semibold)).multilineTextAlignment(.leading)
                         Text(item.exercise?.primaryMuscleNames ?? "").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
@@ -455,7 +455,6 @@ struct ExerciseCard: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .growSource("exercise", in: space)
             }
             .buttonStyle(.forgeTile)
             .disabled(item.exercise == nil)

@@ -115,7 +115,9 @@ final class MuscleScene {
     private static let restingHeight: Float = -0.13
     /// The view without any zoom.
     private var fullScale = restingScale
-    private let fullHeight: Float
+    private var fullHeight: Float
+    /// Room above the exercise for what is written there, as a part of half the height.
+    private static let headroom = 0.09
     private var levels: [MuscleGroup: Float] = [:]
     /// The plate under the feet and the place that takes the shadow.
     private let ground = SCNNode()
@@ -215,7 +217,7 @@ final class MuscleScene {
     private func scale(standing amount: Float) -> Double {
         guard let motion else { return Self.restingScale }
         let moving = max(motion.halfHeight, motion.halfWidth / aspect), upright = max(0.95, 0.46 / aspect)
-        return Double((moving + (upright - moving) * amount) * 1.04)
+        return Double((moving + (upright - moving) * amount) * 1.04) * (1 + Self.headroom)
     }
     /// Remembers the present view, so that the way begins where the user left the figure.
     func startTurning() { turnStart = (yaw, pitch) }
@@ -231,6 +233,7 @@ final class MuscleScene {
         pitch = turnStart.pitch + ((toStanding ? Self.restingPitch : motion.pitch * .pi / 180) - turnStart.pitch) * way
         applyRotation()
         fullScale = scale(standing: amount)
+        fullHeight = Float(fullScale * Self.headroom)
         resetZoom()
     }
     /// Light goes out while the figure stands up and comes back: first in the muscles that do most of the work, then in those that help.
@@ -321,7 +324,8 @@ final class MuscleScene {
     /// Makes a movement fill the view.
     func fit(halfWidth: Float, halfHeight: Float, aspect: Float) {
         self.aspect = max(0.1, aspect)
-        fullScale = Double(max(halfHeight, halfWidth / self.aspect) * 1.04)
+        fullScale = Double(max(halfHeight, halfWidth / self.aspect) * 1.04) * (1 + Self.headroom)
+        fullHeight = Float(fullScale * Self.headroom)
         resetZoom()
     }
 
