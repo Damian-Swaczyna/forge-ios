@@ -360,6 +360,8 @@ struct ExerciseCard: View {
     /// Folds the card again. Nil where it always stays open.
     let onFold: (() -> Void)?
     private let effects = LightEffects()
+    @Namespace private var space
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(item: WorkoutExercise, workout: Workout, onFold: (() -> Void)? = nil) { (self.item, self.workout, self.onFold) = (item, workout, onFold) }
 
@@ -436,6 +438,7 @@ struct ExerciseCard: View {
                     ExerciseDetailView(exercise: exercise, item: item)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Zamknij") { showsInfo = false } } }
                 }
+                .grown(from: "exercise", in: effects.growsCards ? space : nil)
             }
         }
     }
@@ -443,12 +446,16 @@ struct ExerciseCard: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 0) {
             Button { showsInfo = true } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.exerciseName).font(.title3.weight(.semibold)).multilineTextAlignment(.leading)
-                    Text(item.exercise?.primaryMuscleNames ?? "").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
-                    if !item.variant.isEmpty { Text(item.variant).font(.forgeLabel).foregroundStyle(Color.forgeSecondary) }
+                HStack(alignment: .top, spacing: Space.m) {
+                    if workout.endedAt == nil, !typeSize.isAccessibilitySize, item.kind != .cardio { WorkingMuscles(item: item) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.exerciseName).font(.title3.weight(.semibold)).multilineTextAlignment(.leading)
+                        Text(item.exercise?.primaryMuscleNames ?? "").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+                        if !item.variant.isEmpty { Text(item.variant).font(.forgeLabel).foregroundStyle(Color.forgeSecondary) }
+                    }
                 }
                 .contentShape(Rectangle())
+                .growSource("exercise", in: space)
             }
             .buttonStyle(.forgeTile)
             .disabled(item.exercise == nil)
@@ -560,6 +567,30 @@ struct ExerciseCard: View {
             }
         } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
             .accessibilityLabel("Opcje ćwiczenia \(item.exerciseName)")
+    }
+}
+
+/// The muscles of the exercise. They fill up with the ticked sets, which shows how much of the exercise is done and not how hard a muscle worked.
+private struct WorkingMuscles: View {
+    let item: WorkoutExercise
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let roles = settings.highlighter.byRole(ExerciseCatalog.definition(item.exerciseSlug)?.muscles ?? item.exercise?.involvements ?? [])
+        let sets = item.orderedSets, share = sets.isEmpty ? 0 : Double(sets.count(where: \.isCompleted)) / Double(sets.count)
+        if let strongest = roles.values.max() {
+            let side = BodySide.allCases.max { size(roles, strongest, on: $0) < size(roles, strongest, on: $1) } ?? .front
+            MuscleFigure(side: side, intensities: roles.mapValues { $0 * (0.22 + 0.78 * share) })
+                .frame(width: 34, height: 64)
+                .padding(4)
+                .background(StageBackground().clipShape(.rect(cornerRadius: Space.smallRadius)))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+    /// How much of the main muscles can be seen from this side.
+    private func size(_ roles: [MuscleGroup: Double], _ strongest: Double, on side: BodySide) -> Double {
+        Anatomy.layers(side).filter { roles[$0.muscle] == strongest }.reduce(0) { $0 + $1.width * $1.height }
     }
 }
 
@@ -814,7 +845,7 @@ private struct LiveSetRow: View {
         HStack(spacing: 0) {
             nudgeButton("minus", "Mniej o \(step)") { nudge(-1) }
             VStack(spacing: 0) {
-                NumberField(label: label, value: value, placeholder: placeholder, decimals: decimals, maximum: maximum, onChange: set)
+                NumberField(label: label, value: value, placeholder: placeholder, decimals: decimals, maximum: maximum, rolls: true, onChange: set)
                     .font(.forgeNumber).monospacedDigit().multilineTextAlignment(.center).minimumScaleFactor(0.5).accessibilityIdentifier(id)
                 Text(unit).font(.caption.weight(.medium)).foregroundStyle(Color.forgeSecondary).accessibilityHidden(true)
             }
@@ -958,6 +989,7 @@ struct SetRow: View {
 /// Countdown between sets.
 struct RestBar: View {
     @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
     private let effects = LightEffects()
     var body: some View {
         if let rest = store.rest {
@@ -985,9 +1017,18 @@ struct RestBar: View {
         }
     }
 
+    /// The set that waits at the end of the rest.
+    private var next: String? {
+        let _ = store.changes
+        let items = store.active?.orderedItems ?? []
+        let item = items.first { item in item.orderedSets.contains(where: \.isCompleted) && !item.orderedSets.allSatisfy(\.isCompleted) } ?? items.first { !$0.orderedSets.allSatisfy(\.isCompleted) }
+        guard let item, let set = item.orderedSets.first(where: { !$0.isCompleted }), item.kind.usesReps, set.reps > 0 else { return nil }
+        return settings.describe(set.record, kind: item.kind)
+    }
+
     private func clock(_ left: TimeInterval, _ beat: Double, _ isLast: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(left > 0 ? "Przerwa" : "Czas na serię").font(.forgeLabel).foregroundStyle(left > 0 ? Color.forgeSecondary : Color.forgeAccentText)
+            Text(left > 0 ? "Przerwa" + (next.map { ", potem \($0)" } ?? "") : "Czas na serię" + (next.map { ": \($0)" } ?? "")).font(.forgeLabel).monospacedDigit().foregroundStyle(left > 0 ? Color.forgeSecondary : Color.forgeAccentText)
             Text(NumberText.duration(max(0, Int(left.rounded(.up))))).font(.forgeHero).monospacedDigit().lineLimit(1)
                 .foregroundStyle(isLast ? Color.forgeAccentText : Color.forgeText)
                 .scaleEffect(1 + 0.12 * beat, anchor: .leading)

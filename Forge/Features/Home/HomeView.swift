@@ -112,6 +112,7 @@ private struct TodayCard: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.workoutSpace) private var space
     @State private var chosen: String?
     @State private var minutes: Int?
     @State private var map: [MuscleGroup: Double] = [:]
@@ -144,8 +145,8 @@ private struct TodayCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !typeSize.isAccessibilitySize {
-                    HStack(spacing: 2) { ForEach(BodySide.allCases) { MuscleFigure(side: $0, intensities: map) } }
-                        .frame(height: 138)
+                    FigurePortrait(intensities: map)
+                        .frame(height: 150)
                         .figureBackdrop()
                         .accessibilityHidden(true)
                 }
@@ -162,6 +163,7 @@ private struct TodayCard: View {
             }
         }
         .forgeCard(.main)
+        .growSource("today", in: space)
         .task(id: Shown(choice: choice, running: store.active?.id, isOpen: router.isWorkoutOpen)) { (minutes, map) = (choice.flatMap(duration), figure(choice)) }
         .sheet(item: $shortening, onDismiss: open) { ShortWorkoutSheet(choice: $0) { agreed = ($0, $1, $2) } }
         .sheet(item: $avoiding, onDismiss: open) { AvoidMuscleSheet(choice: $0) { agreed = ($0, $1, $2) } }
@@ -215,14 +217,14 @@ private struct TodayCard: View {
         guard let agreed else { return }
         store.start(agreed.choice, targets: agreed.targets, adjustment: agreed.adjustment)
         (self.agreed, chosen) = (nil, nil)
-        router.isWorkoutOpen = true
+        router.openWorkout(from: "today")
     }
     private func start(_ choice: WorkoutChoice?) {
         if store.active == nil {
             if case .plan(let id) = choice?.source, let day = days.first(where: { $0.id == id }) { store.start(day) } else { store.start() }
         }
         chosen = nil
-        router.isWorkoutOpen = true
+        router.openWorkout(from: "today")
     }
 }
 
@@ -353,6 +355,7 @@ private struct WeekTile: View {
                 guard !router.isWorkoutOpen else { return }
                 withAnimation(Motion.move) { held = nil }
                 if before < goal, now >= goal {
+                    guard effects.celebrates else { return }
                     light += 1
                     frame.draw(from: 0, to: 1)
                 }
@@ -383,9 +386,7 @@ private struct MusclesCard: View {
                     Text(review.isEmpty ? "po pierwszym treningu" : least.joined(separator: ", ")).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: Space.xs) {
-                    ForEach(BodySide.allCases) { MuscleFigure(side: $0, intensities: settings.highlighter.byVolume(review.loads, goals: settings.muscleGoals)) }
-                }
+                FigurePortrait(intensities: settings.highlighter.byVolume(review.loads, goals: settings.muscleGoals))
                 .frame(height: 200)
                 .figureBackdrop()
                 .accessibilityHidden(true)

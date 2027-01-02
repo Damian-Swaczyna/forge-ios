@@ -22,6 +22,7 @@ struct EffectSettingsView: View {
                 row("Ruch modelu ćwiczeń", "odtwarzaj od razu po wejściu", "figure.strengthtraining.traditional", \.playsExercises)
                 row("Wibracje", "seria, koniec przerwy, rekord", "iphone.radiowaves.left.and.right", \.touches)
                 row("Skan mięśni po treningu", "światło przechodzi przez sylwetkę", "viewfinder", \.scansMuscles).disabled(settings.values.effectsLevel == .off)
+                row("Efekty osiągnięć", "rekord i cel świecą mocniej", "trophy", \.celebrates).disabled(settings.values.effectsLevel == .off)
             } footer: {
                 Text(reduceMotion ? "W iPhonie jest włączone „Ogranicz ruch”, więc FORGE pokazuje tylko zmianę koloru i stanu. Ruch modelu włączysz ręcznie przy ćwiczeniu."
                     : "Gdy w iPhonie włączysz „Ogranicz ruch”, FORGE pokaże tylko zmianę koloru i stanu.")

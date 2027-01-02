@@ -17,6 +17,8 @@ struct WorkoutDetailView: View {
     @State private var confirmsDelete = false
     @State private var isLit = false
     @State private var scanStart: Date?
+    /// Off for a moment in the summary, so that the digits roll to the sums while the muscles light up.
+    @State private var isCounted = true
     private let effects = LightEffects()
     @State private var showsModel = false
     @State private var addedDay: String?
@@ -44,9 +46,11 @@ struct WorkoutDetailView: View {
                 .task {
                     guard !isLit else { return }
                     guard isSummary, effects.scansMuscles else { return withAnimation(Motion.muscles.delay(0.2)) { isLit = true } }
+                    isCounted = false
                     // The screen first has to slide in.
                     try? await Task.sleep(for: .seconds(0.35))
                     (isLit, scanStart) = (true, .now)
+                    isCounted = true
                     try? await Task.sleep(for: .seconds(ScanTiming.total))
                     scanStart = nil
                 }
@@ -58,11 +62,11 @@ struct WorkoutDetailView: View {
                 VStack(alignment: .leading, spacing: Space.l) {
                     HStack(alignment: .firstTextBaseline) {
                         StatTile(label: "czas", value: NumberText.duration(Int(workout.duration)))
-                        StatTile(label: "objętość", value: settings.volume(totals.volumeKg))
+                        StatTile(label: "objętość", value: settings.volume(isCounted ? totals.volumeKg : 0))
                     }
                     HStack(alignment: .firstTextBaseline) {
-                        StatTile(label: "serie", value: "\(totals.sets)")
-                        StatTile(label: "powtórzenia", value: "\(totals.reps)")
+                        StatTile(label: "serie", value: "\(isCounted ? totals.sets : 0)")
+                        StatTile(label: "powtórzenia", value: "\(isCounted ? totals.reps : 0)")
                     }
                     if totals.cardioSeconds > 0 {
                         HStack(alignment: .firstTextBaseline) {
@@ -73,8 +77,9 @@ struct WorkoutDetailView: View {
                 }
                 .forgeCard()
 
+                if !records.isEmpty { NewRecordsCard(records: records, isLit: isSummary && effects.celebrates) }
+                // The goal of the week comes after what was done in the workout itself.
                 if isSummary, [record].towardGoal.count > 0 { WeekGoalCard() }
-                if !records.isEmpty { NewRecordsCard(records: records, isLit: isSummary && effects.isOn) }
 
                 if isSummary { Button { isSharing = true } label: { Label("Obrazek z treningu", systemImage: "square.and.arrow.up") }.buttonStyle(.forgeSecondary).accessibilityIdentifier("sharePicture") }
 
@@ -118,7 +123,7 @@ struct WorkoutDetailView: View {
                 if !isSummary {
                     Button {
                         store.repeatWorkout(workout)
-                        router.isWorkoutOpen = true
+                        router.openWorkout()
                     } label: { Label("Powtórz ten trening", systemImage: "arrow.clockwise") }
                         .buttonStyle(.forgePrimary)
                         .disabled(store.active != nil)
@@ -328,7 +333,7 @@ private struct WeekGoalCard: View {
                 withAnimation(Motion.change) { counted = true }
                 if count == goal {
                     Haptics.goal()
-                    if effects.isOn { light += 1 }
+                    if effects.celebrates { light += 1 }
                 }
             }
         }

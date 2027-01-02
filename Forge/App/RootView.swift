@@ -9,6 +9,12 @@ enum AppTab: Hashable { case home, training, progress, nutrition, profile }
 final class AppRouter {
     var tab: AppTab = .home
     var isWorkoutOpen = false
+    /// The card that the workout grows out of.
+    var workoutCard: String?
+    func openWorkout(from card: String? = nil) {
+        workoutCard = card
+        isWorkoutOpen = true
+    }
     var isAddingFood = false
     /// Opens the progress of strength, where the records are.
     var showsStrength = false
@@ -35,6 +41,8 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.notifications) private var notifications
     @State private var crewMessage: String?
+    @Namespace private var workoutSpace
+    private let effects = LightEffects()
 
     var body: some View {
         @Bindable var router = router
@@ -47,8 +55,11 @@ struct RootView: View {
         }
         .tint(Color.forgeAccentText)
         .preferredColorScheme(settings.values.theme.colorScheme)
+        .environment(\.workoutSpace, workoutSpace)
         .fullScreenCover(isPresented: $router.isWorkoutOpen) {
-            WorkoutSessionView().preferredColorScheme(settings.values.theme.colorScheme)
+            // Only the button closes a workout: a finger that scrolls back to the top must not.
+            WorkoutSessionView().preferredColorScheme(settings.values.theme.colorScheme).interactiveDismissDisabled()
+                .grown(from: router.workoutCard, in: effects.growsCards ? workoutSpace : nil)
         }
         .sheet(isPresented: Binding(get: { !settings.values.didOnboard }, set: { _ in })) {
             OnboardingView().interactiveDismissDisabled().preferredColorScheme(settings.values.theme.colorScheme)
@@ -70,7 +81,7 @@ struct RootView: View {
             if link.isFileURL { crewMessage = settings.addCrew(file: link) } else if link.host() == "trening" {
                 // From the widget. A running workout is opened at once.
                 router.tab = .training
-                if store.active != nil { router.isWorkoutOpen = true }
+                if store.active != nil { router.openWorkout() }
             } else { Task { await health.receive(link) } }
         }
         .alert("Ekipa", isPresented: Binding(get: { crewMessage != nil }, set: { if !$0 { crewMessage = nil } })) { Button("OK") {} } message: { Text(crewMessage ?? "") }
@@ -114,9 +125,10 @@ struct ActiveWorkoutBar: View {
     let workout: Workout
     @Environment(AppRouter.self) private var router
     @Environment(WorkoutStore.self) private var store
+    @Environment(\.workoutSpace) private var space
     var body: some View {
         let _ = store.changes
-        Button { router.isWorkoutOpen = true } label: {
+        Button { router.openWorkout(from: "bar") } label: {
             let sets = workout.orderedItems.flatMap(\.orderedSets), done = sets.count(where: \.isCompleted)
             HStack(spacing: Space.m) {
                 ZStack {
@@ -142,6 +154,7 @@ struct ActiveWorkoutBar: View {
             .padding(.vertical, 10)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: Space.radius))
             .overlay { RoundedRectangle(cornerRadius: Space.radius).strokeBorder(Color.forgeAccent.opacity(0.35), lineWidth: 1) }
+            .growSource("bar", in: space)
             .padding(.horizontal, Space.m)
             .padding(.bottom, Space.s)
         }

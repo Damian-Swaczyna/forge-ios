@@ -10,6 +10,8 @@ struct LightEffects: DynamicProperty {
     /// Sparks and particles too.
     @MainActor var isFull: Bool { isOn && !settings.values.gentleEffects }
     @MainActor var growsCards: Bool { settings.values.growsCards && !reduceMotion }
+    /// A record or a goal. Smaller things never use this.
+    @MainActor var celebrates: Bool { isOn && settings.values.celebrates }
     @MainActor var scansMuscles: Bool { isOn && settings.values.scansMuscles }
 }
 

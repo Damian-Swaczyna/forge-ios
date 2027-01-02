@@ -93,7 +93,7 @@ struct CardioView: View {
     }
 
     private func open() {
-        router.isWorkoutOpen = true
+        router.openWorkout()
         // The workout has to be on the screen before the stopwatch can lie on top of it.
         Task {
             try? await Task.sleep(for: .seconds(0.6))

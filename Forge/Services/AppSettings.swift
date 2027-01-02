@@ -122,6 +122,8 @@ final class AppSettings {
         var touches = true
         /// Light goes over the figure once a workout is saved.
         var scansMuscles = true
+        /// The bigger light of a record or a goal. The result itself is always shown.
+        var celebrates = true
         var didOnboard = false
         var cards: [DashboardCard] = DashboardCard.allCases
         var weighting = MuscleWeighting()

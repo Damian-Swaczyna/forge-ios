@@ -10,6 +10,7 @@ struct MuscleModelView: View {
     let sessions: [SessionRecord]
     let scopeTitle: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scene: MuscleScene?
     @State private var failed = false
     @State private var selected: MuscleGroup?
@@ -55,7 +56,10 @@ struct MuscleModelView: View {
             made.show(intensities, selected: nil)
             scene = made
         }
-        .onChange(of: selected) { scene?.show(intensities, selected: selected) }
+        .onChange(of: selected) {
+            scene?.show(intensities, selected: selected)
+            scene?.focus(on: selected, animated: !reduceMotion)
+        }
         .sheet(item: $details) { MuscleDetailSheet(muscle: $0, scope: sessions, scopeTitle: scopeTitle) }
     }
 
@@ -134,6 +138,7 @@ final class MuscleScene {
     init(model: AnatomyModel, motion: ExerciseMotions.Motion? = nil) {
         fullHeight = motion == nil ? Self.restingHeight : 0
         self.motion = motion
+        parts = model.parts
         let fibres = Self.fibres
         var others: [AnatomyModel.Tissue: SCNMaterial] = [:]
         if motion != nil {
@@ -240,6 +245,14 @@ final class MuscleScene {
         }
     }
 
+    /// For a picture: the whole figure from one side, without the room that the full screen leaves for its buttons.
+    func stand(at angle: Float) {
+        (yaw, pitch) = (angle, Self.restingPitch)
+        applyRotation()
+        camera.camera?.orthographicScale = 0.95
+        camera.position.y = 0.06
+    }
+
     func turn(to angle: Angle, animated: Bool = true) {
         // The shorter way round.
         let turn = Float.pi * 2
@@ -251,6 +264,37 @@ final class MuscleScene {
         resetZoom()
         SCNTransaction.commit()
     }
+    /// Turns the chosen muscle to the viewer and comes closer. Without one the whole figure is shown again, from the same side.
+    func focus(on muscle: MuscleGroup?, animated: Bool) {
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = animated ? Motion.turn : 0
+        if let muscle, let place = places[muscle] {
+            let turn = Float.pi * 2
+            yaw = place.angle + ((yaw - place.angle) / turn).rounded() * turn
+            pitch = Self.restingPitch
+            applyRotation()
+            camera.camera?.orthographicScale = fullScale * 0.55
+            let limit = Float(fullScale * 0.45)
+            camera.position.y = min(limit, max(-limit, place.height + body.position.y - fullHeight)) + fullHeight
+        } else { resetZoom() }
+        SCNTransaction.commit()
+    }
+    /// The height of each muscle and the side from which it is seen best. A pair counts with its right half.
+    private lazy var places: [MuscleGroup: (height: Float, angle: Float)] = {
+        var sums: [MuscleGroup: (height: Float, x: Float, y: Float, count: Float)] = [:]
+        for part in parts {
+            guard let muscle = part.muscle else { continue }
+            var sum = sums[muscle] ?? (0, 0, 0, 0)
+            for i in stride(from: 0, to: part.positions.count, by: 3) where part.positions[i] <= 0 {
+                sum = (sum.height + part.positions[i + 2], sum.x + part.normals[i], sum.y + part.normals[i + 1], sum.count + 1)
+            }
+            sums[muscle] = sum
+        }
+        // The file looks towards -y, which is the front of the scene.
+        return sums.filter { $0.value.count > 0 }.mapValues { ($0.height / $0.count, abs($0.y) > abs($0.x) * 0.6 ? ($0.y < 0 ? 0.25 : Float.pi - 0.25) : atan2(-$0.x, -$0.y)) }
+    }()
+    private let parts: [AnatomyModel.Part]
+
     var isZoomed: Bool { (camera.camera?.orthographicScale ?? fullScale) < fullScale * 0.98 }
     func resetZoom() {
         camera.camera?.orthographicScale = fullScale

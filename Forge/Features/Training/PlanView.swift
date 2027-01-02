@@ -17,6 +17,8 @@ struct NextPlanDayCard: View {
     /// What the user agreed to. It starts once the sheet is gone, because this card, which holds the sheet, goes away with the start.
     @State private var agreed: (choice: WorkoutChoice, targets: [PlanTarget], adjustment: WorkoutAdjustment)?
 
+    @Environment(\.workoutSpace) private var space
+
     var body: some View {
         if store.active == nil {
             let choices = WorkoutChoice.all(days.map(\.record), sessions: store.sessions, planned: store.planned, gaps: agent.snapshot.map(AgentAnswers.missingWork))
@@ -57,6 +59,7 @@ struct NextPlanDayCard: View {
                 }
             }
             .forgeCard()
+            .growSource("plan", in: space)
             .task { if agent.snapshot == nil { await agent.refresh() } }
             .sheet(isPresented: $showsReady) { NavigationStack { ReadyPlansView { showsReady = false } }.tint(Color.forgeAccentText) }
             .sheet(item: $shortening, onDismiss: open) { ShortWorkoutSheet(choice: $0) { agreed = ($0, $1, $2) } }
@@ -83,12 +86,12 @@ struct NextPlanDayCard: View {
         guard let agreed else { return }
         store.start(agreed.choice, targets: agreed.targets, adjustment: agreed.adjustment)
         (self.agreed, chosen) = (nil, nil)
-        router.isWorkoutOpen = true
+        router.openWorkout(from: "plan")
     }
     private func start(_ choice: WorkoutChoice) {
         if case .plan(let id) = choice.source, let day = days.first(where: { $0.id == id }) { store.start(day) } else { store.start(choice) }
         chosen = nil
-        router.isWorkoutOpen = true
+        router.openWorkout(from: "plan")
     }
 }
 

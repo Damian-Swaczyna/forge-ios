@@ -87,7 +87,7 @@ struct TrainingView: View {
 
     private func open() {
         store.start()
-        router.isWorkoutOpen = true
+        router.openWorkout()
     }
 }
 

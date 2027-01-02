@@ -349,12 +349,21 @@ struct NumberField: View {
     /// Set where an empty field means something else than 0.
     var isEmpty: Bool?
     var onClear: (() -> Void)?
+    /// Digits roll when the value changes without typing, as with plus and minus.
+    var rolls = false
     let onChange: (Double) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         TextField(placeholder, text: $text)
+            .foregroundStyle(showsDigits ? Color.clear : Color.forgeText)
+            .overlay {
+                if showsDigits {
+                    Text(text).foregroundStyle(Color.forgeText).lineLimit(1).contentTransition(.numericText(value: value)).animation(Motion.number, value: text)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .keyboardType(decimals == 0 ? .numberPad : .decimalPad)
             .focused($focused)
             .onAppear { text = format(value) }
@@ -368,6 +377,7 @@ struct NumberField: View {
             .accessibilityLabel(label)
     }
 
+    private var showsDigits: Bool { rolls && !focused && !text.isEmpty }
     private func format(_ v: Double) -> String {
         (isEmpty ?? (v == 0)) ? "" : v.formatted(.number.precision(.fractionLength(0...decimals)).grouping(.never))
     }

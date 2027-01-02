@@ -13,7 +13,7 @@ struct LookTests {
         store.set(Data(#"{"lightEffects":false,"defaultRest":150}"#.utf8), forKey: "forge.settings")
         let old = AppSettings(defaults: store)
         #expect(old.values.effectsLevel == .off && old.values.defaultRest == 150)
-        #expect(old.values.growsCards && old.values.playsExercises && old.values.touches && old.values.scansMuscles)
+        #expect(old.values.growsCards && old.values.playsExercises && old.values.touches && old.values.scansMuscles && old.values.celebrates)
         #expect(try AppSettings(defaults: defaults()).values.effectsLevel == .full)
     }
 

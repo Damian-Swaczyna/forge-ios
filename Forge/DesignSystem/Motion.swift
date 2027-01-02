@@ -11,18 +11,25 @@ struct GrowingLink<Destination: View, Label: View>: View {
 
     var body: some View {
         let isOn = effects.growsCards
-        NavigationLink { destination().modifier(Grown(space: space, isOn: isOn)) } label: {
-            label().matchedTransitionSource(id: "card", in: space) { $0.clipShape(.rect(cornerRadius: Space.radius)) }
-        }
-        .buttonStyle(.forgeTile)
+        NavigationLink { destination().grown(from: "card", in: isOn ? space : nil) } label: { label().growSource("card", in: space) }
+            .buttonStyle(.forgeTile)
     }
+}
 
-    private struct Grown: ViewModifier {
-        let space: Namespace.ID, isOn: Bool
-        func body(content: Content) -> some View {
-            if isOn { content.navigationTransition(.zoom(sourceID: "card", in: space)) } else { content }
-        }
+extension View {
+    /// The card that a screen grows out of. Without a space it stays an ordinary view.
+    @ViewBuilder func growSource(_ id: String, in space: Namespace.ID?) -> some View {
+        if let space { matchedTransitionSource(id: id, in: space) { $0.clipShape(.rect(cornerRadius: Space.radius)) } } else { self }
     }
+    /// The screen that grows out of the card, and goes back into it. iOS lets the user take it back halfway.
+    @ViewBuilder func grown(from id: String?, in space: Namespace.ID?) -> some View {
+        if let id, let space { navigationTransition(.zoom(sourceID: id, in: space)) } else { self }
+    }
+}
+
+extension EnvironmentValues {
+    /// Where the running workout grows out of: the card on Start or in Trening, or the bar above the tabs.
+    @Entry var workoutSpace: Namespace.ID?
 }
 
 /// Touches that need more than the ready ones of iOS. iOS itself keeps them silent when the user turned touches off.
@@ -92,7 +99,7 @@ private struct GoalLight: ViewModifier {
         Task {
             try? await Task.sleep(for: .seconds(0.5))
             Haptics.goal()
-            if effects.isOn { light += 1 }
+            if effects.celebrates { light += 1 }
         }
     }
 }

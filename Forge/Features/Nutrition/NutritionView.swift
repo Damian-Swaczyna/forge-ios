@@ -187,11 +187,11 @@ private struct DayNutrition: View {
                 withAnimation(Motion.move) { held = nil }
                 light += 1
                 if target.protein > 0, before.protein < target.protein, new.protein >= target.protein {
-                    proteinLight += 1
+                    if effects.celebrates { proteinLight += 1 }
                     Haptics.goal()
                 }
                 // Close to the goal is good, far over it is nothing to celebrate.
-                if target.kcal > 0, before.kcal < target.kcal * 0.95, new.kcal >= target.kcal * 0.95, new.kcal <= target.kcal * 1.05 { kcalLight += 1 }
+                if effects.celebrates, target.kcal > 0, before.kcal < target.kcal * 0.95, new.kcal >= target.kcal * 0.95, new.kcal <= target.kcal * 1.05 { kcalLight += 1 }
             }
         }
 

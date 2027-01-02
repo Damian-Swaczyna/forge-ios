@@ -6,9 +6,16 @@ extension Color {
     private static func dynamic(_ dark: UInt32, _ light: UInt32) -> Color {
         Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: light) : UIColor(hex: dark) })
     }
+    /// For quiet text and thin lines: with "Increase Contrast" on the iPhone they step forward.
+    private static func quiet(_ dark: UInt32, _ light: UInt32, strong: (dark: UInt32, light: UInt32)) -> Color {
+        Color(uiColor: UIColor {
+            let isStrong = $0.accessibilityContrast == .high
+            return $0.userInterfaceStyle == .light ? UIColor(hex: isStrong ? strong.light : light) : UIColor(hex: isStrong ? strong.dark : dark)
+        })
+    }
     /// Light on dark, or shade on light: `white` and `black` are their strengths.
     private static func edge(_ white: Double, _ black: Double) -> Color {
-        Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? UIColor(white: 0, alpha: black) : UIColor(white: 1, alpha: white) })
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? UIColor(white: 0, alpha: $0.accessibilityContrast == .high ? max(0.45, black) : black) : UIColor(white: 1, alpha: $0.accessibilityContrast == .high ? max(0.4, white) : white) })
     }
 
     static let forgeBackground = dynamic(0x08090B, 0xF1F3F0)
@@ -23,14 +30,14 @@ extension Color {
     static let forgeRaised = dynamic(0x24282D, 0xE8EBE6)
     /// What is pressed into a card: number panels, tracks of bars.
     static let forgeSunken = dynamic(0x0E1012, 0xF4F6F2)
-    static let forgeTrack = dynamic(0x272B30, 0xE2E5DF)
-    static let forgeStroke = dynamic(0x2A2E33, 0xDDE0DA)
+    static let forgeTrack = quiet(0x272B30, 0xE2E5DF, strong: (0x4A5058, 0xB9BEB4))
+    static let forgeStroke = quiet(0x2A2E33, 0xDDE0DA, strong: (0x6B727A, 0x8A9084))
     static let forgeHairline = edge(0.075, 0.07)
     static let forgeTopEdge = edge(0.16, 0.05)
     /// Lines of the scale that the value has not reached.
-    static let forgeTick = dynamic(0x444B53, 0xB4BAB0)
+    static let forgeTick = quiet(0x444B53, 0xB4BAB0, strong: (0x8A929B, 0x6A7065))
     static let forgeText = dynamic(0xF4F6F1, 0x15170F)
-    static let forgeSecondary = dynamic(0x9BA2AA, 0x565C52)
+    static let forgeSecondary = quiet(0x9BA2AA, 0x565C52, strong: (0xCDD2D8, 0x33382F))
     /// Fills: main buttons, highlighted muscles, ticked sets.
     static let forgeAccent = dynamic(0xC6F135, 0xB4DE2A)
     /// Text and icons on the background. Darker in light mode to stay readable.
