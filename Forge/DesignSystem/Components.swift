@@ -58,7 +58,7 @@ extension View {
     /// What scrolls under a header fades into the background, without an edge.
     func topShade() -> some View {
         background {
-            LinearGradient(stops: [.init(color: .forgeBackground, location: 0), .init(color: .forgeBackground.opacity(0.9), location: 0.75), .init(color: .forgeBackground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .forgeBackground, location: 0), .init(color: .forgeBackground.opacity(0.97), location: 0.9), .init(color: .forgeBackground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
                 .padding(.bottom, -14).ignoresSafeArea().allowsHitTesting(false)
         }
     }
