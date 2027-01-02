@@ -105,7 +105,8 @@ struct WorkoutEditor: View {
 
     var body: some View {
         let _ = store.changes
-        let items = workout.orderedItems
+        // Read here and not first in the rows of the lazy stack, so that a change always draws them again.
+        let items = workout.orderedItems, shown = shown, opened = opened
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: Space.m) {
@@ -116,12 +117,11 @@ struct WorkoutEditor: View {
                         EmptyCard(icon: "dumbbell", title: "Dodaj pierwsze ćwiczenie",
                                   message: "Ciężary z ostatniego treningu wpiszą się same.")
                     }
-                    ForEach(items) { item in
+                    ForEach(items, id: \.id) { item in
                         if !isRunning || item.id == shown || opened.contains(item.id) {
-                            ExerciseCard(item: item, workout: workout, onFold: isRunning && opened.contains(item.id) && item.id != shown ? { withAnimation(.snappy) { _ = opened.remove(item.id) } } : nil)
-                                .id(item.id)
+                            ExerciseCard(item: item, workout: workout, onFold: isRunning && opened.contains(item.id) && item.id != shown ? { withAnimation(.snappy) { _ = self.opened.remove(item.id) } } : nil)
                         } else {
-                            FoldedExercise(item: item, workout: workout) { withAnimation(.snappy) { _ = opened.insert(item.id) } }.id(item.id)
+                            FoldedExercise(item: item, workout: workout) { withAnimation(.snappy) { _ = self.opened.insert(item.id) } }
                         }
                     }
 
@@ -147,11 +147,11 @@ struct WorkoutEditor: View {
             }
             .onChange(of: next, initial: true) { old, new in move(from: old, to: new, reader) }
             .onChange(of: done) { old, new in
-                let finished = new.subtracting(old).intersection(opened)
+                let finished = new.subtracting(old).intersection(self.opened)
                 guard !finished.isEmpty else { return }
                 Task {
                     try? await Task.sleep(for: .seconds(1.1))
-                    withAnimation(.snappy) { opened.subtract(finished) }
+                    withAnimation(.snappy) { self.opened.subtract(finished) }
                 }
             }
         }

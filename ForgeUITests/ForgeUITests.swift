@@ -467,7 +467,10 @@ final class ForgeUITests: XCTestCase {
         reach(folded, app)
         folded.tap()
         let options = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opcje ćwiczenia Prostowanie'")).firstMatch
-        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        if !options.waitForExistence(timeout: 5) {
+            folded.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.3)
+            XCTFail("One tap must open the exercise. After a second, longer one it is \(options.waitForExistence(timeout: 5) ? "open" : "still folded")")
+        }
         for _ in 0..<5 where !(options.exists && options.isHittable) { app.swipeUp(velocity: .slow) }
         options.tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Maszyna: '")).firstMatch.tap()
