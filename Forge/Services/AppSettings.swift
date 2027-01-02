@@ -60,6 +60,33 @@ enum WorkoutRecording: String, Codable, CaseIterable, Identifiable {
     var title: String { self == .appleWorkout ? "Apple Trening" : "FORGE na zegarku" }
 }
 
+/// How much light there is around things that happen.
+enum EffectsLevel: String, CaseIterable, Identifiable {
+    case off, gentle, full
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .off: "Wyłączone"
+        case .gentle: "Delikatne"
+        case .full: "Pełne"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .off: "Tylko zmiana koloru i stanu, bez ruchu."
+        case .gentle: "Krótkie światło, bez iskier i cząsteczek."
+        case .full: "Światło, iskry i świetlne ramki."
+        }
+    }
+}
+
+extension AppSettings.Values {
+    var effectsLevel: EffectsLevel {
+        get { !lightEffects ? .off : gentleEffects ? .gentle : .full }
+        set { (lightEffects, gentleEffects) = (newValue != .off, newValue == .gentle) }
+    }
+}
+
 /// What FORGE knows about the last backup after it left the app.
 enum BackupCheck: String, Codable {
     /// The saved file was read back and is the same as the one that was opened and checked after encryption.
@@ -86,6 +113,15 @@ final class AppSettings {
         var theme: AppTheme = .dark
         /// Light around sets, records, the rest countdown and charts.
         var lightEffects = true
+        /// Only short light, without sparks and particles.
+        var gentleEffects = false
+        /// Cards grow into the screen that they open.
+        var growsCards = true
+        /// The figure on the page of an exercise starts to move by itself.
+        var playsExercises = true
+        var touches = true
+        /// Light goes over the figure once a workout is saved.
+        var scansMuscles = true
         var didOnboard = false
         var cards: [DashboardCard] = DashboardCard.allCases
         var weighting = MuscleWeighting()

@@ -12,6 +12,7 @@ struct HomeView: View {
     @State private var isCustomizing = false
     /// The kind of day that the cards are arranged for. It changes only when this screen can be seen, so that the move is seen too.
     @State private var shownDay: HomeDay?
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let effects = LightEffects()
 
     var body: some View {
@@ -22,39 +23,20 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)) + (day.title.map { " · \($0)" } ?? "")).font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                    Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)) + (day.title.map { " · \($0)" } ?? "")).font(.subheadline.weight(.medium)).foregroundStyle(Color.forgeSecondary)
                         .contentTransition(.opacity)
-                    Text(profile.map { $0.name.isEmpty ? "Cześć" : "Cześć, \($0.name)" } ?? "Cześć").font(.largeTitle.bold())
-                }
-                HStack(spacing: Space.m) {
-                    Button {
-                        store.start()
-                        router.isWorkoutOpen = true
-                    } label: { Label(store.active == nil ? "Trening" : "Wróć", systemImage: "play.fill") }
-                        .buttonStyle(.forgePrimary)
-                        .accessibilityLabel(store.active == nil ? "Rozpocznij trening" : "Wróć do treningu")
-                        .accessibilityIdentifier("startWorkout")
-                    Button { router.isAddingFood = true } label: { Label("Posiłek", systemImage: "plus") }
-                        .buttonStyle(.forgeSecondary)
-                        .frame(minHeight: 52)
-                        .accessibilityLabel("Dodaj posiłek")
+                    Text(profile.map { $0.name.isEmpty ? "Cześć" : "Cześć, \($0.name)" } ?? "Cześć").font(.forgeScreen)
                 }
                 SignatureCard()
                 BackupReminderCard()
+                TodayCard()
                 TipCard()
-                if day == .training { NextPlanDayCard().transition(.opacity.combined(with: .move(edge: .top))) }
-                ForEach(day.arranged(settings.values.cards)) { card in
-                    switch card {
-                    case .cardio: CardioCard()
-                    case .muscles: WeekCard(goal: profile?.weeklyWorkoutGoal ?? 3)
-                    case .activity: ActivityCard()
-                    case .weight: MeasurementCard(kind: .weight)
-                    case .waist: MeasurementCard(kind: .waist)
-                    case .nutrition: NutritionCard(targets: profile?.targets ?? Macros())
-                    case .supplements: SupplementsCard()
-                    case .lastWorkout: LastWorkoutCard()
-                    case .records: RecordsCard()
+                ForEach(HomeTile.rows(day.arranged(settings.values.cards), pairs: !typeSize.isAccessibilitySize)) { row in
+                    HStack(alignment: .top, spacing: Space.m) {
+                        ForEach(row.tiles) { view(of: $0, isHalf: row.tiles.count > 1, profile: profile) }
                     }
+                    // Two tiles next to each other are equally high.
+                    .fixedSize(horizontal: false, vertical: row.tiles.count > 1)
                 }
                 Button { isCustomizing = true } label: { Label("Dostosuj ekran", systemImage: "slider.horizontal.3") }.buttonStyle(.forgeSecondary)
             }
@@ -77,6 +59,167 @@ struct HomeView: View {
         }
         .sheet(isPresented: $isCustomizing) { CustomizeHomeView() }
         .sheet(isPresented: $router.isAddingFood) { AddFoodView(day: .now) }
+    }
+}
+
+extension HomeView {
+    @ViewBuilder private func view(of tile: HomeTile, isHalf: Bool, profile: UserProfile?) -> some View {
+        switch tile {
+        case .week: WeekTile(goal: profile?.weeklyWorkoutGoal ?? 3)
+        case .muscles: MusclesCard()
+        case .cardio: CardioTile()
+        case .activity: ActivityCard()
+        case .weight: MeasurementTile(kind: .weight)
+        case .waist: MeasurementTile(kind: .waist)
+        case .nutrition: NutritionCard(targets: profile?.targets ?? Macros())
+        case .supplements: SupplementsCard()
+        case .lastWorkout: LastWorkoutCard()
+        case .records: RecordTile(isHalf: isHalf)
+        }
+    }
+}
+
+/// What lies on the start screen. Small ones share a row.
+enum HomeTile: String, Identifiable {
+    case week, muscles, cardio, activity, weight, waist, nutrition, supplements, lastWorkout, records
+    var id: String { rawValue }
+    private var isSmall: Bool { [.week, .cardio, .weight, .waist, .records].contains(self) }
+
+    struct Row: Identifiable {
+        var tiles: [HomeTile]
+        var id: String { tiles.map(\.rawValue).joined(separator: "+") }
+    }
+
+    /// The cards in the order that the user chose. A small one takes the next small one to its side.
+    static func rows(_ cards: [DashboardCard], pairs: Bool) -> [Row] {
+        var left = cards.flatMap { card -> [HomeTile] in card == .muscles ? [.week, .muscles] : HomeTile(rawValue: card.rawValue).map { [$0] } ?? [] }
+        var rows: [Row] = []
+        while !left.isEmpty {
+            let tile = left.removeFirst()
+            if pairs, tile.isSmall, let next = left.firstIndex(where: \.isSmall) { rows.append(Row(tiles: [tile, left.remove(at: next)])) } else { rows.append(Row(tiles: [tile])) }
+        }
+        return rows
+    }
+}
+
+/// The one thing to do next: go back to the running workout, start the next day of the plan, or start an empty one.
+private struct TodayCard: View {
+    @Query(sort: \PlanDay.order) private var days: [PlanDay]
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    @Environment(AppRouter.self) private var router
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var chosen: String?
+    @State private var minutes: Int?
+    @State private var map: [MuscleGroup: Double] = [:]
+    @State private var shortening: WorkoutChoice?
+    @State private var avoiding: WorkoutChoice?
+    /// What the user agreed to in a sheet. It starts once the sheet is gone.
+    @State private var agreed: (choice: WorkoutChoice, targets: [PlanTarget], adjustment: WorkoutAdjustment)?
+
+    var body: some View {
+        let choices = store.active == nil ? WorkoutChoice.all(days.map(\.record), sessions: store.sessions, planned: store.planned, gaps: nil) : []
+        let choice = (choices.first { $0.id == chosen } ?? choices.first).map(today)
+        VStack(alignment: .leading, spacing: Space.l) {
+            HStack(alignment: .top, spacing: Space.s) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    if let workout = store.active {
+                        Text("Trening trwa").font(.forgeLabel).foregroundStyle(Color.forgeAccentText)
+                        Text(workout.name).font(.forgeScreen).lineLimit(2).minimumScaleFactor(0.7)
+                        let sets = workout.orderedItems.flatMap(\.orderedSets)
+                        Text("\(sets.count(where: \.isCompleted)) z \(Plural.sets(sets.count))").font(.subheadline).monospacedDigit().foregroundStyle(Color.forgeSecondary)
+                    } else if let choice {
+                        menu(choice, choices)
+                        Text(choice.name).font(.forgeScreen).lineLimit(2).minimumScaleFactor(0.7).contentTransition(.opacity)
+                        Text("\(Plural.text(choice.targets.count, "ćwiczenie", "ćwiczenia", "ćwiczeń")), \(Plural.sets(choice.targets.map(\.sets).reduce(0, +)))").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                        if let minutes { Measure(value: "\(minutes)", unit: "min, szacunek").padding(.top, Space.xs) }
+                    } else {
+                        Text("Nowy trening").font(.forgeLabel).foregroundStyle(Color.forgeAccentText)
+                        Text("Co dziś ćwiczysz?").font(.forgeScreen).minimumScaleFactor(0.7)
+                        Text("Ciężary z ostatniego razu wpiszą się same.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize {
+                    HStack(spacing: 2) { ForEach(BodySide.allCases) { MuscleFigure(side: $0, intensities: map) } }
+                        .frame(height: 138)
+                        .figureBackdrop()
+                        .accessibilityHidden(true)
+                }
+            }
+            HStack(spacing: Space.m) {
+                Button { start(choice) } label: { Label(store.active == nil ? "Zacznij trening" : "Wróć do treningu", systemImage: "play.fill") }
+                    .buttonStyle(.forgePrimary)
+                    .accessibilityLabel(store.active != nil ? "Wróć do treningu" : choice.map { "Zacznij trening: \($0.name)" } ?? "Rozpocznij trening")
+                    .accessibilityIdentifier("startWorkout")
+                Button { router.isAddingFood = true } label: { Image(systemName: "plus").font(.headline).frame(width: 30, height: 52) }
+                    .buttonStyle(.forgeSecondary)
+                    .frame(width: 56)
+                    .accessibilityLabel("Dodaj posiłek")
+            }
+        }
+        .forgeCard(.main)
+        .task(id: Shown(choice: choice, running: store.active?.id, isOpen: router.isWorkoutOpen)) { (minutes, map) = (choice.flatMap(duration), figure(choice)) }
+        .sheet(item: $shortening, onDismiss: open) { ShortWorkoutSheet(choice: $0) { agreed = ($0, $1, $2) } }
+        .sheet(item: $avoiding, onDismiss: open) { AvoidMuscleSheet(choice: $0) { agreed = ($0, $1, $2) } }
+    }
+
+    private struct Shown: Hashable { let choice: WorkoutChoice?, running: UUID?, isOpen: Bool }
+
+    /// The other days and the changes for today, behind the small title.
+    private func menu(_ choice: WorkoutChoice, _ choices: [WorkoutChoice]) -> some View {
+        Menu {
+            if choices.count > 1 {
+                Picker("Dzień planu", selection: Binding(get: { choice.id }, set: { new in withAnimation(.snappy) { chosen = new } })) { ForEach(choices) { Text($0.name).tag($0.id) } }
+            }
+            Button("Mam mało czasu", systemImage: "timer") { shortening = choice }
+            Button("Coś mnie boli", systemImage: "bandage") { avoiding = choice }
+            Button("Pusty trening", systemImage: "plus") { start(nil) }
+        } label: {
+            HStack(spacing: Space.xs) {
+                Text(choice.isNext ? "Dzisiaj w planie" : "Inny dzień planu")
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+            }
+            .font(.forgeLabel).foregroundStyle(Color.forgeAccentText)
+            .frame(minHeight: 44).contentShape(Rectangle()).padding(.vertical, -12)
+        }
+        .accessibilityLabel("\(choice.isNext ? "Dzisiaj w planie" : "Inny dzień planu"), zmień trening")
+        .accessibilityIdentifier("todayMenu")
+    }
+
+    /// In a lighter week half the sets, as they will start.
+    private func today(_ choice: WorkoutChoice) -> WorkoutChoice {
+        guard settings.isLighterWeek() else { return choice }
+        var new = choice
+        new.targets = choice.targets.map { var target = $0; if target.kind != .cardio { target.sets = LighterWeek.sets(target.sets) }; return target }
+        return new
+    }
+    private func duration(_ choice: WorkoutChoice) -> Int? {
+        let context = store.shortContext()
+        let seconds = context.clock.seconds(choice.targets.map { ($0, $0.sets) }, muscles: context.muscles)
+        return seconds > 0 ? Int((Double(seconds) / 300).rounded(.up)) * 5 : nil
+    }
+    private func figure(_ choice: WorkoutChoice?) -> [MuscleGroup: Double] {
+        if let workout = store.active { return settings.highlighter.byRole(MuscleAnalytics.loads([workout.record])) }
+        let own = store.ownMuscles()
+        var map: [MuscleGroup: Double] = [:]
+        for target in choice?.targets ?? [] {
+            for (muscle, light) in settings.highlighter.byRole(own[target.exerciseID] ?? ExerciseCatalog.definition(target.exerciseID)?.muscles ?? []) { map[muscle] = max(map[muscle] ?? 0, light) }
+        }
+        return map
+    }
+    private func open() {
+        guard let agreed else { return }
+        store.start(agreed.choice, targets: agreed.targets, adjustment: agreed.adjustment)
+        (self.agreed, chosen) = (nil, nil)
+        router.isWorkoutOpen = true
+    }
+    private func start(_ choice: WorkoutChoice?) {
+        if store.active == nil {
+            if case .plan(let id) = choice?.source, let day = days.first(where: { $0.id == id }) { store.start(day) } else { store.start() }
+        }
+        chosen = nil
+        router.isWorkoutOpen = true
     }
 }
 
@@ -108,7 +251,7 @@ private struct SignatureCard: View {
     var body: some View {
         if let end = NotificationService.signatureEnd, AppSignature.isEnding(end, now: .now) {
             HStack(alignment: .top, spacing: Space.m) {
-                Image(systemName: "clock.badge.exclamationmark").font(.title3).foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
+                IconPlate(icon: "clock.badge.exclamationmark", isLit: true, tint: .forgeWarning)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Odnów FORGE w Sideloadly").font(.headline)
                     Text("Podpis kończy się \(end.formatted(.dateTime.weekday(.wide).hour().minute())). Zainstaluj aplikację ponownie, nie usuwając starej, a dane zostaną.")
@@ -116,7 +259,7 @@ private struct SignatureCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .forgeCard()
+            .forgeCard(.warning)
             .accessibilityElement(children: .combine)
         }
     }
@@ -132,7 +275,7 @@ private struct BackupReminderCard: View {
         if values.remindsOfBackup, store.active == nil, BackupReminder.isDue(workouts: store.sessions.count, last: values.lastBackup, snoozedUntil: values.backupSnoozedUntil, every: values.backupFrequency, now: .now) {
             VStack(alignment: .leading, spacing: Space.m) {
                 HStack(alignment: .top, spacing: Space.m) {
-                    Image(systemName: "externaldrive").font(.title3).foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
+                    IconPlate(icon: "externaldrive", isLit: true, tint: .forgeWarning)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Zrób kopię danych").font(.headline)
                         Text(values.lastBackup.map { "Ostatnia kopia: \($0.formatted(.dateTime.day().month().year()))." } ?? "Nie masz jeszcze kopii. Treningi są zapisane tylko na tym iPhonie.")
@@ -144,15 +287,15 @@ private struct BackupReminderCard: View {
                     Button("Za tydzień") { settings.update { $0.backupSnoozedUntil = .now.addingTimeInterval(7 * 86_400) } }.buttonStyle(.forgeSecondary)
                 }
             }
-            .forgeCard()
+            .forgeCard(.warning)
         }
     }
 }
 
-private struct WeekCard: View {
+/// Workouts of this week against the goal. The ring moves on when the workout screen has gone.
+private struct WeekTile: View {
     let goal: Int
     @Environment(WorkoutStore.self) private var store
-    @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
     private let effects = LightEffects()
     /// The count from before the workout, until the workout screen has gone and the change can be seen.
@@ -162,46 +305,38 @@ private struct WeekCard: View {
     var body: some View {
         let start = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start
         let week = store.sessions(from: start).towardGoal
-        let loads = MuscleAnalytics.loads(week, weighting: settings.values.weighting)
         let count = held ?? week.count
         let streak = Trends.weekStreak(store.sessions.towardGoal.map(\.date), goal: goal, now: .now)
         GrowingLink { WeeklyMusclesView() } label: {
-            HStack(spacing: Space.l) {
-                VStack(alignment: .leading, spacing: Space.m) {
-                    Text("Ten tydzień").font(.forgeTitle)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(count)").font(.forgeHero).monospacedDigit().contentTransition(.numericText(value: Double(count))).lightPop(light, scale: 1.4, delay: 0.3, anchor: .leading)
-                        Text("/ \(goal)").font(.forgeNumber).foregroundStyle(Color.forgeSecondary)
+            VStack(alignment: .leading, spacing: Space.s) {
+                Text("Ten tydzień").font(.forgeTitle).frame(minHeight: 30)
+                GaugeRing(value: Double(count) / Double(max(goal, 1)), light: light) {
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text("\(count)").font(.forgeNumber).contentTransition(.numericText(value: Double(count))).lightPop(light, scale: 1.3, delay: 0.3)
+                        Text("/ \(goal)").font(.subheadline.weight(.medium)).foregroundStyle(Color.forgeSecondary)
                     }
-                    Text(Plural.form(count, "trening siłowy", "treningi siłowe", "treningów siłowych")).font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
-                    ProgressBar(value: Double(count) / Double(max(goal, 1)), light: light)
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                }
+                .frame(maxWidth: .infinity, maxHeight: 112)
+                Spacer(minLength: 0)
+                Group {
                     if streak > 0 {
                         Label { Text("\(Plural.text(streak, "tydzień", "tygodnie", "tygodni")) z rzędu") } icon: {
-                            Image(systemName: "flame.fill").lightPop(light, scale: 1.7, delay: 0.75, anchor: .bottom).overlay { Sparks(trigger: light, count: 12, radius: 34, delay: 0.8) }
+                            Image(systemName: "flame").lightPop(light, scale: 1.6, delay: 0.75, anchor: .bottom)
                         }
-                            .font(.footnote.weight(.medium)).foregroundStyle(Color.forgeAccentText)
-                    }
-                    HStack(spacing: 4) {
-                        Text("Mapa mięśni")
-                        Image(systemName: "chevron.right")
-                    }
-                    .font(.footnote).foregroundStyle(Color.forgeSecondary)
-                }
-                HStack(spacing: Space.xs) {
-                    ForEach(BodySide.allCases) {
-                        MuscleFigure(side: $0, intensities: settings.highlighter.byVolume(loads, goals: settings.muscleGoals))
+                        .foregroundStyle(Color.forgeAccentText)
+                    } else {
+                        Text(Plural.form(count, "trening siłowy", "treningi siłowe", "treningów siłowych")).foregroundStyle(Color.forgeSecondary)
                     }
                 }
-                .frame(height: 220)
-                .padding(Space.s)
-                .background(StageBackground())
-                .accessibilityHidden(true)
+                .font(.forgeLabel).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
             }
+            .frame(maxHeight: .infinity, alignment: .top)
             .forgeCard()
             .overlay { LightFrame(pulse: frame, delay: 0.4) }
-            .overlay { OneShot(trigger: light, duration: 1, delay: 0.8) { Embers(progress: $0, points: [UnitPoint(x: 0.08, y: 0.72)], perPoint: 16, rise: 90) } }
             .contentShape(Rectangle())
         }
+        .accessibilityIdentifier("weekTile")
         .onAppear { if !router.isWorkoutOpen { held = nil } }
         .onChange(of: router.isWorkoutOpen) { _, isOpen in
             guard !isOpen, let before = held else {
@@ -223,7 +358,44 @@ private struct WeekCard: View {
     }
 }
 
-private struct MeasurementCard: View {
+/// What the week did for the muscles. Grows into the map.
+private struct MusclesCard: View {
+    @Environment(WorkoutStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var body: some View {
+        let review = MuscleReview(.week(0, now: .now), sessions: store.sessions, now: .now, goals: settings.muscleGoals, weighting: settings.values.weighting)
+        let least = review.rows.filter(\.muscle.isMajor).sorted { ($0.share, $0.muscle.rawValue) < ($1.share, $1.muscle.rawValue) }.prefix(2).map { $0.muscle.name.lowercased() }
+        GrowingLink { WeeklyMusclesView() } label: {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(alignment: .top, spacing: Space.m))
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mięśnie").font(.forgeTitle)
+                    Text("ten tydzień").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+                    Spacer(minLength: Space.m)
+                    Text("\(review.workingSets)").font(.forgeHero).monospacedDigit().contentTransition(.numericText())
+                    Text(Plural.form(review.workingSets, "seria", "serie", "serii")).font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+                    Spacer(minLength: Space.m)
+                    Text(review.isEmpty ? "Mapa zaświeci" : "Najmniej pracy").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+                    Text(review.isEmpty ? "po pierwszym treningu" : least.joined(separator: ", ")).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: Space.xs) {
+                    ForEach(BodySide.allCases) { MuscleFigure(side: $0, intensities: settings.highlighter.byVolume(review.loads, goals: settings.muscleGoals)) }
+                }
+                .frame(height: 200)
+                .figureBackdrop()
+                .accessibilityHidden(true)
+            }
+            .forgeCard()
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("musclesCard")
+    }
+}
+
+/// The last value and its line over 30 days.
+private struct MeasurementTile: View {
     let kind: MeasurementKind
     @Environment(AppSettings.self) private var settings
     @Query private var items: [BodyMeasurement]
@@ -238,32 +410,29 @@ private struct MeasurementCard: View {
     var body: some View {
         let samples = items.map(\.sample)
         let start = TimeRange.month.start(from: .now)
-        HStack(alignment: .center, spacing: Space.l) {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text(kind.title).font(.forgeTitle)
-                if let last = samples.last {
-                    Text(text(last.value)).font(.forgeNumber).monospacedDigit()
-                    if let change = Trends.change(samples, since: start) {
-                        Text("\(change < 0 ? "−" : "+")\(text(abs(change))) w 30 dni").font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
-                    }
-                } else {
-                    Text("Dodaj pierwszy pomiar").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+        let recent = samples.filter { $0.date >= (start ?? .distantPast) }
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack {
+                Text(kind.title).font(.forgeTitle).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Button { isAdding = true } label: { CornerButtonLabel(icon: "plus") }.buttonStyle(.forgeTile).padding(-7).accessibilityLabel("Dodaj pomiar: \(kind.title)")
+            }
+            if let last = samples.last {
+                Measure(value: NumberText.short(settings.display(last.value, for: kind)), unit: settings.unit(for: kind))
+                Spacer(minLength: 0)
+                if recent.count > 1 { Sparkline(samples: recent).frame(height: 40) }
+                if let change = Trends.change(samples, since: start) {
+                    Text("\(change < 0 ? "−" : "+")\(NumberText.short(abs(settings.display(change, for: kind)))) \(settings.unit(for: kind)) w 30 dni").font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
                 }
+            } else {
+                Text("Dodaj pierwszy pomiar").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
-            let recent = samples.filter { $0.date >= (start ?? .distantPast) }
-            if recent.count > 1 { Sparkline(samples: recent).frame(width: 90, height: 44) }
-            Button { isAdding = true } label: {
-                Image(systemName: "plus").font(.headline).foregroundStyle(Color.forgeText).frame(width: 44, height: 44).background(Color.forgeRaised, in: .circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dodaj pomiar: \(kind.title)")
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .forgeCard()
         .sheet(isPresented: $isAdding) { AddMeasurementView(kind: kind) }
     }
-
-    private func text(_ value: Double) -> String { kind == .weight ? settings.weight(value) : settings.length(value) }
 }
 
 private struct NutritionCard: View {
@@ -281,27 +450,22 @@ private struct NutritionCard: View {
         let total = meals.map(\.total).reduce(Macros(), +)
         Button { router.tab = .nutrition } label: {
             VStack(alignment: .leading, spacing: Space.m) {
-                SectionTitle(title: "Dzisiaj", detail: "Dieta")
-                row("Kalorie", total.kcal, targets.kcal, "kcal")
-                row("Białko", total.protein, targets.protein, "g")
+                SectionTitle(title: "Dzisiaj", detail: targets.kcal > 0 ? total.kcal <= targets.kcal ? "zostało \(Int((targets.kcal - total.kcal).rounded()))" : "ponad cel o \(Int((total.kcal - targets.kcal).rounded()))" : "Dieta")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(Int(total.kcal.rounded()))").font(.forgeHero).monospacedDigit().contentTransition(.numericText(value: total.kcal))
+                    Text(targets.kcal > 0 ? "/ \(Int(targets.kcal)) kcal" : "kcal").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+                }
+                HStack(alignment: .top, spacing: Space.m) {
+                    MacroColumn(title: "Białko", value: total.protein, target: targets.protein, color: .seriesProtein)
+                    MacroColumn(title: "Węglowodany", value: total.carbs, target: targets.carbs, color: .seriesCarbs)
+                    MacroColumn(title: "Tłuszcz", value: total.fat, target: targets.fat, color: .seriesFat)
+                }
             }
+            .animation(.smooth, value: total)
             .forgeCard()
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-    }
-
-    private func row(_ title: String, _ value: Double, _ target: Double, _ unit: String) -> some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.subheadline)
-                Spacer()
-                Text("\(Int(value.rounded()))").font(.forgeNumber).monospacedDigit().contentTransition(.numericText(value: value)).animation(.smooth, value: value)
-                Text(target > 0 ? "/ \(Int(target)) \(unit)" : unit).font(.footnote).foregroundStyle(Color.forgeSecondary)
-            }
-            if target > 0 { ProgressBar(value: value / target) }
-        }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.forgeTile)
     }
 }
 
@@ -344,20 +508,48 @@ private struct LastWorkoutCard: View {
     }
 }
 
-private struct RecordsCard: View {
+/// The latest record. In a whole row there is room for three.
+private struct RecordTile: View {
+    let isHalf: Bool
+    @Environment(AppRouter.self) private var router
+    @Environment(AppSettings.self) private var settings
     @Query private var records: [PersonalRecord]
-    init() {
+    init(isHalf: Bool) {
+        self.isHalf = isHalf
         var descriptor = FetchDescriptor<PersonalRecord>(sortBy: [SortDescriptor(\.date, order: .reverse)])
         descriptor.fetchLimit = 3
         _records = Query(descriptor)
     }
     var body: some View {
-        if !records.isEmpty {
-            VStack(alignment: .leading, spacing: Space.m) {
-                SectionTitle(title: "Ostatnie rekordy")
-                ForEach(records) { RecordRow(record: $0, showsDate: true) }
+        if isHalf || !records.isEmpty {
+            Button {
+                router.showsStrength = true
+                router.tab = .progress
+            } label: {
+                VStack(alignment: .leading, spacing: isHalf ? Space.xs : Space.m) {
+                    HStack {
+                        Text(isHalf ? "Rekord" : "Ostatnie rekordy").font(.forgeTitle)
+                        Spacer()
+                        Image(systemName: "trophy").foregroundStyle(records.isEmpty ? Color.forgeSecondary : Color.forgeAccentText).accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 30)
+                    if !isHalf {
+                        ForEach(records) { RecordRow(record: $0, showsDate: true) }
+                    } else if let record = records.first {
+                        Text(settings.text(record.value, metric: record.metric)).font(.forgeNumber).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                        Spacer(minLength: 0)
+                        Text(record.exerciseName).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                        Text("+\(settings.text(record.value - record.previousValue, metric: record.metric)), \(record.date.formatted(.dateTime.day().month()))").font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
+                    } else {
+                        Text("Pojawi się, gdy pobijesz swój wynik.").font(.subheadline).foregroundStyle(Color.forgeSecondary).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .forgeCard()
+                .contentShape(Rectangle())
             }
-            .forgeCard()
+            .buttonStyle(.forgeTile)
         }
     }
 }

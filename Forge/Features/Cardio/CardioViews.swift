@@ -3,39 +3,37 @@ import SwiftData
 import ForgeCore
 
 /// This week's cardio on the start screen: the heart fills up with every minute.
-struct CardioCard: View {
+struct CardioTile: View {
     @Environment(WorkoutStore.self) private var store
     @Environment(AppSettings.self) private var settings
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isImporting = false
+    @State private var frame = FramePulse()
+    @State private var light = 0
 
     var body: some View {
         let week = CardioWeek(sessions: store.sessions, goalMinutes: settings.values.weeklyCardioMinutes, now: .now)
-        VStack(spacing: Space.l) {
-            GrowingLink { CardioView() } label: {
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.s))
-                layout {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        Text("Cardio").font(.forgeTitle)
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(week.minutes)").font(.forgeHero).monospacedDigit().contentTransition(.numericText(value: Double(week.minutes))).animation(.smooth, value: week.minutes)
-                            Text("/ \(week.goalMinutes)").font(.forgeNumber).foregroundStyle(Color.forgeSecondary)
-                        }
-                        Text("minut w tym tygodniu").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
-                        Text(week.isReached ? "Cel zrobiony" : "Brakuje \(week.minutesLeft) min").font(.subheadline.weight(.medium)).foregroundStyle(Color.forgeAccentText)
-                        if week.workouts > 0 {
-                            Text(Plural.workouts(week.workouts) + (week.meters > 0 ? "\n\(settings.distance(week.meters))" : "")).font(.footnote).foregroundStyle(Color.forgeSecondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    HeartFigure(level: week.level).frame(width: 190)
+        GrowingLink { CardioView() } label: {
+            VStack(alignment: .leading, spacing: Space.s) {
+                Text("Cardio").font(.forgeTitle).frame(minHeight: 30)
+                HeartFigure(level: week.level).frame(maxWidth: .infinity, maxHeight: 112).lightPop(light, scale: 1.12)
+                Spacer(minLength: 0)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(week.minutes)").font(.forgeValue).contentTransition(.numericText(value: Double(week.minutes))).animation(.smooth, value: week.minutes)
+                    Text("/ \(week.goalMinutes) min").font(.forgeLabel).foregroundStyle(week.isReached ? Color.forgeAccentText : Color.forgeSecondary)
                 }
-                .contentShape(Rectangle())
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
             }
-            .accessibilityIdentifier("cardioCard")
-            Button("Dodaj ze zrzutu ekranu") { isImporting = true }.buttonStyle(.forgeSecondary)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .forgeCard()
+            .overlay { LightFrame(pulse: frame) }
+            .contentShape(Rectangle())
         }
-        .forgeCard()
+        .accessibilityIdentifier("cardioCard")
+        .overlay(alignment: .topTrailing) {
+            Button { isImporting = true } label: { CornerButtonLabel(icon: "photo.badge.plus") }.buttonStyle(.forgeTile).padding(9).accessibilityLabel("Dodaj ze zrzutu ekranu")
+        }
+        .goalLight(week.isReached, $light)
+        .onChange(of: light) { frame.draw(from: 0, to: 1) }
         .sheet(isPresented: $isImporting) { CardioImportView() }
     }
 }
@@ -47,17 +45,24 @@ struct CardioView: View {
     @Environment(AppRouter.self) private var router
     @Query(filter: #Predicate<Exercise> { $0.kindRaw == "cardio" }, sort: \Exercise.name) private var exercises: [Exercise]
     @State private var isImporting = false
+    @State private var light = 0
 
     var body: some View {
         let week = CardioWeek(sessions: store.sessions, goalMinutes: settings.values.weeklyCardioMinutes, now: .now)
         ScrollView {
             VStack(spacing: Space.l) {
-                HeartFigure(level: week.level).frame(maxWidth: 320)
-                HStack(alignment: .top) {
-                    StatTile(label: week.isReached ? "z \(week.goalMinutes), cel zrobiony" : "z \(week.goalMinutes), brakuje \(week.minutesLeft)", value: "\(week.minutes) min")
-                    StatTile(label: "dystans", value: settings.distance(week.meters))
+                GaugeRing(value: week.level, width: 9, ticks: 88, light: light) { HeartFigure(level: week.level).clipShape(.circle).padding(Space.s) }.frame(maxWidth: 300)
+                VStack(spacing: Space.xs) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(week.minutes)").font(.forgeHero).contentTransition(.numericText(value: Double(week.minutes))).animation(.smooth, value: week.minutes)
+                        Text("/ \(week.goalMinutes) min").font(.body).foregroundStyle(Color.forgeSecondary)
+                    }
+                    .monospacedDigit()
+                    Text(week.isReached ? "Cel tygodnia osiągnięty" : "Brakuje \(week.minutesLeft) min").font(.subheadline.weight(.semibold)).foregroundStyle(week.isReached ? Color.forgeAccentText : Color.forgeSecondary)
+                    if week.workouts > 0 { Text(Plural.workouts(week.workouts) + (week.meters > 0 ? ", \(settings.distance(week.meters))" : "")).font(.footnote).foregroundStyle(Color.forgeSecondary) }
                 }
-                .forgeCard()
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
                 CardioDays(week: week).forgeCard()
                 if store.cardioTimer != nil {
                     Button { open() } label: { Label("Wróć do stopera", systemImage: "stopwatch") }.buttonStyle(.forgePrimary)
@@ -83,6 +88,7 @@ struct CardioView: View {
         .forgeScreen()
         .navigationTitle("Cardio w tym tygodniu")
         .navigationBarTitleDisplayMode(.inline)
+        .goalLight(week.isReached, $light)
         .sheet(isPresented: $isImporting) { CardioImportView() }
     }
 
@@ -102,12 +108,12 @@ private struct CardioDays: View {
         let top = max(30, week.days.map { $0.seconds / 60 }.max() ?? 0)
         HStack(alignment: .bottom, spacing: Space.xs) {
             ForEach(week.days) { day in
-                let minutes = day.seconds / 60
+                let minutes = day.seconds / 60, isToday = Calendar.current.isDateInToday(day.date)
                 VStack(spacing: 6) {
                     Text(minutes > 0 ? "\(minutes)" : " ").font(.footnote.weight(.semibold)).monospacedDigit()
-                    RoundedRectangle(cornerRadius: 6).fill(day.seconds > 0 ? Color.forgeAccent : Color.forgeRaised)
-                        .frame(width: 22, height: max(4, 60 * Double(minutes) / Double(top)))
-                    Text(day.date.formatted(.dateTime.weekday(.abbreviated))).font(.footnote).foregroundStyle(Color.forgeSecondary).lineLimit(1).minimumScaleFactor(0.6)
+                    RoundedRectangle(cornerRadius: 5).fill(day.seconds > 0 ? Color.forgeAccent.opacity(isToday ? 1 : 0.6) : Color.forgeTrack)
+                        .frame(width: 24, height: max(4, 60 * Double(minutes) / Double(top)))
+                    Text(day.date.formatted(.dateTime.weekday(.abbreviated))).font(.footnote.weight(isToday ? .semibold : .regular)).foregroundStyle(isToday ? Color.forgeText : Color.forgeSecondary).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
@@ -205,11 +211,7 @@ struct CardioTimerView: View {
     private func ring(_ timer: CardioTimer, elapsed: TimeInterval, now: Date) -> some View {
         let left = Int((Double(timer.goalSeconds) - elapsed).rounded(.up))
         return ZStack {
-            Circle().stroke(Color.forgeRaised, lineWidth: 18)
-            Circle().trim(from: 0, to: timer.progress(at: now)).stroke(Color.forgeAccent, style: StrokeStyle(lineWidth: 18, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .shadow(color: Color.forgeAccent.opacity(0.5), radius: 10)
-                .animation(.linear(duration: 0.9), value: timer.progress(at: now))
+            GaugeRing(value: timer.progress(at: now), width: 12, ticks: 60) { Color.clear }
             VStack(spacing: Space.s) {
                 Text(NumberText.duration(Int(elapsed))).font(.system(size: 60, weight: .bold).width(.expanded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                 Text(left > 0 ? "zostało \(NumberText.duration(left))" : "cel zrobiony").font(.headline).monospacedDigit().foregroundStyle(left > 0 ? Color.forgeSecondary : Color.forgeAccentText)

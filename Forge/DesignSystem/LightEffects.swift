@@ -7,6 +7,10 @@ struct LightEffects: DynamicProperty {
     @Environment(AppSettings.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @MainActor var isOn: Bool { settings.values.lightEffects && !reduceMotion }
+    /// Sparks and particles too.
+    @MainActor var isFull: Bool { isOn && !settings.values.gentleEffects }
+    @MainActor var growsCards: Bool { settings.values.growsCards && !reduceMotion }
+    @MainActor var scansMuscles: Bool { isOn && settings.values.scansMuscles }
 }
 
 /// Runs its content once from 0 to 1 whenever `trigger` grows. Between runs it draws nothing.
@@ -44,8 +48,10 @@ struct OneShot<Content: View>: View {
 /// The outline of a card, drawn clockwise from its top left corner.
 struct CardOutline: Shape {
     var radius = Space.radius
-    func path(in rect: CGRect) -> Path {
-        let r = min(radius, rect.width / 2, rect.height / 2)
+    var inset = 0.0
+    func path(in whole: CGRect) -> Path {
+        let rect = whole.insetBy(dx: inset, dy: inset)
+        let r = min(radius - inset, rect.width / 2, rect.height / 2)
         let corners = [CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY),
                        CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.minY)]
         var path = Path()
@@ -62,8 +68,8 @@ struct LightOutline: View {
     var flare = 0.0
     var body: some View {
         CardOutline().trim(from: 0, to: end)
-            .stroke(Color.forgeAccent, style: StrokeStyle(lineWidth: 2.5 + 4.5 * flare, lineCap: .round))
-            .shadow(color: Color.forgeAccent.opacity(0.9), radius: 5 + 5 * flare)
+            .stroke(Color.forgeAccent, style: StrokeStyle(lineWidth: 2 + 2.5 * flare, lineCap: .round))
+            .shadow(color: Color.forgeAccent.opacity(0.8), radius: 4 + 6 * flare)
     }
 }
 
@@ -136,8 +142,14 @@ struct Sparks: View {
     var path = Path.outward
     /// A ring that grows out of the view.
     var hasRing = false
+    private let effects = LightEffects()
+
+    init(trigger: Int, count: Int = 12, radius: Double = 44, delay: Double = 0, duration: Double = 0.55, path: Path = .outward, hasRing: Bool = false) {
+        (self.trigger, self.count, self.radius, self.delay, self.duration, self.path, self.hasRing) = (trigger, count, radius, delay, duration, path, hasRing)
+    }
 
     var body: some View {
+        let count = effects.isFull ? count : 0
         OneShot(trigger: trigger, duration: duration, delay: delay) { p in
             Canvas { context, size in
                 let middle = CGPoint(x: size.width / 2, y: size.height / 2)
@@ -179,7 +191,16 @@ struct Embers: View {
     var perPoint = 7
     var rise = 60.0
     var color = Color.forgeAccent
+    private let effects = LightEffects()
+
+    init(progress: Double, points: [UnitPoint], perPoint: Int = 7, rise: Double = 60, color: Color = .forgeAccent) {
+        (self.progress, self.points, self.perPoint, self.rise, self.color) = (progress, points, perPoint, rise, color)
+    }
+
     var body: some View {
+        if effects.isFull { dots }
+    }
+    private var dots: some View {
         Canvas { context, size in
             context.addFilter(.shadow(color: color, radius: 3))
             for (n, point) in points.enumerated() {

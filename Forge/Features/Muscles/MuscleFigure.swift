@@ -177,6 +177,17 @@ struct MuscleStage: View {
     }
 }
 
+extension View {
+    /// The figure lies straight on a dark card. A light one needs a dark stage behind it.
+    func figureBackdrop() -> some View { modifier(FigureBackdrop()) }
+}
+private struct FigureBackdrop: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        if scheme == .light { content.padding(Space.s).background(StageBackground()) } else { content }
+    }
+}
+
 struct StageBackground: View {
     var body: some View {
         RoundedRectangle(cornerRadius: Space.radius)

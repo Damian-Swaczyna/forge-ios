@@ -10,6 +10,8 @@ final class AppRouter {
     var tab: AppTab = .home
     var isWorkoutOpen = false
     var isAddingFood = false
+    /// Opens the progress of strength, where the records are.
+    var showsStrength = false
     /// The stopwatch for cardio, above the running workout.
     var isTimerOpen = false
     /// Opened by the reminder. The running workout is never covered by it.
@@ -72,6 +74,7 @@ struct RootView: View {
             } else { Task { await health.receive(link) } }
         }
         .alert("Ekipa", isPresented: Binding(get: { crewMessage != nil }, set: { if !$0 { crewMessage = nil } })) { Button("OK") {} } message: { Text(crewMessage ?? "") }
+        .onChange(of: settings.values.touches, initial: true) { _, isOn in Haptics.isOn = isOn }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in router.refreshDay() }
         .onReceive(NotificationCenter.default.publisher(for: .forgeSaveFailed)) { store.errorMessage = $0.object as? String }
         .onChange(of: phase, initial: true) { _, new in
@@ -112,29 +115,37 @@ struct ActiveWorkoutBar: View {
     @Environment(AppRouter.self) private var router
     @Environment(WorkoutStore.self) private var store
     var body: some View {
+        let _ = store.changes
         Button { router.isWorkoutOpen = true } label: {
+            let sets = workout.orderedItems.flatMap(\.orderedSets), done = sets.count(where: \.isCompleted)
             HStack(spacing: Space.m) {
-                Image(systemName: "figure.strengthtraining.traditional").font(.title3)
+                ZStack {
+                    Circle().stroke(Color.forgeTrack, lineWidth: 4)
+                    Circle().trim(from: 0, to: sets.isEmpty ? 0 : Double(done) / Double(sets.count)).stroke(Color.forgeAccent, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Image(systemName: "dumbbell.fill").font(.caption2).foregroundStyle(Color.forgeAccentText)
+                }
+                .frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(workout.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                     TimelineView(.periodic(from: workout.startedAt, by: 1)) { timeline in
                         let rest = store.rest.map { $0.endsAt.timeIntervalSince(timeline.date) } ?? 0
                         Text(NumberText.duration(Int(timeline.date.timeIntervalSince(workout.startedAt))) + (rest > 0 ? " · przerwa \(NumberText.duration(Int(rest.rounded(.up))))" : ""))
-                            .font(.footnote).monospacedDigit()
+                            .font(.footnote).monospacedDigit().foregroundStyle(Color.forgeSecondary)
                     }
                 }
                 Spacer()
-                Text("Wróć").font(.subheadline.weight(.semibold))
-                Image(systemName: "chevron.up")
+                Text("Wróć").font(.subheadline.weight(.semibold)).foregroundStyle(Color.forgeAccentText)
+                Image(systemName: "chevron.up").font(.footnote.weight(.bold)).foregroundStyle(Color.forgeAccentText)
             }
-            .foregroundStyle(Color.forgeOnAccent)
+            .foregroundStyle(Color.forgeText)
             .padding(.horizontal, Space.l)
             .padding(.vertical, 10)
-            .background(Color.forgeAccent, in: .rect(cornerRadius: 18))
+            .background(.ultraThinMaterial, in: .rect(cornerRadius: Space.radius))
+            .overlay { RoundedRectangle(cornerRadius: Space.radius).strokeBorder(Color.forgeAccent.opacity(0.35), lineWidth: 1) }
             .padding(.horizontal, Space.m)
             .padding(.bottom, Space.s)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.forgeTile)
         .accessibilityLabel("Trwa trening. Wróć do niego.")
     }
 }
