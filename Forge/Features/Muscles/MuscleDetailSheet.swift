@@ -27,6 +27,8 @@ struct MuscleDetailSheet: View {
         return out.values.sorted { ($0.role == .primary ? 0 : 1, -$0.sets, $0.name) < ($1.role == .primary ? 0 : 1, -$1.sets, $1.name) }
     }
 
+    private var direct: Int { rows.filter { $0.role == .primary }.map(\.sets).reduce(0, +) }
+
     private var weekly: [BarSeriesChart.Bar] {
         let calendar = Calendar.current
         return Trends.weeklyCounts([], weeks: 8, now: .now).map { week, _ in
@@ -57,13 +59,22 @@ struct MuscleDetailSheet: View {
                     VStack(alignment: .leading, spacing: Space.m) {
                         SectionTitle(title: scopeTitle)
                         HStack(alignment: .top) {
-                            StatTile(label: "serii efektywnych", value: NumberText.short(load?.effectiveSets ?? 0))
-                            StatTile(label: "wszystkich serii", value: "\(load?.rawSets ?? 0)")
-                            StatTile(label: "objętość", value: settings.volume(load?.effectiveVolumeKg ?? 0))
+                            StatTile(label: "serii bezpośrednich", value: "\(direct)")
+                            StatTile(label: "serii pomocniczych", value: "\((load?.rawSets ?? 0) - direct)")
+                            StatTile(label: "razem, szacunek", value: NumberText.short(load?.effectiveSets ?? 0))
                         }
-                        Text("Seria, w której mięsień tylko pomaga, liczy się częściowo.")
+                        Text("Serie są policzone, a „razem” to szacunek: seria, w której mięsień tylko pomaga, liczy się częściowo. Szacowana objętość: \(settings.volume(load?.effectiveVolumeKg ?? 0)).")
                             .font(.footnote).foregroundStyle(Color.forgeSecondary)
                     }
+                    .forgeCard()
+
+                    Stepper(value: Binding(get: { settings.muscleGoals[muscle] }, set: { settings.setGoal($0, for: muscle) }), in: 1...30) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Cel: \(NumberText.short(settings.muscleGoals[muscle])) serii w tygodniu").font(.subheadline.weight(.semibold))
+                            Text(settings.values.muscleGoals[muscle.rawValue] == nil ? "Wspólny dla wszystkich mięśni" : "Tylko dla tego mięśnia").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("muscleGoal")
                     .forgeCard()
 
                     if !rows.isEmpty {
@@ -85,7 +96,7 @@ struct MuscleDetailSheet: View {
 
                     VStack(alignment: .leading, spacing: Space.m) {
                         SectionTitle(title: "Serie efektywne na tydzień", detail: "8 tygodni")
-                        BarSeriesChart(bars: weekly, goal: settings.values.weeklySetTarget) { "\(NumberText.short($0)) serii" }
+                        BarSeriesChart(bars: weekly, goal: settings.muscleGoals[muscle]) { "\(NumberText.short($0)) serii" }
                     }
                     .forgeCard()
 

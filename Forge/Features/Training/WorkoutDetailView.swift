@@ -76,6 +76,7 @@ struct WorkoutDetailView: View {
                 if isSummary { Button { isSharing = true } label: { Label("Obrazek z treningu", systemImage: "square.and.arrow.up") }.buttonStyle(.forgeSecondary).accessibilityIdentifier("sharePicture") }
 
                 PlanResultCard(session: record)
+                AdjustmentCard(session: record)
 
                 SessionReviewCard(review: SessionReview(record, history: store.sessions))
 

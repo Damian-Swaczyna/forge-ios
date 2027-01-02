@@ -217,7 +217,7 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(heart.waitForExistence(timeout: 20))
         XCTAssertEqual(heart.label, "Serce wypełnione w 0 procentach")
         shot("90-heart-empty")
-        app.buttons["Dodaj z Apple Treningów"].firstMatch.tap()
+        app.buttons["Dodaj ze zrzutu ekranu"].firstMatch.tap()
         XCTAssertTrue(app.buttons["addCardio"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["addCardio"].isEnabled, "Nothing to add yet")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rodzaj'")).firstMatch.tap()
@@ -1420,6 +1420,146 @@ final class ForgeUITests: XCTestCase {
         sleep(1)
         shot("180-food-set-added")
         app.buttons["undo"].tap()
+    }
+
+    /// 0.11: a shorter workout, a muscle that rests, what the week did, two periods side by side.
+    func testSmartTraining() {
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Trening"].tap()
+        reach(app.buttons["moreWorkouts"], app)
+        app.buttons["moreWorkouts"].tap()
+        app.buttons["readyPlan"].firstMatch.tap()
+        reach(app.buttons["addReadyPlan"], app)
+        app.buttons["addReadyPlan"].tap()
+        for _ in 0..<2 { app.swipeDown() }
+
+        // Less time.
+        XCTAssertTrue(app.buttons["shortWorkout"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("200-plan-card")
+        app.buttons["shortWorkout"].tap()
+        XCTAssertTrue(app.buttons["minutes-30"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("201-short-45")
+        app.buttons["minutes-30"].tap()
+        sleep(1)
+        shot("202-short-30")
+        XCTAssertTrue(app.buttons["bringBack"].firstMatch.exists, "Half an hour can't hold a whole day")
+        app.swipeUp()
+        sleep(1)
+        shot("203-short-30-lower")
+        app.buttons["Anuluj"].tap()
+
+        // A muscle that hurts.
+        XCTAssertTrue(app.buttons["avoidMuscle"].waitForExistence(timeout: 5))
+        app.buttons["avoidMuscle"].tap()
+        XCTAssertTrue(app.buttons["muscleList"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("204-avoid")
+        app.buttons["muscleList"].tap()
+        app.buttons["Przedni bark"].tap()
+        let start = app.buttons["startAdapted"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        for _ in 0..<2 { app.swipeUp() }
+        sleep(1)
+        shot("205-avoid-proposal")
+        XCTAssertTrue(app.buttons["decision"].firstMatch.exists)
+        app.buttons["level-limit"].tap()
+        sleep(1)
+        shot("206-avoid-limit")
+        start.tap()
+        XCTAssertTrue(app.textFields["reps"].firstMatch.waitForExistence(timeout: 10), "The adapted workout must open")
+        sleep(1)
+        shot("207-adapted-workout")
+        app.buttons["complete"].firstMatch.tap()
+        app.buttons["Zakończ"].tap()
+// Sets that were filled in but not ticked are never saved as done without asking.
+        if app.buttons["Usuń nieukończone i zakończ"].waitForExistence(timeout: 3) {
+            app.buttons["Usuń nieukończone i zakończ"].tap()
+            app.buttons["Usuń i zakończ"].firstMatch.tap()
+        } else { app.buttons["Zakończ i zapisz"].firstMatch.tap() }
+        XCTAssertTrue(app.staticTexts["Trening zapisany"].waitForExistence(timeout: 8))
+        let adjustment = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Oszczędzane:'")).firstMatch
+        reach(adjustment, app)
+        sleep(1)
+        shot("208-adjustment")
+        app.buttons["Gotowe"].firstMatch.tap()
+
+        // The week and two periods.
+        reach(app.buttons["Mapa mięśni"].firstMatch, app)
+        app.buttons["Mapa mięśni"].firstMatch.tap()
+        app.buttons["Poprzedni tydzień"].tap()
+        sleep(1)
+        shot("210-week")
+        reach(app.staticTexts["weekReading"], app)
+        sleep(1)
+        shot("211-week-reading")
+        app.swipeUp()
+        sleep(1)
+        shot("212-week-rows")
+        let compare = app.buttons["Porównaj"]
+        for _ in 0..<5 where !compare.isHittable { app.swipeDown() }
+        compare.tap()
+        for _ in 0..<3 { app.swipeDown() }
+        XCTAssertTrue(app.buttons["periodNew"].waitForExistence(timeout: 5))
+        app.buttons["periodNew"].tap()
+        app.buttons["Ostatnie 4 tygodnie"].tap()
+        sleep(1)
+        shot("213-compare")
+        for _ in 0..<2 { app.swipeUp() }
+        sleep(1)
+        shot("214-compare-list")
+    }
+
+    /// 0.11: three screenshots at once, two of them the same run, the questions of the assistant and the verdict of an exercise.
+    func testImportAndProgress() {
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestScreenshots")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.buttons["Dodaj ze zrzutu ekranu"].firstMatch.tap()
+        let save = app.buttons["addCardio"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertEqual(save.label, "Dodaj 3")
+        XCTAssertFalse(save.isEnabled, "A repeated run and an unsure ride need an answer first")
+        sleep(1)
+        shot("220-import")
+        let join = app.buttons["joinDrafts"]
+        reach(join, app)
+        shot("221-import-twin")
+        join.tap()
+        XCTAssertTrue(app.buttons["confirmJoin"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("222-join")
+        app.buttons["confirmJoin"].tap()
+        XCTAssertTrue(app.buttons["confirmJoin"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(save.label, "Dodaj 2")
+        let confirm = app.switches["confirmDraft"].firstMatch
+        reach(confirm, app)
+        sleep(1)
+        shot("223-unsure")
+        confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(save.isEnabled, "Everything is answered")
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+
+        app.tabBars.buttons["Trening"].tap()
+        reach(app.buttons["Zapytaj asystenta"], app)
+        app.buttons["Zapytaj asystenta"].tap()
+        for (n, id) in ["weekLeast", "wasEnough", "nextWeek", "partProgress", "modifyToday", "shorten", "stagnation"].enumerated() {
+            let question = app.buttons["ask-\(id)"]
+            for _ in 0..<8 where !question.isHittable { app.swipeUp() }
+            question.tap()
+            XCTAssertTrue(app.staticTexts["answerSummary"].waitForExistence(timeout: 10), id)
+            sleep(1)
+            shot("23\(n)-answer-\(id)")
+        }
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.tabBars.buttons["Postępy"].tap()
+        let verdict = app.descendants(matching: .any)["progressVerdict"].firstMatch
+        reach(verdict, app)
+        sleep(1)
+        shot("240-verdict")
     }
 
     /// Puts the widget on the home screen of the simulator. Only run when asked for, because it depends on iOS itself.

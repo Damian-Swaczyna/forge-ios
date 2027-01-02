@@ -150,6 +150,47 @@ final class WorkoutStore {
         return workout
     }
 
+    /// Starts an offered workout in the form that the user agreed to. What is different stays with this one workout, the plan isn't touched.
+    @discardableResult
+    func start(_ choice: WorkoutChoice, targets wanted: [PlanTarget], adjustment: WorkoutAdjustment) -> Workout {
+        if let active { return active }
+        let library = Dictionary(((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).map { ($0.slug, $0) }, uniquingKeysWith: { a, _ in a })
+        let targets = wanted.filter { library[$0.exerciseID] != nil }
+        let workout = start(name: choice.name, exercises: targets.compactMap { library[$0.exerciseID] })
+        for (item, target) in zip(workout.orderedItems, targets) {
+            while item.orderedSets.count < target.sets { addSet(to: item) }
+            while item.orderedSets.count > target.sets, let last = item.orderedSets.last { delete(last) }
+        }
+        // A workout for the gaps belongs to no day, so the plan still comes to its next one.
+        if case .plan(let day) = choice.source {
+            let record = PlannedSession(dayID: day, dayName: choice.name, targets: targets)
+            context.insert(PlanSession(workoutID: workout.id, record))
+            planned[workout.id] = record
+        }
+        if !adjustment.changes.isEmpty || !adjustment.note.isEmpty { settings.update { $0.adjustments[workout.id.uuidString] = adjustment } }
+        save()
+        return workout
+    }
+
+    /// Muscles of the exercises that the user made.
+    func ownMuscles() -> [String: [MuscleInvolvement]] {
+        Dictionary(((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).filter { $0.isCustom || ExerciseCatalog.definition($0.slug) == nil }.map { ($0.slug, $0.involvements) }, uniquingKeysWith: { a, _ in a })
+    }
+    func muscles(of exercise: Exercise) -> [MuscleInvolvement] { ExerciseCatalog.definition(exercise.slug)?.muscles ?? exercise.involvements }
+
+    /// What a shorter workout is made from.
+    func shortContext(now: Date = .now) -> ShortWorkout.Context {
+        ShortWorkout.Context(sessions: sessions, now: now, goals: settings.muscleGoals, weighting: settings.values.weighting,
+                             clock: WorkoutClock(sessions: sessions, defaultRest: settings.values.defaultRest, restByExercise: settings.values.restByExercise),
+                             wanted: Set(settings.values.liftGoals.keys.compactMap { $0.split(separator: "|").first.map(String.init) }), ownMuscles: ownMuscles())
+    }
+
+    /// What the last workouts with an exercise say, with the same next step as after a workout.
+    func progress(of slug: String, variant: String, now: Date = .now) -> ExerciseProgress? {
+        let last = sessions.first { $0.performance(of: slug, variant: variant) != nil }
+        return ExerciseProgress(slug, variant: variant, sessions: sessions, now: now, unit: settings.values.weightUnit, step: last.flatMap { nextStep(for: slug, variant: variant, after: $0) })
+    }
+
     /// Adds what was done in a workout to the plan as a new day.
     @discardableResult
     func addToPlan(_ workout: Workout) -> PlanDay? {
@@ -191,6 +232,7 @@ final class WorkoutStore {
         let id = workout.id
         for row in (try? context.fetch(FetchDescriptor<PlanSession>(predicate: #Predicate { $0.workoutID == id }))) ?? [] { context.delete(row) }
         planned[id] = nil
+        if settings.values.adjustments[id.uuidString] != nil { settings.update { $0.adjustments[id.uuidString] = nil } }
     }
 
     func target(for slug: String, in workout: Workout) -> PlanTarget? { planned[workout.id]?.targets.first { $0.exerciseID == slug } }

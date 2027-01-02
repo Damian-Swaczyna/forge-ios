@@ -40,7 +40,6 @@ struct ExerciseDetailView: View {
                 .forgeCard()
 
                 StrengthProgressCard(slug: exercise.slug, kind: exercise.kind, bodyweightFraction: exercise.bodyweightFraction, range: .all)
-                if let insight = agent.strength(of: exercise.slug) { InsightRow(insight: insight, allowsAnswer: false).forgeCard() }
 
                 if !exercise.instructions.isEmpty {
                     VStack(alignment: .leading, spacing: Space.m) {
@@ -230,6 +229,7 @@ struct StrengthProgressCard: View {
                 if let note = note(metric, variant, sessions) { Text(note).font(.footnote).foregroundStyle(Color.forgeSecondary) }
             }
             if !sessions.isEmpty { Text(comparison(variant)).font(.subheadline).accessibilityIdentifier("lastComparison") }
+            if let progress = store.progress(of: slug, variant: variant) { ProgressVerdict(progress: progress) }
             StallLink(slug: slug, variant: variant)
         }
         .forgeCard()
@@ -284,4 +284,41 @@ struct StrengthProgressCard: View {
     private func text(_ value: Double, _ metric: StrengthMetric) -> String {
         settings.text(displayed: value, metric: metric)
     }
+}
+
+/// Whether the last workouts got better, in what, and what to do next.
+private struct ProgressVerdict: View {
+    let progress: ExerciseProgress
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                Image(systemName: icon).foregroundStyle(tint).accessibilityHidden(true)
+                Text(progress.verdict.title).font(.headline).foregroundStyle(tint)
+                if let isStable = progress.isStable { Text(isStable ? "stabilny" : "jeszcze niestabilny").font(.footnote).foregroundStyle(Color.forgeSecondary) }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("progressVerdict")
+            Text(progress.summary).font(.subheadline)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(progress.advice.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.forgeAccentText)
+                Text(progress.adviceText).font(.subheadline)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("progressAdvice")
+            ForEach(progress.notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(Color.forgeSecondary) }
+        }
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.forgeRaised, in: .rect(cornerRadius: Space.smallRadius))
+    }
+    private var icon: String {
+        switch progress.verdict {
+        case .progress: "arrow.up.right"
+        case .drop: "arrow.down.right"
+        case .stagnation, .steady: "equal"
+        case .mixed: "arrow.up.arrow.down"
+        case .tooLittle, .paused: "clock"
+        }
+    }
+    private var tint: Color { progress.verdict == .progress ? .forgeAccentText : progress.verdict == .drop || progress.verdict == .stagnation ? .seriesFat : .forgeText }
 }

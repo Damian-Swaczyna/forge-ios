@@ -27,6 +27,7 @@ struct CoachCard: View {
         var context = Coach.Context(now: .now, history: store.sessions, eaten: eaten.kcal > 0 ? eaten : nil, target: profiles.first?.targets ?? Macros(),
                                     sleepHours: sleepHours, weighting: settings.values.weighting, weeklySetTarget: settings.values.weeklySetTarget)
         context.isProteinIncomplete = isProteinIncomplete
+        context.muscleGoals = settings.muscleGoals
         return Coach.advice(context)
     }
     private var isProteinIncomplete: Bool { meals.contains { $0.gaps(.protein) > 0 } }

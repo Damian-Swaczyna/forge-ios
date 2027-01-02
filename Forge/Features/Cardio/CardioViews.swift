@@ -33,7 +33,7 @@ struct CardioCard: View {
                 .contentShape(Rectangle())
             }
             .accessibilityIdentifier("cardioCard")
-            Button("Dodaj z Apple Treningów") { isImporting = true }.buttonStyle(.forgeSecondary)
+            Button("Dodaj ze zrzutu ekranu") { isImporting = true }.buttonStyle(.forgeSecondary)
         }
         .forgeCard()
         .sheet(isPresented: $isImporting) { CardioImportView() }
@@ -71,7 +71,7 @@ struct CardioView: View {
                         .buttonStyle(.forgePrimary)
                         .accessibilityIdentifier("startCardio")
                 }
-                Button("Dodaj z Apple Treningów") { isImporting = true }.buttonStyle(.forgeSecondary)
+                Button("Dodaj ze zrzutu ekranu") { isImporting = true }.buttonStyle(.forgeSecondary)
                 VStack(alignment: .leading, spacing: Space.s) {
                     Stepper("Cel: \(week.goalMinutes) min w tygodniu", value: settings.binding(\.weeklyCardioMinutes), in: 10...600, step: 10)
                     Text("Liczą się odhaczone minuty cardio z treningów w FORGE. W poniedziałek serce zaczyna od nowa.").font(.footnote).foregroundStyle(Color.forgeSecondary)

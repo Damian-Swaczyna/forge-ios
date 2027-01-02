@@ -3,6 +3,7 @@ import Foundation
 /// What the agent can be asked. Each question is answered from the findings, without the internet.
 public enum AgentQuestion: String, Codable, CaseIterable, Sendable, Identifiable {
     case nextWorkout, strength, neglected, recomposition, lastMonth, changePlan, improve
+    case weekLeast, wasEnough, nextWeek, partProgress, shorten, modifyToday, stagnation
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -13,6 +14,13 @@ public enum AgentQuestion: String, Codable, CaseIterable, Sendable, Identifiable
         case .lastMonth: "Co zmieniło się w ostatnim miesiącu?"
         case .changePlan: "Czy powinienem zmienić plan?"
         case .improve: "Jak mogę poprawić wyniki?"
+        case .weekLeast: "Które mięśnie trenuję najmniej w tym tygodniu?"
+        case .wasEnough: "Czy mój ostatni trening był wystarczający?"
+        case .nextWeek: "Co poprawić w następnym tygodniu?"
+        case .partProgress: "Czy robię postępy w wybranej partii?"
+        case .shorten: "Co mogę skrócić, gdy mam mało czasu?"
+        case .modifyToday: "Jak zmodyfikować dzisiejszy trening?"
+        case .stagnation: "Czy moje wyniki wskazują na stagnację?"
         }
     }
 }
@@ -44,7 +52,7 @@ public struct AgentAnswer: Sendable {
 }
 
 public enum AgentAnswers {
-    /// `exerciseID` only matters for the question about strength.
+    /// `exerciseID` only matters for the question about strength, and holds the raw value of a `BodyPart` for the one about a part of the body.
     public static func answer(_ question: AgentQuestion, exerciseID: String? = nil, _ s: AgentSnapshot) -> AgentAnswer {
         let report = AgentReport(s)
         var answer = switch question {
@@ -55,8 +63,16 @@ public enum AgentAnswers {
         case .lastMonth: lastMonth(s, report)
         case .changePlan: changePlan(s, report)
         case .improve: improve(report)
+        case .weekLeast: weekLeast(s)
+        case .wasEnough: wasEnough(s)
+        case .nextWeek: nextWeek(s)
+        case .partProgress: partProgress(exerciseID.flatMap(BodyPart.init) ?? .chest, s)
+        case .shorten: shorten(s)
+        case .modifyToday: modifyToday(s)
+        case .stagnation: stagnation(s)
         }
         answer.title = question.title
+        if question == .partProgress, let part = exerciseID.flatMap(BodyPart.init) { answer.title = "Czy robię postępy: \(part.title.lowercased())?" }
         var seen = Set<String>()
         answer.missing = (answer.missing + answer.insights.flatMap(\.missing)).filter { seen.insert($0).inserted }
         return answer
@@ -85,7 +101,7 @@ public enum AgentAnswers {
         let since = TrainingAnalyst.daysSinceTrained(s.sessions, now: s.now, calendar: s.calendar)
         // Muscles trained yesterday or today get a break. The rest is ordered by what is missing this week.
         let open = MuscleGroup.allCases.filter { $0.isMajor && (since[$0] ?? 99) >= 2 }.map { muscle in
-            (muscle, max(0, s.weeklySetTarget - (week[muscle]?.effectiveSets ?? 0)), since[muscle] ?? 99)
+            (muscle, max(0, s.muscleGoals[muscle] - (week[muscle]?.effectiveSets ?? 0)), since[muscle] ?? 99)
         }.filter { $0.1 > 0 }.sorted { ($0.1, $0.2, $1.0.rawValue) > ($1.1, $1.2, $0.0.rawValue) }
 
         var usage: [String: (count: Int, record: ExerciseRecord)] = [:]
@@ -96,7 +112,7 @@ public enum AgentAnswers {
             let own = usage.values.filter { use in use.record.muscles.contains { $0.muscle == muscle && $0.role == .primary } && s.preferences.allows(equipment(use.record.exerciseID)) && !planned.contains { $0.exerciseID == use.record.exerciseID } }
                 .max { (s.preferences.favorites.contains($0.record.exerciseID) ? 1 : 0, $0.count, $1.record.exerciseID) < (s.preferences.favorites.contains($1.record.exerciseID) ? 1 : 0, $1.count, $0.record.exerciseID) }
             let done = NumberText.short(week[muscle]?.effectiveSets ?? 0)
-            let reason = "\(muscle.name): \(done) z \(NumberText.short(s.weeklySetTarget)) serii w 7 dni\(days < 99 ? ", ostatnio \(Plural.text(days, "dzień", "dni", "dni")) temu" : "")"
+            let reason = "\(muscle.name): \(done) z \(NumberText.short(s.muscleGoals[muscle])) serii w 7 dni\(days < 99 ? ", ostatnio \(Plural.text(days, "dzień", "dni", "dni")) temu" : "")"
             if let own {
                 planned.append(PlannedExercise(exerciseID: own.record.exerciseID, name: own.record.name, reason: reason, step: step(own.record.exerciseID, s)))
                 covered.formUnion(own.record.muscles.filter { $0.role == .primary }.map(\.muscle))
@@ -117,8 +133,8 @@ public enum AgentAnswers {
     }
 
     /// The same double progression as everywhere else, with the break taken into account.
-    public static func step(_ exerciseID: String, _ s: AgentSnapshot, range: ClosedRange<Int>? = nil) -> NextStep? {
-        let past = s.sessions.lazy.compactMap { session in session.performance(of: exerciseID).map { (session.date, $0) } }
+    public static func step(_ exerciseID: String, _ s: AgentSnapshot, range: ClosedRange<Int>? = nil, variant: String? = nil) -> NextStep? {
+        let past = s.sessions.lazy.compactMap { session in session.performance(of: exerciseID, variant: variant).map { (session.date, $0) } }
         guard let last = past.first else { return nil }
         let earlier = past.dropFirst().prefix(20).filter { $0.1.kind == last.1.kind && $0.1.variant == last.1.variant }.map(\.1)
         return Coach.nextStep(for: last.1, previous: earlier.first, unit: s.weightUnit, daysSince: s.daysSince(last.0), range: range, history: Array(earlier),
@@ -229,6 +245,13 @@ public enum AgentAnswers {
         if has("bol", "kontuz", "uraz", "chorob", "lekarz", "lek", "zapalen", "diagnoz", "steryd") && !has("lekk") { return .medical }
         let exercise = mentioned(words, exercises)
         if exercise != nil, has("czemu", "dlacz", "siln", "sila", "sile", "rosn", "stoi", "stagn", "postep", "progres", "spad", "jak", "idzie", "wynik") { return .question(.strength, exerciseID: exercise) }
+        if has("skroc", "krotsz") || (has("malo", "krotk") && has("czas")) { return .question(.shorten, exerciseID: nil) }
+        if has("zmodyfik", "dostosow", "przerob") && has("trening", "dzis") { return .question(.modifyToday, exerciseID: nil) }
+        if has("wystarcz") { return .question(.wasEnough, exerciseID: nil) }
+        if has("nastepn", "przyszl", "kolejn") && has("tydzien", "tygodn") { return .question(.nextWeek, exerciseID: nil) }
+        if has("najmniej", "najslab") && has("tydzien", "tygodn") { return .question(.weekLeast, exerciseID: nil) }
+        if has("postep", "progres", "rosn", "rozwij"), let part = part(words) { return .question(.partProgress, exerciseID: part.rawValue) }
+        if has("stagn") { return .question(.stagnation, exerciseID: nil) }
         if has("rekomp", "sylwet", "tluszcz", "schudl", "chudn") { return .question(.recomposition, exerciseID: nil) }
         if has("miesiac", "miesiec", "porown") || (has("ostatni") && has("zmienil")) { return .question(.lastMonth, exerciseID: nil) }
         if has("zaniedb", "slab", "brakuj", "pomij", "najmniej") && has("mies", "miesn", "parti", "cwicz", "zaniedb") { return .question(.neglected, exerciseID: nil) }
@@ -244,13 +267,18 @@ public enum AgentAnswers {
         switch route {
         case .question(let question, let id): return answer(question, exerciseID: id, s)
         case .medical:
-            return AgentAnswer(title: text, summary: "FORGE nie ocenia bólu, chorób ani leków. Przerwij ćwiczenie, które boli, i zapytaj lekarza lub fizjoterapeutę.", isAnswered: false)
+            return AgentAnswer(title: text, summary: "FORGE nie ocenia bólu, chorób ani leków. Przerwij ćwiczenie, które boli, i zapytaj lekarza lub fizjoterapeutę. Przycisk „Coś mnie boli” w zakładce Trening pomija lub zamienia ćwiczenia na wybrany mięsień, tylko w dzisiejszym treningu.", isAnswered: false)
         case .unsupported:
-            return AgentAnswer(title: text, summary: "Na to nie umiem odpowiedzieć z Twoich danych. Umiem mówić o następnym treningu, sile w ćwiczeniu, zaniedbanych mięśniach, rekompozycji, ostatnim miesiącu i planie.",
+            return AgentAnswer(title: text, summary: "Na to nie umiem odpowiedzieć z Twoich danych. Umiem mówić o treningach, tygodniu, postępach w ćwiczeniu i partii, mięśniach, rekompozycji, ostatnim miesiącu i planie.",
                                missing: ["nazwa ćwiczenia, mięsień, okres albo cel, o który pytasz"], isAnswered: false)
         }
     }
 
+    private static func part(_ words: [String]) -> BodyPart? {
+        let stems: [(BodyPart, [String])] = [(.chest, ["klat", "piers"]), (.back, ["plec", "grzbiet"]), (.shoulders, ["bark", "ramion", "naramien"]), (.biceps, ["bicep"]), (.triceps, ["tricep"]),
+                                             (.core, ["brzuch"]), (.calves, ["lydk", "lydek"]), (.legs, ["nog", "ud", "poslad"])]
+        return stems.first { _, list in words.contains { word in list.contains { word.hasPrefix($0) } } }?.0
+    }
     static func tokens(_ text: String) -> [String] {
         text.lowercased().replacingOccurrences(of: "ł", with: "l").folding(options: .diacriticInsensitive, locale: Locale(identifier: "pl_PL")).split { !$0.isLetter }.map(String.init)
     }

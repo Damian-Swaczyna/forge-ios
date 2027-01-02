@@ -51,6 +51,15 @@ public struct AgentSnapshot: Sendable {
     public var planned: [UUID: PlannedSession]
     /// Steps of the weight that the user set for a machine, see `WeightSteps`.
     public var weightSteps: [String: Double] = [:]
+    /// Weekly goals of muscles that differ from `weeklySetTarget`, by the raw value of the muscle.
+    public var ownMuscleGoals: [String: Double] = [:]
+    public var muscleGoals: MuscleGoals { MuscleGoals(usual: weeklySetTarget, own: ownMuscleGoals) }
+    /// Rests and weights to reach from the settings, for questions about the time of a workout.
+    public var defaultRest = 90
+    public var restByExercise: [String: Int] = [:]
+    public var liftGoals: [String: Double] = [:]
+    /// Muscles of exercises that aren't in the catalog.
+    public var ownMuscles: [String: [MuscleInvolvement]] = [:]
 
     public init(now: Date, calendar: Calendar = .current, sessions: [SessionRecord] = [], goal: FitnessGoal = .maintenance, weeklyWorkoutGoal: Int = 3,
                 weighting: MuscleWeighting = .init(), weeklySetTarget: Double = 10, weightUnit: WeightUnit = .kg, food: [FoodDay] = [], target: Macros = Macros(),

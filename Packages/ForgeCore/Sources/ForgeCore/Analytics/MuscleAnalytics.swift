@@ -56,7 +56,10 @@ public enum MuscleAnalytics {
 
     /// Major muscles that got less than `share` of the weekly target.
     public static func undertrained(_ loads: [MuscleGroup: MuscleLoad], weeklyTarget: Double, share: Double = 0.4) -> [MuscleGroup] {
-        MuscleGroup.allCases.filter { $0.isMajor && (loads[$0]?.effectiveSets ?? 0) < weeklyTarget * share }
+        undertrained(loads, goals: MuscleGoals(usual: weeklyTarget), share: share)
+    }
+    public static func undertrained(_ loads: [MuscleGroup: MuscleLoad], goals: MuscleGoals, share: Double = 0.4) -> [MuscleGroup] {
+        MuscleGroup.allCases.filter { $0.isMajor && (loads[$0]?.effectiveSets ?? 0) < goals[$0] * share }
     }
 }
 
@@ -82,9 +85,14 @@ public struct MuscleHighlighter: Hashable, Sendable {
 
     /// A week: grows with the number of effective sets and is full once the target is reached.
     public func byVolume(_ loads: [MuscleGroup: MuscleLoad], weeklyTarget: Double) -> [MuscleGroup: Double] {
+        byVolume(loads, goals: MuscleGoals(usual: weeklyTarget))
+    }
+    /// `weeks` makes the goals longer, for a period of several weeks.
+    public func byVolume(_ loads: [MuscleGroup: MuscleLoad], goals: MuscleGoals, weeks: Double = 1) -> [MuscleGroup: Double] {
         loads.compactMapValues { load in
-            guard load.effectiveSets > 0, weeklyTarget > 0 else { return nil }
-            return primaryIntensity * (0.2 + 0.8 * min(1, load.effectiveSets / weeklyTarget))
+            let goal = goals[load.muscle] * weeks
+            guard load.effectiveSets > 0, goal > 0 else { return nil }
+            return primaryIntensity * (0.2 + 0.8 * min(1, load.effectiveSets / goal))
         }
     }
 

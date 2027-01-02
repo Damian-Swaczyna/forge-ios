@@ -16,6 +16,7 @@ import ForgeCore
 ///   -forgeTestLighter    a lighter week that has just started
 ///   -forgeTestCamera     a grey picture instead of the camera; a tap on it reads a code
 ///   -forgeTestImport     a Strong file instead of the file picker
+///   -forgeTestScreenshots  three read screenshots instead of the photo picker
 ///   -forgeTestHealth     write sample data to the simulator's Apple Health when it is connected
 @MainActor
 enum UITestSupport {
@@ -83,6 +84,18 @@ enum UITestSupport {
         }
     }
 
+    /// Three screenshots: a run, the same run from another app, and a ride without an hour.
+    static var screenshots: [WorkoutScreenshot]? {
+        guard ProcessInfo.processInfo.arguments.contains("-forgeTestScreenshots") else { return nil }
+        let day = Calendar.current.date(byAdding: .day, value: -1, to: .now) ?? .now, text = day.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().locale(Locale(identifier: "pl_PL")))
+        func read(_ lines: [(String, Double, Double)]) -> WorkoutScreenshot { WorkoutScreenshot(lines: lines.map { .init($0.0, x: $0.1, y: $0.2) }, now: .now) }
+        return [
+            read([(text, 0.4, 0.06), ("Bieg na zewnątrz", 0.3, 0.14), ("7:05-7:35", 0.3, 0.17), ("Czas treningu", 0.05, 0.3), ("0:28:14", 0.05, 0.33), ("Dystans", 0.05, 0.38), ("4,10KM", 0.05, 0.41),
+                  ("Kalorie aktywne", 0.55, 0.38), ("312KCAL", 0.55, 0.41)]),
+            read([("Poranny bieg", 0.1, 0.1), ("\(text) 7:06", 0.1, 0.13), ("Dystans", 0.1, 0.2), ("4,12 km", 0.1, 0.23), ("Czas ruchu", 0.1, 0.3), ("28:10", 0.1, 0.33), ("Śr. tętno", 0.5, 0.4), ("148 bpm", 0.5, 0.43)]),
+            read([("Rower stacjonarny", 0.1, 0.1), (text, 0.1, 0.13), ("32 min", 0.1, 0.3), ("210 kcal", 0.1, 0.4)])
+        ]
+    }
     static let showsTestCamera = ProcessInfo.processInfo.arguments.contains("-forgeTestCamera")
     static let importFile: String? = ProcessInfo.processInfo.arguments.contains("-forgeTestImport") ? """
     Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE

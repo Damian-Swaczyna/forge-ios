@@ -91,9 +91,9 @@ public struct MonthSummary: Hashable, Sendable {
             return "Regularność: \(Plural.text(strength, "trening siłowy", "treningi siłowe", "treningów siłowych")), a Twój cel to około \(Int(goal.rounded())). To da więcej niż każda zmiana ćwiczeń."
         }
         let loads = MuscleAnalytics.loads(own, weighting: s.weighting)
-        let weakest = MuscleGroup.allCases.filter(\.isMajor).map { ($0, (loads[$0]?.effectiveSets ?? 0) / weeks) }.min { ($0.1, $0.0.rawValue) < ($1.1, $1.0.rawValue) }
-        if s.weeklySetTarget > 0, let weakest, weakest.1 < s.weeklySetTarget * 0.5 {
-            return "\(weakest.0.name): średnio \(NumberText.short(weakest.1)) serii tygodniowo z celu \(NumberText.short(s.weeklySetTarget)). Dodaj jedno ćwiczenie na tę partię."
+        let weakest = MuscleGroup.allCases.filter(\.isMajor).map { ($0, (loads[$0]?.effectiveSets ?? 0) / weeks) }.min { ($0.1 / max(0.1, s.muscleGoals[$0.0]), $0.0.rawValue) < ($1.1 / max(0.1, s.muscleGoals[$1.0]), $1.0.rawValue) }
+        if s.weeklySetTarget > 0, let weakest, weakest.1 < s.muscleGoals[weakest.0] * 0.5 {
+            return "\(weakest.0.name): średnio \(NumberText.short(weakest.1)) serii tygodniowo z celu \(NumberText.short(s.muscleGoals[weakest.0])). Dodaj jedno ćwiczenie na tę partię."
         }
         if let worst = stuck.last { return "\(worst.name) nie rośnie. Zmień jedną rzecz: dodaj serię, wydłuż przerwy albo zmień zakres powtórzeń." }
         return "Nic pilnego. Rób dalej to samo."

@@ -158,6 +158,12 @@ final class AppSettings {
         var lighterWeek: Date?
         /// "Nie teraz" keeps the offer away until then.
         var lighterWeekSnoozed: Date?
+        /// Weekly sets wanted for single muscles, by their raw value. The others use `weeklySetTarget`.
+        var muscleGoals: [String: Double] = [:]
+        /// The time last chosen for a shorter workout.
+        var shortMinutes = 45
+        /// How single workouts differed from their plan, by the id of the workout.
+        var adjustments: [String: WorkoutAdjustment] = [:]
     }
 
     private(set) var values: Values
@@ -241,6 +247,8 @@ final class AppSettings {
             for set in old.foodSets { FoodSet.add(set, to: &$0.foodSets) }
             $0.lighterWeek = old.lighterWeek ?? $0.lighterWeek
             $0.lighterWeekSnoozed = old.lighterWeekSnoozed
+            $0.muscleGoals.merge(old.muscleGoals) { $1 }
+            $0.adjustments.merge(old.adjustments) { $1 }
             let known = Set($0.decisions.map(\.id))
             $0.decisions += old.decisions.filter { !known.contains($0.id) }
         }
@@ -252,6 +260,12 @@ final class AppSettings {
 
     var highlighter: MuscleHighlighter {
         MuscleHighlighter(primaryIntensity: values.primaryIntensity, secondaryIntensity: values.secondaryIntensity)
+    }
+
+    var muscleGoals: MuscleGoals { MuscleGoals(usual: values.weeklySetTarget, own: values.muscleGoals) }
+    /// The same number as for all muscles needs no entry of its own.
+    func setGoal(_ sets: Double?, for muscle: MuscleGroup) {
+        update { $0.muscleGoals[muscle.rawValue] = sets == $0.weeklySetTarget ? nil : sets }
     }
 
     func isLighterWeek(now: Date = .now) -> Bool { LighterWeek.isActive(start: values.lighterWeek, now: now) }

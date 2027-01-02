@@ -10,6 +10,12 @@ struct AssistantView: View {
     @State private var text = ""
     @State private var asked: Asked?
 
+    private static let groups: [(title: String, questions: [AgentQuestion])] = [
+        ("Dzisiejszy trening", [.nextWorkout, .modifyToday, .shorten]),
+        ("Tydzień", [.weekLeast, .wasEnough, .nextWeek, .neglected]),
+        ("Postępy", [.partProgress, .stagnation, .strength, .lastMonth, .recomposition, .changePlan, .improve])
+    ]
+
     private var answer: AgentAnswer? {
         switch asked {
         case .question(let question, let exercise): agent.answer(question, exerciseID: exercise)
@@ -34,22 +40,28 @@ struct AssistantView: View {
                     if let problem = agent.problem { Text(problem).font(.footnote).foregroundStyle(Color.forgeSecondary) }
                     if agent.snapshot == nil { ProgressView().frame(maxWidth: .infinity) }
                     if let answer {
-                        AnswerCard(answer: answer) { if case .question(.strength, let id) = asked { exercisePicker(id) } }.id("answer")
+                        AnswerCard(answer: answer) {
+                            if case .question(.strength, let id) = asked { exercisePicker(id) }
+                            if case .question(.partProgress, let id) = asked { partPicker(id) }
+                        }.id("answer")
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         SectionTitle(title: "Pytania")
-                        ForEach(AgentQuestion.allCases) { question in
-                            Button { asked = .question(question, nil) } label: {
-                                HStack {
-                                    Text(question.title).font(.subheadline).multilineTextAlignment(.leading)
-                                    Spacer()
-                                    Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                        ForEach(Self.groups, id: \.title) { group in
+                            Text(group.title).font(.forgeLabel).foregroundStyle(Color.forgeAccentText).padding(.top, Space.m).accessibilityAddTraits(.isHeader)
+                            ForEach(group.questions) { question in
+                                Button { asked = .question(question, nil) } label: {
+                                    HStack {
+                                        Text(question.title).font(.subheadline).multilineTextAlignment(.leading)
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Color.forgeSecondary)
+                                    }
+                                    .frame(minHeight: 48)
+                                    .contentShape(Rectangle())
                                 }
-                                .frame(minHeight: 48)
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("ask-\(question.rawValue)")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("ask-\(question.rawValue)")
                         }
                     }
                     .forgeCard()
@@ -76,6 +88,12 @@ struct AssistantView: View {
         asked = .text(trimmed)
     }
 
+    private func partPicker(_ id: String?) -> some View {
+        Menu {
+            ForEach(BodyPart.allCases) { part in Button(part.title) { asked = .question(.partProgress, part.rawValue) } }
+        } label: { Label((id.flatMap(BodyPart.init) ?? .chest).title, systemImage: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
+            .tint(Color.forgeAccentText)
+    }
     private func exercisePicker(_ id: String?) -> some View {
         let list = agent.trainedExercises
         return Menu {

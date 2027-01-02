@@ -169,11 +169,11 @@ public enum TrainingAnalyst {
         let analysis = VolumeAnalysis(sessions: s.sessions, weeks: 4, now: s.now, weighting: s.weighting, calendar: s.calendar)
         let active = analysis.weeks.count { $0.workouts > 0 }
         guard analysis.weeks.count == 4, active >= 2 else { return nil }
-        let behind = MuscleGroup.allCases.filter { $0.isMajor && analysis.average($0) < s.weeklySetTarget * 0.4 }.sorted { analysis.average($0) < analysis.average($1) }.prefix(3)
+        let behind = MuscleGroup.allCases.filter { $0.isMajor && analysis.average($0) < s.muscleGoals[$0] * 0.4 }.sorted { analysis.average($0) < analysis.average($1) }.prefix(3)
         guard !behind.isEmpty else { return nil }
         let names = behind.map { $0.name.lowercased() }.joined(separator: ", ")
         return Insight(id: "neglectedMuscles", module: module, kind: .neglectedMuscles, title: "Najmniej pracy mają: \(names)",
-                       reason: "Średnio na tydzień: \(behind.map { "\($0.name.lowercased()) \(NumberText.short(analysis.average($0)))" }.joined(separator: ", ")). Twój cel to \(NumberText.short(s.weeklySetTarget)).",
+                       reason: "Średnio na tydzień: \(behind.map { "\($0.name.lowercased()) \(NumberText.short(analysis.average($0))) z celu \(NumberText.short(s.muscleGoals[$0]))" }.joined(separator: ", ")).",
                        evidence: behind.map { Evidence($0.name, analysis.average($0), "serii/tydz.", period: "4 pełne tygodnie", samples: 4, nature: .estimated, inputs: [.forge]) },
                        confidence: active == 4 ? .high : .medium, dataCompleteness: Double(active) / 4, limitations: [MuscleAnalytics.limitation], priority: .goal,
                        suggestion: "Dodaj po 2–3 serie na: \(names).")

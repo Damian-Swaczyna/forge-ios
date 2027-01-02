@@ -86,8 +86,8 @@ public struct StallCheck: Equatable, Sendable {
         guard analysis.weeks.count >= 2, s.weeklySetTarget > 0, let muscle = muscles.max(by: { (analysis.average($0), $1.rawValue) < (analysis.average($1), $0.rawValue) }) else {
             return Item(factor: .sets, state: .unknown, detail: "za mało pełnych tygodni")
         }
-        let average = analysis.average(muscle), share = average / s.weeklySetTarget
-        let text = "\(muscle.name.lowercased()): \(NumberText.short(average)) z celu \(NumberText.short(s.weeklySetTarget))"
+        let average = analysis.average(muscle), share = average / s.muscleGoals[muscle]
+        let text = "\(muscle.name.lowercased()): \(NumberText.short(average)) z celu \(NumberText.short(s.muscleGoals[muscle]))"
         return share < 0.6 ? Item(factor: .sets, state: .reason, detail: text, severity: min(1, 0.5 + (0.6 - share))) : Item(factor: .sets, state: .fine, detail: text)
     }
 

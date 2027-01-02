@@ -64,6 +64,8 @@ public enum Coach {
         public var sleepHours: Double?
         public var weighting: MuscleWeighting
         public var weeklySetTarget: Double
+        /// Goals of single muscles. Nil means `weeklySetTarget` for all.
+        public var muscleGoals: MuscleGoals?
 
         public init(now: Date, history: [SessionRecord], eaten: Macros? = nil, target: Macros = Macros(), sleepHours: Double? = nil,
                     weighting: MuscleWeighting = .init(), weeklySetTarget: Double = 10) {
@@ -149,13 +151,14 @@ public enum Coach {
               let twoWeeks = calendar.date(byAdding: .day, value: -14, to: c.now), oldest <= twoWeeks else { return nil }
         let recent = c.history.filter { $0.date > week && $0.date <= c.now }
         let loads = MuscleAnalytics.loads(recent, weighting: c.weighting)
-        let behind = MuscleAnalytics.undertrained(loads, weeklyTarget: c.weeklySetTarget)
+        let goals = c.muscleGoals ?? MuscleGoals(usual: c.weeklySetTarget)
+        let behind = MuscleAnalytics.undertrained(loads, goals: goals)
             .sorted { (loads[$0]?.effectiveSets ?? 0) < (loads[$1]?.effectiveSets ?? 0) }.prefix(3)
         guard !behind.isEmpty else { return nil }
-        let list = behind.map { "\($0.name.lowercased()) \(NumberText.short(loads[$0]?.effectiveSets ?? 0))" }.joined(separator: ", ")
+        let list = behind.map { "\($0.name.lowercased()) \(NumberText.short(loads[$0]?.effectiveSets ?? 0)) z \(NumberText.short(goals[$0]))" }.joined(separator: ", ")
         let names = behind.map { $0.name.lowercased() }.joined(separator: ", ")
         return Insight(id: "muscles", module: .training, kind: .muscles, title: "Następnym razem dołóż: \(names)",
-                       reason: "Serie z ostatnich 7 dni: \(list). Twój cel to \(NumberText.short(c.weeklySetTarget)) na partię.",
+                       reason: "Serie z ostatnich 7 dni: \(list).",
                        evidence: behind.map { Evidence($0.name, loads[$0]?.effectiveSets ?? 0, "serii", period: "ostatnie 7 dni", samples: recent.count, nature: .estimated, inputs: [.forge]) },
                        confidence: .medium, limitations: [MuscleAnalytics.limitation], suggestion: "Dodaj po 2–3 serie na: \(names).")
     }

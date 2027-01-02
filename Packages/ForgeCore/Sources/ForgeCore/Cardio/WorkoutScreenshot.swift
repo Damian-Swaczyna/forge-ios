@@ -1,6 +1,6 @@
 import Foundation
 
-/// Finds the numbers of a workout in the text of a screenshot of Apple's workout summary.
+/// Finds the numbers of a workout in the text of a screenshot: Apple's workout summary, and the usual layouts of other sports apps, with a value next to, below or above its label.
 /// It only proposes: every value is shown to the user before anything is saved, and what isn't found stays empty.
 public struct WorkoutScreenshot: Equatable, Sendable {
     /// A piece of text and where it stands. Both go from 0 to 1, from the top left corner.
@@ -11,6 +11,10 @@ public struct WorkoutScreenshot: Equatable, Sendable {
         public init(_ text: String, x: Double, y: Double) { (self.text, self.x, self.y) = (text, x, y) }
     }
 
+    public enum Field: String, CaseIterable, Sendable { case exercise, start, seconds, meters, heartRate, activeKcal }
+
+    /// Values that were found without a label, or that have several candidates. The user has to look at them.
+    public var uncertain: Set<Field> = []
     /// An exercise of the catalog.
     public var exerciseID: String?
     public var start: Date?
@@ -34,19 +38,32 @@ public struct WorkoutScreenshot: Equatable, Sendable {
         isStrength = exerciseID == nil && all.contains { $0.contains("silow") || $0.contains("strength") }
 
         // Times: a label decides, because the summary also shows the elapsed time. Hours of the day and a pace are something else.
-        let durations = lines.compactMap { line in Self.duration(line.text).map { (line, $0) } }
+        var durations = lines.compactMap { line in Self.duration(line.text).map { (line, $0) } }
+        if durations.isEmpty { durations = lines.compactMap { line in Self.spoken(line.text).map { (line, $0) } } }
         let label = lines.first { Self.has($0.text, ["czas treningu", "czas cwiczen", "workout time"]) }
-        seconds = label.flatMap { label in Self.duration(label.text) ?? Self.nearest(to: label, in: durations) } ?? durations.first?.1
+            ?? lines.first { Self.has($0.text, ["czas ruchu", "czas w ruchu", "moving time", "czas aktywnosci", "active time"]) }
+            ?? lines.first { Self.has($0.text, ["czas trwania", "duration"]) || ["czas", "time"].contains($0.text.trimmingCharacters(in: .whitespaces)) }
+        let named = label.flatMap { label in Self.duration(label.text) ?? Self.spoken(label.text) ?? Self.nearest(to: label, in: durations) ?? Self.above(label, in: durations) }
+        seconds = named ?? durations.first?.1
+        if named == nil, Set(durations.map(\.1)).count != 1 { uncertain.insert(.seconds) }
 
-        meters = lines.lazy.compactMap { Self.distance($0.text) }.first
+        let distances = lines.compactMap { line in Self.spoken(line.text) == nil ? Self.distance(line.text).map { (line, $0) } : nil }
+        let way = lines.first { Self.has($0.text, ["dystans", "distance", "odleglosc"]) }
+        let named2 = way.flatMap { way in Self.distance(way.text) ?? Self.nearest(to: way, in: distances) ?? Self.above(way, in: distances) }
+        meters = named2 ?? distances.first?.1
+        // Splits and climbs are distances too.
+        if named2 == nil, Set(distances.map(\.1)).count > 1 { uncertain.insert(.meters) }
         heartRate = Self.value(in: lines, labels: ["tetno", "heart rate"], units: ["ud./min", "ud/min", "ud. /min", "bpm", "uderz"], range: 30...240)
+        if heartRate != nil, !lines.contains(where: { Self.isAverage($0.text) }) { uncertain.insert(.heartRate) }
         let energies = lines.compactMap { line in Self.number(in: line.text, before: ["kcal", "cal"]).map { (line, $0) } }
         let active = lines.first { Self.has($0.text, ["aktywn", "active", "ruch"]) && Self.has($0.text, ["kalor", "kilokal", "calor", "energ"]) }
-        let kcal = active.flatMap { Self.nearest(to: $0, in: energies) } ?? energies.map(\.1).min()
+        let kcal = active.flatMap { Self.nearest(to: $0, in: energies) ?? Self.above($0, in: energies) } ?? energies.map(\.1).min()
+        // Without the word "active" it may be the total.
+        if kcal != nil, active == nil { uncertain.insert(.activeKcal) }
         activeKcal = kcal.flatMap { (1...9999).contains($0) ? Int($0.rounded()) : nil }
 
         let day = all.lazy.compactMap { Self.day($0, now: now, calendar: calendar) }.first
-        let clock = all.lazy.compactMap(Self.firstClock).first
+        let clock = all.lazy.compactMap(Self.firstClock).first ?? all.lazy.filter { Self.day($0, now: now, calendar: calendar) != nil }.compactMap(Self.clockOfDate).first
         if let clock {
             hasTime = true
             start = calendar.date(bySettingHour: clock.hour, minute: clock.minute, second: 0, of: day ?? now)
@@ -54,6 +71,8 @@ public struct WorkoutScreenshot: Equatable, Sendable {
             if day == nil, let found = start, found > now { start = calendar.date(byAdding: .day, value: -1, to: found) }
         } else if let day { start = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) }
         if let found = start, found > now { start = nil; hasTime = false }
+        if !hasTime || day == nil { uncertain.insert(.start) }
+        if exerciseID == nil { uncertain.insert(.exercise) }
     }
 
     // MARK: Pieces
@@ -97,6 +116,16 @@ public struct WorkoutScreenshot: Equatable, Sendable {
         return nil
     }
 
+    /// "1 h 02 min", "28m 14s" or "45 min" as a whole line. Apps write long times this way.
+    static func spoken(_ text: String) -> Int? {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        func total(_ h: Int, _ min: Int, _ s: Int) -> Int? { let all = h * 3600 + min * 60 + s; return min < 600 && s < 60 && all > 0 && all <= 36_000 ? all : nil }
+        if let m = text.wholeMatch(of: /(?:.*\s)?(\d{1,2})\s?(?:h|hr|godz)\.?\s?(?:(\d{1,2})\s?(?:min|m)\.?)?\s?(?:(\d{1,2})\s?(?:sek|sec|s)\.?)?/) { return total(Int(m.1) ?? 0, m.2.flatMap { Int($0) } ?? 0, m.3.flatMap { Int($0) } ?? 0) }
+        if let m = text.wholeMatch(of: /(?:.*\s)?(\d{1,3})\s?(?:min|m)\.?\s?(\d{1,2})\s?(?:sek|sec|s)\.?/) { return total(0, Int(m.1) ?? 0, Int(m.2) ?? 0) }
+        if let m = text.wholeMatch(of: /(\d{1,3})\s?min\.?/) { return total(0, Int(m.1) ?? 0, 0) }
+        return nil
+    }
+
     static func distance(_ text: String) -> Double? {
         guard let m = text.firstMatch(of: /(?:^|[^\d.,:])(\d{1,3}(?:[.,]\d{1,2})?)\s?(km|mi|m)(?:$|[^a-z\/])/), let value = NumberText.parse(String(m.1)), value > 0 else { return nil }
         let meters = switch m.2 { case "km": value * 1000; case "mi": value * 1609.344; default: value }
@@ -115,15 +144,25 @@ public struct WorkoutScreenshot: Equatable, Sendable {
     }
 
     private static func value(in lines: [Line], labels: [String], units: [String], range: ClosedRange<Double>) -> Int? {
+        // The highest heart rate isn't the one that is asked for.
+        let highest = lines.filter { has($0.text, ["maks", "max", "najwyz"]) && has($0.text, labels) }
         let found = lines.compactMap { line in number(in: line.text, before: units).map { (line, $0) } }.filter { range.contains($0.1) }
-        let label = lines.first { has($0.text, labels) }
-        return (label.flatMap { nearest(to: $0, in: found) } ?? found.first?.1).map { Int($0.rounded()) }
+        let label = lines.first { has($0.text, labels) && isAverage($0.text) } ?? lines.first { line in has(line.text, labels) && !highest.contains(line) }
+        let rest = found.filter { item in !highest.contains(item.0) && !highest.contains { nearest(to: $0, in: found) == item.1 } }
+        return (label.flatMap { nearest(to: $0, in: found) ?? above($0, in: found) } ?? rest.first?.1).map { Int($0.rounded()) }
     }
 
     /// The value of a label stands in the same line or right below it, in the same column.
     private static func nearest<T>(to label: Line, in values: [(Line, T)]) -> T? {
         values.filter { $0.0.y >= label.y - 0.012 && $0.0.y - label.y < 0.09 }
             .min { distance($0.0, label) < distance($1.0, label) }?.1
+    }
+    /// Some apps write the value above its label.
+    private static func above<T>(_ label: Line, in values: [(Line, T)]) -> T? {
+        values.filter { $0.0.y < label.y && label.y - $0.0.y < 0.06 && abs($0.0.x - label.x) < 0.2 }.min { distance($0.0, label) < distance($1.0, label) }?.1
+    }
+    static func isAverage(_ text: String) -> Bool {
+        has(text, ["tetno", "heart rate", "puls"]) && !has(text, ["maks", "max", "najwyz", "spocz", "rest"]) && has(text, ["sr.", "sr ", "sredni", "avg", "average", "mean"])
     }
     private static func distance(_ a: Line, _ b: Line) -> Double { abs(a.x - b.x) + 2 * abs(a.y - b.y) }
 
@@ -132,6 +171,13 @@ public struct WorkoutScreenshot: Equatable, Sendable {
         guard let m = text.firstMatch(of: /(\d{1,2}):([0-5]\d)\s?(am|pm)?\s?-\s?\d{1,2}:[0-5]\d\s?(am|pm)?/), var hour = Int(m.1), let minute = Int(m.2), hour < 24 else { return nil }
         // "5:05-5:33 PM" says it once, for both.
         if let half = m.3 ?? m.4 { hour = hour % 12 + (half == "pm" ? 12 : 0) }
+        return (hour, minute)
+    }
+
+    /// A single hour in the line of a date, such as "30 grudnia 2026 o 18:05".
+    static func clockOfDate(_ text: String) -> (hour: Int, minute: Int)? {
+        guard let m = text.firstMatch(of: /(?:^|[^\d:])(\d{1,2}):([0-5]\d)\s?(am|pm)?(?:$|[^\d:])/), var hour = Int(m.1), let minute = Int(m.2), hour < 24 else { return nil }
+        if let half = m.3 { hour = hour % 12 + (half == "pm" ? 12 : 0) }
         return (hour, minute)
     }
 

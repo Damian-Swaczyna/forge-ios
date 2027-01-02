@@ -77,6 +77,9 @@ final class AgentStore {
             ownEquipment: Dictionary(exercises.filter(\.isCustom).map { ($0.slug, $0.equipment) }, uniquingKeysWith: { a, _ in a }),
             plan: try context.fetch(FetchDescriptor<PlanDay>(sortBy: [SortDescriptor(\.order)])).map(\.record), planned: workouts.planned)
         snapshot.weightSteps = settings.values.weightSteps
+        snapshot.ownMuscleGoals = settings.values.muscleGoals
+        (snapshot.defaultRest, snapshot.restByExercise, snapshot.liftGoals) = (settings.values.defaultRest, settings.values.restByExercise, settings.values.liftGoals)
+        snapshot.ownMuscles = Dictionary(exercises.filter(\.isCustom).map { ($0.slug, $0.involvements) }, uniquingKeysWith: { a, _ in a })
         return snapshot
     }
 
@@ -94,9 +97,6 @@ final class AgentStore {
     }
     func answer(text: String) -> AgentAnswer? {
         snapshot.map { AgentAnswers.answer(AgentAnswers.route(text, exercises: known), text: text, $0) }
-    }
-    func strength(of slug: String) -> Insight? {
-        snapshot.flatMap { s in StrengthTrend(slug, in: s).map { TrainingAnalyst.insight($0, s) } }
     }
 
     // MARK: Tips and decisions

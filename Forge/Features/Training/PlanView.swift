@@ -11,6 +11,10 @@ struct NextPlanDayCard: View {
     @Environment(AppSettings.self) private var settings
     @State private var chosen: String?
     @State private var showsReady = false
+    @State private var shortening: WorkoutChoice?
+    @State private var avoiding: WorkoutChoice?
+    /// What the user agreed to. It starts once the sheet is gone, because this card, which holds the sheet, goes away with the start.
+    @State private var agreed: (choice: WorkoutChoice, targets: [PlanTarget], adjustment: WorkoutAdjustment)?
 
     var body: some View {
         if store.active == nil {
@@ -35,6 +39,11 @@ struct NextPlanDayCard: View {
                     PlanTargets(targets: isLighter ? choice.targets.map(lighter) : choice.targets)
                     if isLighter { Text("Lżejszy tydzień: te same ciężary, połowa serii.").font(.footnote).foregroundStyle(Color.forgeSecondary) }
                     Button { start(choice) } label: { Label("Zacznij: \(choice.name)", systemImage: "play.fill") }.buttonStyle(.forgePrimary).accessibilityIdentifier("startPlanDay")
+                    HStack(spacing: Space.s) {
+                        Button("Mam mało czasu") { shortening = offered(choice, isLighter) }.accessibilityIdentifier("shortWorkout")
+                        Button("Coś mnie boli") { avoiding = offered(choice, isLighter) }.accessibilityIdentifier("avoidMuscle")
+                    }
+                    .buttonStyle(.forgeSecondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 // One day is no choice yet.
                 if days.count < 2 {
@@ -48,9 +57,17 @@ struct NextPlanDayCard: View {
             .forgeCard()
             .task { if agent.snapshot == nil { await agent.refresh() } }
             .sheet(isPresented: $showsReady) { NavigationStack { ReadyPlansView { showsReady = false } }.tint(Color.forgeAccentText) }
+            .sheet(item: $shortening, onDismiss: open) { ShortWorkoutSheet(choice: $0) { agreed = ($0, $1, $2) } }
+            .sheet(item: $avoiding, onDismiss: open) { AvoidMuscleSheet(choice: $0) { agreed = ($0, $1, $2) } }
         }
     }
 
+    /// In a lighter week the changes start from half the sets, as the card shows them.
+    private func offered(_ choice: WorkoutChoice, _ isLighter: Bool) -> WorkoutChoice {
+        var new = choice
+        if isLighter { new.targets = choice.targets.map(lighter) }
+        return new
+    }
     private func caption(_ choice: WorkoutChoice) -> String {
         if case .gaps = choice.source { return "Najmniej pracy w ostatnich 7 dniach" }
         return choice.isNext ? "Następny w planie" : "Inny dzień planu"
@@ -59,6 +76,12 @@ struct NextPlanDayCard: View {
         var new = target
         if new.kind != .cardio { new.sets = LighterWeek.sets(new.sets) }
         return new
+    }
+    private func open() {
+        guard let agreed else { return }
+        store.start(agreed.choice, targets: agreed.targets, adjustment: agreed.adjustment)
+        (self.agreed, chosen) = (nil, nil)
+        router.isWorkoutOpen = true
     }
     private func start(_ choice: WorkoutChoice) {
         if case .plan(let id) = choice.source, let day = days.first(where: { $0.id == id }) { store.start(day) } else { store.start(choice) }

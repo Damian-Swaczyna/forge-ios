@@ -189,7 +189,7 @@ private struct WeekCard: View {
                 }
                 HStack(spacing: Space.xs) {
                     ForEach(BodySide.allCases) {
-                        MuscleFigure(side: $0, intensities: settings.highlighter.byVolume(loads, weeklyTarget: settings.values.weeklySetTarget))
+                        MuscleFigure(side: $0, intensities: settings.highlighter.byVolume(loads, goals: settings.muscleGoals))
                     }
                 }
                 .frame(height: 220)

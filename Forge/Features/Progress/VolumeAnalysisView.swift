@@ -38,7 +38,7 @@ struct VolumeAnalysisView: View {
                 Spacer()
                 Picker("Mięsień", selection: $muscle) { ForEach(MuscleGroup.allCases) { Text($0.name).tag($0) } }.labelsHidden().tint(Color.forgeAccentText)
             }
-            BarSeriesChart(bars: analysis.trend(muscle).map { .init(date: $0.date, value: $0.value) }, goal: target) { "\(NumberText.short($0)) serii" }
+            BarSeriesChart(bars: analysis.trend(muscle).map { .init(date: $0.date, value: $0.value) }, goal: settings.muscleGoals[muscle]) { "\(NumberText.short($0)) serii" }
         }
         .forgeCard()
     }
@@ -55,7 +55,7 @@ struct VolumeAnalysisView: View {
                             Spacer()
                             Text(NumberText.short(value)).font(.subheadline.weight(.semibold)).monospacedDigit()
                         }
-                        ProgressBar(value: target > 0 ? value / target : 0)
+                        ProgressBar(value: value / max(0.1, settings.muscleGoals[group]))
                     }
                     .contentShape(Rectangle())
                 }
