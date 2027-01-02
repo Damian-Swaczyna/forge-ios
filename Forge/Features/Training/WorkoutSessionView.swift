@@ -99,6 +99,8 @@ struct WorkoutEditor: View {
     private var isRunning: Bool { workout.endedAt == nil }
     /// The first exercise with something left to do.
     private var next: UUID? { workout.orderedItems.first { item in item.orderedSets.contains { !$0.isCompleted } }?.id }
+    /// The open one. An exercise that was swapped or deleted makes room for the next.
+    private var shown: UUID? { current.flatMap { id in workout.orderedItems.contains { $0.id == id } ? id : nil } ?? next }
     private var done: Set<UUID> { Set(workout.orderedItems.filter { !$0.orderedSets.isEmpty && $0.orderedSets.allSatisfy(\.isCompleted) }.map(\.id)) }
 
     var body: some View {
@@ -115,8 +117,8 @@ struct WorkoutEditor: View {
                                   message: "Ciężary z ostatniego treningu wpiszą się same.")
                     }
                     ForEach(items) { item in
-                        if !isRunning || item.id == (current ?? next) || opened.contains(item.id) {
-                            ExerciseCard(item: item, workout: workout, onFold: isRunning && opened.contains(item.id) && item.id != (current ?? next) ? { withAnimation(.snappy) { _ = opened.remove(item.id) } } : nil)
+                        if !isRunning || item.id == shown || opened.contains(item.id) {
+                            ExerciseCard(item: item, workout: workout, onFold: isRunning && opened.contains(item.id) && item.id != shown ? { withAnimation(.snappy) { _ = opened.remove(item.id) } } : nil)
                                 .id(item.id)
                         } else {
                             FoldedExercise(item: item, workout: workout) { withAnimation(.snappy) { _ = opened.insert(item.id) } }.id(item.id)
@@ -153,7 +155,7 @@ struct WorkoutEditor: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { if isRunning, !items.isEmpty { WorkoutProgress(workout: workout, current: current ?? next) } }
+        .safeAreaInset(edge: .top, spacing: 0) { if isRunning, !items.isEmpty { WorkoutProgress(workout: workout, current: shown) } }
         .scrollDismissesKeyboard(.interactively)
         .forgeScreen()
         .navigationBarTitleDisplayMode(.inline)
@@ -214,7 +216,7 @@ private struct WorkoutProgress: View {
             .font(.forgeLabel).monospacedDigit().foregroundStyle(Color.forgeSecondary)
         }
         .padding(.horizontal, Space.l).padding(.vertical, Space.s)
-        .background(.bar)
+        .topShade()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("workoutProgress")
     }
@@ -295,7 +297,7 @@ private struct LiveVolume: View {
                 Text("serie \(working.count(where: \.isCompleted)) z \(working.count)").font(.forgeLabel).monospacedDigit().foregroundStyle(Color.forgeSecondary).contentTransition(.numericText())
             }
             Spacer(minLength: 0)
-            if past.count > 1 { VolumeLine(values: past + [kg]).frame(width: 84, height: 34).accessibilityHidden(true) }
+            if past.count > 1 { VolumeLine(values: past + [kg]).frame(width: 60, height: 32).accessibilityHidden(true) }
         }
         .animation(effects.isOn ? .smooth(duration: 0.8) : nil, value: kg)
         .accessibilityElement(children: .combine)
@@ -391,7 +393,7 @@ struct ExerciseCard: View {
 
             if isRunning, ticked > 0, item.kind == .weighted {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.m) { LiveVolume(item: item, workout: workout); addButton.frame(width: 104) }
+                    HStack(spacing: Space.m) { LiveVolume(item: item, workout: workout); addButton.frame(width: 92) }
                     VStack(alignment: .leading, spacing: Space.m) { LiveVolume(item: item, workout: workout); addButton }
                 }
             } else {
@@ -683,7 +685,9 @@ private struct LiveSetRow: View {
     private var kind: ExerciseKind { item.kind }
 
     var body: some View {
-        Group { if isOpen { open } else { line } }
+        // What goes away fades at once, so that two rows are never read over each other.
+        let swap = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.09)))
+        Group { if isOpen { open.transition(swap) } else { line.transition(swap) } }
             .touch(.impact, trigger: set.isCompleted) { set.isCompleted }
             .touch(.error, trigger: rejected)
     }

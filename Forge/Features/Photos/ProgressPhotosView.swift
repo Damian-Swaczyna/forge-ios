@@ -226,7 +226,7 @@ private struct AddPhotoView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 Section {
                     if let data, let image = UIImage(data: data) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 340).frame(maxWidth: .infinity).accessibilityLabel("Wybrane zdjęcie")

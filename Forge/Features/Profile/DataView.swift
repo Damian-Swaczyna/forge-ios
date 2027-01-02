@@ -27,7 +27,7 @@ struct DataView: View {
     @State private var message: String?
 
     var body: some View {
-        Form {
+        ForgeForm {
             Section {
                 Button { isCreating = true } label: { Label("Utwórz kopię danych", systemImage: "lock.doc") }.accessibilityIdentifier("createBackup")
                 Button { isImporting = true } label: { Label("Przywróć z kopii", systemImage: "square.and.arrow.down") }.accessibilityIdentifier("restoreBackup")
@@ -105,7 +105,7 @@ struct CreateBackupView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 switch stage {
                 case .password: form
                 case .working:
@@ -261,7 +261,7 @@ struct RestoreBackupView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.forgeDanger).accessibilityIdentifier("restoreError") }
                 switch stage {
                 case .password:

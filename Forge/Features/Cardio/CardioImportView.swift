@@ -31,7 +31,7 @@ struct CardioImportView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 Section {
                     PhotosPicker(selection: $photos, maxSelectionCount: Self.most, selectionBehavior: .ordered, matching: .images) {
                         Label(pictures.isEmpty ? "Wybierz zrzuty ekranu" : "Dodaj kolejne zrzuty", systemImage: "photo.on.rectangle")
@@ -219,7 +219,7 @@ private struct JoinSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 let differences = pair.first.differences(from: pair.second)
                 Section {
                     ForEach(differences, id: \.self) { field in

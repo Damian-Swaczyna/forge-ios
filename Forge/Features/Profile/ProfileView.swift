@@ -9,7 +9,7 @@ struct ProfileView: View {
 
     var body: some View {
         let profile = profiles.first
-        Form {
+        ForgeForm {
             Section {
                 NavigationLink { ProfileEditor() } label: {
                     HStack(spacing: Space.l) {
@@ -79,7 +79,7 @@ private struct ProfileForm: View {
     }
 
     var body: some View {
-        Form {
+        ForgeForm {
             ProfileFields(profile: profile)
             Section {
                 Button { isAddingWeight = true } label: {
@@ -168,7 +168,7 @@ struct NotificationSettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var isDenied = false
     var body: some View {
-        Form {
+        ForgeForm {
             Section {
                 Toggle("Koniec przerwy między seriami", isOn: settings.binding(\.restAlerts))
                 NavigationLink("Przypomnienia o suplementach") { SupplementsView() }
@@ -196,7 +196,7 @@ struct NotificationSettingsView: View {
 
 struct PrivacyView: View {
     var body: some View {
-        Form {
+        ForgeForm {
             Section("Gdzie są Twoje dane") {
                 Text("Wszystko, co wpisujesz, jest zapisane tylko na tym iPhonie. FORGE nie ma konta, reklam ani śledzenia.")
             }
@@ -229,7 +229,7 @@ struct PrivacyView: View {
 
 struct AboutView: View {
     var body: some View {
-        Form {
+        ForgeForm {
             Section { LabeledContent("Wersja", value: ["CFBundleShortVersionString", "CFBundleVersion"].compactMap { Bundle.main.object(forInfoDictionaryKey: $0) as? String }.joined(separator: ", kompilacja ")) }
             Section("Model anatomiczny") {
                 Text("BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International")
@@ -262,7 +262,7 @@ struct OnboardingView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 VStack(spacing: Space.m) {
                     MuscleStage(intensities: [.chest: 1, .quads: 1, .lats: 1, .frontDelts: 0.45, .triceps: 0.45, .glutes: 0.45], height: 240, showsLabels: false)
                     Text("Witaj w FORGE").font(.forgeScreen)

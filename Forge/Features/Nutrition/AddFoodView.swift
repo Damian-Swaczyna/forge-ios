@@ -221,7 +221,7 @@ private struct QuickEntryView: View {
     @State private var macros = Macros()
     @State private var unknown = Set(Nutrient.allCases)
     var body: some View {
-        Form {
+        ForgeForm {
             TextField("Nazwa (opcjonalnie)", text: $name)
             MacroSection(title: "Wartości całej porcji", macros: $macros, unknown: $unknown, limitsToWeight: false)
             Button("Dodaj") {

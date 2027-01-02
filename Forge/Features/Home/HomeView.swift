@@ -49,11 +49,7 @@ struct HomeView: View {
         // Keeps the status bar readable, because this screen has no navigation bar.
         .safeAreaInset(edge: .top, spacing: 0) {
             // Covers what scrolls under the clock, without an edge of its own.
-            Color.clear.frame(height: 0).background(alignment: .top) {
-                LinearGradient(stops: [.init(color: .forgeBackground, location: 0), .init(color: .forgeBackground.opacity(0.85), location: 0.7), .init(color: .forgeBackground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                    .padding(.bottom, -14).ignoresSafeArea()
-            }
-            .allowsHitTesting(false)
+            Color.clear.frame(height: 0).topShade()
         }
         .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
         .task(id: "\(store.sessions.map(\.id).hashValue) \(health.lastSync?.description ?? "") \(router.today)") { await agent.refresh() }

@@ -13,7 +13,7 @@ struct AppleHealthView: View {
     @State private var confirmsDisconnect = false
 
     var body: some View {
-        Form {
+        ForgeForm {
             if !health.isAvailable {
                 Section { Text("Apple Zdrowie nie jest dostępne na tym urządzeniu.") }
             } else if health.usesShortcut {

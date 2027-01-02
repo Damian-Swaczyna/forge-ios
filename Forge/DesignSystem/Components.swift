@@ -54,6 +54,22 @@ struct CardStyle: ViewModifier {
     }
 }
 
+extension View {
+    /// What scrolls under a header fades into the background, without an edge.
+    func topShade() -> some View {
+        background {
+            LinearGradient(stops: [.init(color: .forgeBackground, location: 0), .init(color: .forgeBackground.opacity(0.9), location: 0.75), .init(color: .forgeBackground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .padding(.bottom, -14).ignoresSafeArea().allowsHitTesting(false)
+        }
+    }
+}
+
+/// A form whose rows have the colour of the cards.
+struct ForgeForm<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { Form { Group { content() }.listRowBackground(Color.forgeCardTop) } }
+}
+
 /// The screen behind everything: nearly black, with a little light from above that gives the cards their depth.
 struct ForgeBackdrop: View {
     var body: some View {

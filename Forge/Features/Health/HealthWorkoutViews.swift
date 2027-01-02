@@ -195,7 +195,7 @@ struct RecordingPicker: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 Section {
                     if nearby.isEmpty { Text("Apple Zdrowie nie ma nagrań z tego dnia.").foregroundStyle(Color.forgeSecondary) }
                     ForEach(nearby) { row in

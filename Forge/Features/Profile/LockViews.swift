@@ -33,7 +33,7 @@ struct LockSettingsView: View {
     @Environment(AppSettings.self) private var settings
     @State private var method = LockMethod.none
     var body: some View {
-        Form {
+        ForgeForm {
             Section {
                 Toggle("Blokuj FORGE", isOn: Binding(get: { settings.values.locksApp }, set: { new in Task { await lock.setEnabled(new) } }))
                     .disabled(lock.isChecking || (method == .none && !settings.values.locksApp)).accessibilityIdentifier("locksApp")

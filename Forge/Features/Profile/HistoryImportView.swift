@@ -64,7 +64,7 @@ struct HistoryImportView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.forgeDanger) }
                 switch stage {
                 case .working(let text):

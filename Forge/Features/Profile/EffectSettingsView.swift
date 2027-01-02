@@ -8,7 +8,7 @@ struct EffectSettingsView: View {
     @State private var plays = 0
 
     var body: some View {
-        Form {
+        ForgeForm {
             Section {
                 EffectPreview(plays: plays).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             } header: { Text("Podgląd") }

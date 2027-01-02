@@ -266,7 +266,7 @@ struct ExerciseEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 Section {
                     TextField("Nazwa, na przykład maszyny", text: $name).accessibilityIdentifier("exerciseName")
                     if let suggestion, suggestion != applied {

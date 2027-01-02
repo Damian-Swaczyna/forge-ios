@@ -225,7 +225,7 @@ struct AgentPreferencesView: View {
 
     var body: some View {
         let answers = settings.values.decisions.filter { $0.action != .shown }.sorted { $0.date > $1.date }
-        Form {
+        ForgeForm {
             Section {
                 Toggle("Wskazówka na ekranie Start", isOn: settings.binding(\.agent.showsTips))
                 Picker("Uzasadnienia", selection: settings.binding(\.agent.detail)) { ForEach(AgentPreferences.Detail.allCases) { Text($0.title).tag($0) } }

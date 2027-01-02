@@ -186,7 +186,7 @@ struct AddMeasurementView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 HStack(alignment: .firstTextBaseline) {
                     NumberField(label: kind.title, value: value, placeholder: "0", decimals: 1, maximum: 999) { value = $0 }
                         .font(.forgeHero).focused($focused).accessibilityIdentifier("measurement")

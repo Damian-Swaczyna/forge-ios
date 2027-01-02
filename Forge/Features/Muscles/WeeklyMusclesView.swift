@@ -350,7 +350,7 @@ private struct MuscleReviewRow: View {
 struct MuscleSettingsView: View {
     @Environment(AppSettings.self) private var settings
     var body: some View {
-        Form {
+        ForgeForm {
             Section {
                 slider("Mięśnie główne", \.primaryIntensity, 0.5...1)
                 slider("Mięśnie pomocnicze", \.secondaryIntensity, 0.15...0.8)

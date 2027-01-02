@@ -87,6 +87,13 @@ jobs:
           # A test that hangs would take the whole job with it, and the log too. This says where it hung and ends it.
           ( sleep 1000; for p in $(pgrep -x Forge); do sample "$p" 3 -file "hang-$p.txt"; done; pkill -x xcodebuild ) > /dev/null 2>&1 &
           watchdog=$!
+          # [calm] switches on "Reduce Motion" of iOS before the tests.
+          if ${{ contains(github.event.head_commit.message, '[calm]') }}; then
+            phone=$(xcrun simctl list devices available | grep "iPhone 17 Pro (" | tail -1 | grep -oE "[0-9A-F-]{36}")
+            xcrun simctl bootstatus "$phone" -b > /dev/null
+            xcrun simctl spawn "$phone" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+            echo "Reduce Motion: $(xcrun simctl spawn "$phone" defaults read com.apple.Accessibility ReduceMotionEnabled)"
+          fi
           # [film] records the simulator, because screenshots miss what lasts half a second.
           film=""
           if ${{ contains(github.event.head_commit.message, '[film]') && (contains(matrix.tests, 'testLightEffects') || contains(matrix.tests, 'testMotion')) }}; then

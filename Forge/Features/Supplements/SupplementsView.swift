@@ -130,7 +130,7 @@ struct SupplementEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 if supplement == nil {
                     Button { (name, dose, unit) = ("Kreatyna", 5, "g") } label: { Label("Wpisz: kreatyna, 5 g", systemImage: "wand.and.stars") }
                 }

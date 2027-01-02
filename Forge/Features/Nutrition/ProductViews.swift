@@ -47,7 +47,7 @@ struct AmountView: View {
 
     var body: some View {
         let macros = per100.scaled(toAmount: amount)
-        Form {
+        ForgeForm {
             Section {
                 Text(name).font(.title3.bold())
                 if !brand.isEmpty { Text(brand).foregroundStyle(Color.forgeSecondary) }
@@ -134,7 +134,7 @@ struct ProductEditor: View {
     }
 
     var body: some View {
-        Form {
+        ForgeForm {
             if case .remote(let remote) = seed, remote.needsReview {
                 Section { Label(note(for: remote), systemImage: "exclamationmark.triangle").foregroundStyle(Color.seriesFat) }
             }

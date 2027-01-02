@@ -27,14 +27,12 @@ struct NutritionView: View {
                         .disabled(isToday).opacity(isToday ? 0.3 : 1).accessibilityLabel("Następny dzień")
                 }
                 .tint(Color.forgeAccentText)
-                DayNutrition(dayKey: dayKey, onCopied: { ids, key in
+                DayNutrition(dayKey: dayKey, adding: AnyView(adding), onCopied: { ids, key in
                     copied = ids.isEmpty ? nil : ids
                     copiedText = "Skopiowano \(Plural.text(ids.count, "wpis", "wpisy", "wpisów"))."
                     dayKey = key
                 }, onDeleted: { entry in withAnimation(.snappy) { deleted = entry } }).id(dayKey)
                 if let copied { undoBar(copied) }
-                Button { isAdding = true } label: { Label("Dodaj jedzenie", systemImage: "plus") }.buttonStyle(.forgePrimary)
-                if !settings.values.foodSets.isEmpty { sets }
                 WeekCaloriesCard().id(router.today)
                 NavigationLink { NutritionHistoryView() } label: { Label("Historia i wykresy", systemImage: "chart.bar.xaxis") }.buttonStyle(.forgeSecondary)
             }
@@ -62,6 +60,13 @@ struct NutritionView: View {
         .toolbar { Button("Dodaj jedzenie", systemImage: "plus") { isAdding = true }.tint(Color.forgeAccentText) }
         .sheet(isPresented: $isAdding) { AddFoodView(day: day) }
         .onChange(of: router.today) { old, new in if dayKey == old { dayKey = new } }
+    }
+
+    private var adding: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            Button { isAdding = true } label: { Label("Dodaj jedzenie", systemImage: "plus") }.buttonStyle(.forgePrimary)
+            if !settings.values.foodSets.isEmpty { sets }
+        }
     }
 
     /// One tap adds the whole set to this day.
@@ -115,12 +120,15 @@ private struct DayNutrition: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private let effects = LightEffects()
     private let dayKey: Int
+    /// The buttons for more food, right under the sums.
+    private let adding: AnyView
     /// The new entries and the day they went to.
     private let onCopied: ([UUID], Int) -> Void
     private let onDeleted: (NutritionStore.DeletedEntry) -> Void
 
-    init(dayKey: Int, onCopied: @escaping ([UUID], Int) -> Void, onDeleted: @escaping (NutritionStore.DeletedEntry) -> Void) {
+    init(dayKey: Int, adding: AnyView, onCopied: @escaping ([UUID], Int) -> Void, onDeleted: @escaping (NutritionStore.DeletedEntry) -> Void) {
         self.dayKey = dayKey
+        self.adding = adding
         self.onCopied = onCopied
         self.onDeleted = onDeleted
         _meals = Query(filter: #Predicate { $0.dayKey == dayKey }, sort: \.order)
@@ -187,12 +195,23 @@ private struct DayNutrition: View {
             }
         }
 
+        adding
+        .alert("Zapisz jako zestaw", isPresented: Binding(get: { saving != nil }, set: { if !$0 { saving = nil } }), presenting: saving) { meal in
+            TextField("Nazwa", text: $setName)
+            Button("Zapisz") {
+                let name = setName.trimmingCharacters(in: .whitespaces)
+                settings.update { FoodSet.add(NutritionStore.set(from: meal, name: name.isEmpty ? meal.name : name), to: &$0.foodSets) }
+            }
+            Button("Anuluj", role: .cancel) {}
+        } message: { _ in Text("Potem dodasz to wszystko jednym dotknięciem. Zestaw o tej samej nazwie zostanie zastąpiony.") }
+        .sheet(item: $editing) { EntryEditor(entry: $0, onDeleted: onDeleted) }
+        .sheet(item: $copying) { source in
+            CopySheet(source: source) { target in onCopied(store.copy(source.meals, to: target), DayKey.key(for: target)) }
+        }
         if meals.isEmpty { EmptyCard(icon: "fork.knife", title: "Nic tu jeszcze nie ma", message: "Dodaj jedzenie, a FORGE policzy kalorie i makro.")
             if let earlier = previousDay {
                 Button { onCopied(store.copy(earlier.meals, to: day), dayKey) } label: { Label("Skopiuj dzień \(earlier.day.formatted(.dateTime.day().month()))", systemImage: "doc.on.doc") }.buttonStyle(.forgeSecondary)
             }
-        } else {
-            Button { copying = CopySource(title: "Cały dzień", meals: meals) } label: { Label("Kopiuj cały dzień", systemImage: "doc.on.doc") }.buttonStyle(.forgeSecondary)
         }
         ForEach(meals) { meal in
             VStack(alignment: .leading, spacing: Space.m) {
@@ -224,17 +243,8 @@ private struct DayNutrition: View {
             }
             .forgeCard()
         }
-        .alert("Zapisz jako zestaw", isPresented: Binding(get: { saving != nil }, set: { if !$0 { saving = nil } }), presenting: saving) { meal in
-            TextField("Nazwa", text: $setName)
-            Button("Zapisz") {
-                let name = setName.trimmingCharacters(in: .whitespaces)
-                settings.update { FoodSet.add(NutritionStore.set(from: meal, name: name.isEmpty ? meal.name : name), to: &$0.foodSets) }
-            }
-            Button("Anuluj", role: .cancel) {}
-        } message: { _ in Text("Potem dodasz to wszystko jednym dotknięciem. Zestaw o tej samej nazwie zostanie zastąpiony.") }
-        .sheet(item: $editing) { EntryEditor(entry: $0, onDeleted: onDeleted) }
-        .sheet(item: $copying) { source in
-            CopySheet(source: source) { target in onCopied(store.copy(source.meals, to: target), DayKey.key(for: target)) }
+        if !meals.isEmpty {
+            Button { copying = CopySource(title: "Cały dzień", meals: meals) } label: { Label("Kopiuj cały dzień", systemImage: "doc.on.doc") }.buttonStyle(.forgeSecondary)
         }
     }
 
@@ -303,7 +313,7 @@ private struct CopySheet: View {
     @State private var target = Date.now
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 Section { DatePicker("Na dzień", selection: $target, in: ...Date.now, displayedComponents: .date) } footer: {
                     Text("Wpisy dojdą do posiłków o tych samych nazwach. To, co już tam jest, zostanie.")
                 }
@@ -360,7 +370,7 @@ private struct EntryEditor: View {
     @State private var unknown = Set<Nutrient>()
     var body: some View {
         NavigationStack {
-            Form {
+            ForgeForm {
                 if entry.amount > 0 {
                     NumberRow(label: "Ilość", unit: entry.unit, value: amount, maximum: 5000) { amount = $0 }
                     LabeledContent("Kalorie", value: text(.kcal, shown.kcal))
