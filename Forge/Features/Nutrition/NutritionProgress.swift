@@ -171,7 +171,7 @@ struct NutritionHistoryView: View {
             VStack(alignment: .leading, spacing: Space.l) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Space.s) {
-                        ForEach(TimeRange.allCases) { r in Chip(title: r.rawValue, isOn: r == range) { withAnimation(.snappy) { range = r } } }
+                        ForEach(TimeRange.allCases) { r in Chip(title: r.rawValue, isOn: r == range) { withAnimation(Motion.change) { range = r } } }
                     }
                 }
                 NutritionProgress(range: range)

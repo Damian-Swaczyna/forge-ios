@@ -17,7 +17,7 @@ struct TrainingStatisticsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Space.s) { ForEach(TimeRange.allCases) { r in Chip(title: r.rawValue, isOn: r == range) { withAnimation(.snappy) { range = r } } } }
+                    HStack(spacing: Space.s) { ForEach(TimeRange.allCases) { r in Chip(title: r.rawValue, isOn: r == range) { withAnimation(Motion.change) { range = r } } } }
                 }
                 if sessions.isEmpty {
                     EmptyCard(icon: "calendar", title: "Brak treningów z tego okresu", message: "Wybierz dłuższy okres albo zapisz trening.")

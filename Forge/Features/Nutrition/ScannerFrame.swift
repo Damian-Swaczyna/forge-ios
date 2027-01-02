@@ -40,7 +40,7 @@ struct ScannerFrame: View {
                     .contentTransition(.opacity)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, Space.l)
             }
-            .animation(effects.isOn ? .spring(duration: 0.4, bounce: 0.3) : nil, value: isFound)
+            .animation(effects.isOn ? Motion.arrive : nil, value: isFound)
             .onChange(of: isFound) { shown = isFound ? found.map { Self.around($0, in: geo.size) } ?? Self.resting(in: geo.size) : Self.resting(in: geo.size) }
         }
         .allowsHitTesting(false)

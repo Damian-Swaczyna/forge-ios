@@ -59,8 +59,8 @@ struct GaugeRing<Center: View>: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .overlay { GeometryReader { geo in Sparks(trigger: light, count: 22, radius: geo.size.width * 0.62, delay: lightDelay, duration: 0.9).position(x: geo.size.width / 2, y: geo.size.height / 2) } }
-        .onAppear { if shown == nil { withAnimation(isOn ? .easeOut(duration: 0.9) : nil) { shown = value } } }
-        .onChange(of: value) { withAnimation(isOn ? .smooth(duration: 0.8) : nil) { shown = value } }
+        .onAppear { if shown == nil { withAnimation(isOn ? Motion.fill : nil) { shown = value } } }
+        .onChange(of: value) { withAnimation(isOn ? Motion.refill : nil) { shown = value } }
     }
 
     private func arc(_ level: Double) -> some Shape { Circle().trim(from: 0, to: level).rotation(.degrees(-90)) }
@@ -108,7 +108,7 @@ struct SegmentBar: View {
             }
         }
         .frame(height: 5)
-        .animation(effects.isOn ? .smooth(duration: 0.5) : nil, value: parts)
+        .animation(effects.isOn ? Motion.move : nil, value: parts)
         .accessibilityHidden(true)
     }
 }
@@ -126,7 +126,7 @@ struct PageTabs<Page: Hashable>: View {
                 row(spacing: 0, fills: true)
                 ScrollView(.horizontal, showsIndicators: false) { row(spacing: Space.l, fills: false) }
             }
-            .onChange(of: selection) { withAnimation(reduceMotion ? nil : .snappy) { reader.scrollTo(selection, anchor: .center) } }
+            .onChange(of: selection) { withAnimation(Motion.slide) { reader.scrollTo(selection, anchor: .center) } }
         }
     }
 
@@ -134,7 +134,7 @@ struct PageTabs<Page: Hashable>: View {
         HStack(spacing: spacing) {
             ForEach(pages, id: \.page) { item in
                 let isOn = item.page == selection
-                Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { selection = item.page } } label: {
+                Button { withAnimation(Motion.slide) { selection = item.page } } label: {
                     Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(isOn ? Color.forgeText : Color.forgeSecondary)
                         .fixedSize()
                         .frame(minHeight: 44)

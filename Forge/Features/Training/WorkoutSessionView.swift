@@ -50,18 +50,18 @@ struct WorkoutSessionView: View {
                     }
                     .safeAreaInset(edge: .bottom) { RestBar() }
                     .confirmationDialog("Zakończyć trening?", isPresented: $confirmsFinish, titleVisibility: .visible) {
-                        Button("Zakończ i zapisz") { withAnimation { finished = store.finish() } }
+                        Button("Zakończ i zapisz") { withAnimation(Motion.move) { finished = store.finish() } }
                         Button("Ćwicz dalej", role: .cancel) {}
                     } message: { Text("Puste serie nie zostaną zapisane.") }
                     .confirmationDialog("Nie wszystkie wpisane serie zostały oznaczone jako wykonane. Co chcesz zrobić?", isPresented: $asksAboutUnticked, titleVisibility: .visible) {
                         let open = WorkoutStore.unticked(workout).count
-                        Button("Zakończ i zachowaj \(Plural.setsAsObject(open))") { withAnimation { finished = store.finish(keepingUnticked: true) } }
+                        Button("Zakończ i zachowaj \(Plural.setsAsObject(open))") { withAnimation(Motion.move) { finished = store.finish(keepingUnticked: true) } }
                         if workout.hasCompletedSets { Button("Usuń nieukończone i zakończ", role: .destructive) { confirmsDropping = true } }
                         // Without the cancel role: iOS 26 hides such a button here, and going back has to be a visible choice.
                         Button("Wróć do treningu") {}
                     }
                     .alert("Usunąć \(Plural.setsAsObject(WorkoutStore.unticked(workout).count))?", isPresented: $confirmsDropping) {
-                        Button("Usuń i zakończ", role: .destructive) { withAnimation { finished = store.finish() } }
+                        Button("Usuń i zakończ", role: .destructive) { withAnimation(Motion.move) { finished = store.finish() } }
                         Button("Wróć do treningu", role: .cancel) {}
                     } message: { Text("Wpisane, ale nieodhaczone wyniki znikną z tego treningu. Tego nie da się cofnąć.") }
             } else {
@@ -122,9 +122,9 @@ struct WorkoutEditor: View {
                     }
                     ForEach(items, id: \.id) { item in
                         if !isRunning || item.id == shown || opened.contains(item.id) {
-                            ExerciseCard(item: item, workout: workout, onFold: isRunning && opened.contains(item.id) && item.id != shown ? { withAnimation(.snappy) { _ = self.opened.remove(item.id) } } : nil)
+                            ExerciseCard(item: item, workout: workout, onFold: isRunning && opened.contains(item.id) && item.id != shown ? { withAnimation(Motion.change) { _ = self.opened.remove(item.id) } } : nil)
                         } else {
-                            FoldedExercise(item: item, workout: workout) { withAnimation(.snappy) { _ = self.opened.insert(item.id) } }
+                            FoldedExercise(item: item, workout: workout) { withAnimation(Motion.change) { _ = self.opened.insert(item.id) } }
                         }
                     }
 
@@ -154,7 +154,7 @@ struct WorkoutEditor: View {
                 guard !finished.isEmpty else { return }
                 Task {
                     try? await Task.sleep(for: .seconds(1.1))
-                    withAnimation(.snappy) { self.opened.subtract(finished) }
+                    withAnimation(Motion.change) { self.opened.subtract(finished) }
                 }
             }
         }
@@ -184,7 +184,7 @@ struct WorkoutEditor: View {
         Task {
             try? await Task.sleep(for: .seconds(effects.isOn ? 1.1 : 0.3))
             guard next == new else { return }
-            withAnimation(effects.isOn ? .smooth(duration: 0.5) : nil) {
+            withAnimation(effects.isOn ? Motion.move : nil) {
                 self.current = new
                 reader.scrollTo(new, anchor: UnitPoint(x: 0.5, y: 0.12))
             }
@@ -303,7 +303,7 @@ private struct LiveVolume: View {
             if past.count > 1 { VolumeLine(values: past + [kg]).frame(width: 60, height: 32).accessibilityHidden(true) }
         }
         // Never without animation: it would jump over the open set while the card still closes.
-        .animation(effects.isOn ? .smooth(duration: 0.8) : .snappy, value: kg)
+        .animation(effects.isOn ? Motion.refill : Motion.change, value: kg)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("liveVolume")
     }
@@ -392,7 +392,7 @@ struct ExerciseCard: View {
             }
 
             if let deleted = store.deletedSet, deleted.itemID == item.id {
-                UndoBar(text: deleted.reps == 0 && deleted.seconds == 0 ? "Usunięto pustą serię." : "Usunięto serię: \(settings.describe(SetRecord(weightKg: deleted.weightKg, reps: deleted.reps, seconds: deleted.seconds, distanceMeters: deleted.distanceMeters), kind: item.kind)).") { withAnimation(.snappy) { _ = store.undoDelete() } }
+                UndoBar(text: deleted.reps == 0 && deleted.seconds == 0 ? "Usunięto pustą serię." : "Usunięto serię: \(settings.describe(SetRecord(weightKg: deleted.weightKg, reps: deleted.reps, seconds: deleted.seconds, distanceMeters: deleted.distanceMeters), kind: item.kind)).") { withAnimation(Motion.change) { _ = store.undoDelete() } }
             }
 
             if isRunning, ticked > 0, item.kind == .weighted {
@@ -416,7 +416,7 @@ struct ExerciseCard: View {
             if new == all { finished += 1 }
         }
         .confirmationDialog("Usunąć ćwiczenie z treningu?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
-            Button("Usuń", role: .destructive) { withAnimation(.snappy) { store.remove(item) } }
+            Button("Usuń", role: .destructive) { withAnimation(Motion.change) { store.remove(item) } }
         } message: { Text("Odhaczone serie tego ćwiczenia też znikną.") }
         .alert("Maszyna lub wariant", isPresented: $asksForVariant) {
             TextField("Na przykład Technogym", text: $variantText)
@@ -483,8 +483,8 @@ struct ExerciseCard: View {
         }
     }
     @ViewBuilder private func helperButtons(_ step: NextStep?, _ setsWeight: Bool, _ hasPlates: Bool, _ hasWarmUp: Bool) -> some View {
-        if setsWeight, let step { helper("Ustaw ciężar", "arrow.down.to.line") { withAnimation(.snappy) { store.apply(step, to: item) } } }
-        if hasWarmUp { helper("Rozgrzewka", "flame") { withAnimation(.snappy) { store.addWarmUp(to: item) } }.accessibilityLabel("Dodaj rozgrzewkę").accessibilityIdentifier("addWarmUp") }
+        if setsWeight, let step { helper("Ustaw ciężar", "arrow.down.to.line") { withAnimation(Motion.change) { store.apply(step, to: item) } } }
+        if hasWarmUp { helper("Rozgrzewka", "flame") { withAnimation(Motion.change) { store.addWarmUp(to: item) } }.accessibilityLabel("Dodaj rozgrzewkę").accessibilityIdentifier("addWarmUp") }
         if hasPlates { helper("Talerze", "circle.circle") { showsPlates = true }.accessibilityIdentifier("plates") }
     }
     private func helper(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
@@ -502,10 +502,10 @@ struct ExerciseCard: View {
     }
 
     private var warmUpButton: some View {
-        Button { withAnimation(.snappy) { store.addWarmUp(to: item) } } label: { Text("Dodaj rozgrzewkę").lineLimit(1) }.buttonStyle(.forgeSecondary).accessibilityIdentifier("addWarmUp")
+        Button { withAnimation(Motion.change) { store.addWarmUp(to: item) } } label: { Text("Dodaj rozgrzewkę").lineLimit(1) }.buttonStyle(.forgeSecondary).accessibilityIdentifier("addWarmUp")
     }
     private var addButton: some View {
-        Button { withAnimation(.snappy) { store.addSet(to: item) } } label: { Label("Seria", systemImage: "plus").lineLimit(1) }.buttonStyle(.forgeSecondary).accessibilityLabel("Dodaj serię")
+        Button { withAnimation(Motion.change) { store.addSet(to: item) } } label: { Label("Seria", systemImage: "plus").lineLimit(1) }.buttonStyle(.forgeSecondary).accessibilityLabel("Dodaj serię")
     }
 
     /// Set for this exercise on this machine only, because two machines rarely have the same plates.
@@ -556,7 +556,7 @@ struct ExerciseCard: View {
             }
             .pickerStyle(.menu)
             Button("Usuń ćwiczenie", systemImage: "trash", role: .destructive) {
-                if item.orderedSets.contains(where: \.isCompleted) { confirmsRemoval = true } else { withAnimation(.snappy) { store.remove(item) } }
+                if item.orderedSets.contains(where: \.isCompleted) { confirmsRemoval = true } else { withAnimation(Motion.change) { store.remove(item) } }
             }
         } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
             .accessibilityLabel("Opcje ćwiczenia \(item.exerciseName)")
@@ -609,7 +609,7 @@ private struct SwapSheet: View {
 
     private func row(_ exercise: Exercise) -> some View {
         Button {
-            withAnimation(.snappy) { _ = store.swap(item, for: exercise) }
+            withAnimation(Motion.change) { _ = store.swap(item, for: exercise) }
             dismiss()
         } label: {
             HStack {
@@ -690,7 +690,7 @@ private struct LiveSetRow: View {
 
     var body: some View {
         // What goes away fades at once, so that two rows are never read over each other.
-        let swap = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.09)))
+        let swap = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.leave))
         Group { if isOpen { open.transition(swap) } else { line.transition(swap) } }
             .touch(.impact, trigger: set.isCompleted) { set.isCompleted }
             .touch(.error, trigger: rejected)
@@ -701,7 +701,7 @@ private struct LiveSetRow: View {
     private var line: some View {
         HStack(spacing: 0) {
             options { Text(set.isWarmup ? "R" : "\(number)").font(.subheadline.weight(.semibold)).foregroundStyle(set.isWarmup ? Color.forgeWarning : Color.forgeSecondary).frame(width: 40, height: 48).contentShape(Rectangle()) }
-            Button { withAnimation(.snappy) { onFocus(set.id) } } label: {
+            Button { withAnimation(Motion.change) { onFocus(set.id) } } label: {
                 Text(summary).font(.forgeValue).monospacedDigit().foregroundStyle(set.isCompleted ? Color.forgeText : Color.forgeSecondary)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
@@ -790,7 +790,7 @@ private struct LiveSetRow: View {
         if let label = kind.weightLabel {
             let step = store.weightStep(for: item) ?? Coach.increment(item.record, unit)
             panel(label, id: "weight", unit: unit.rawValue + (item.isPerSide ? "/str." : ""), value: unit.fromKg(set.weightKg), placeholder: hint.map { NumberText.short(unit.fromKg($0.weightKg), decimals: 2) } ?? "0",
-                  decimals: 2, maximum: 2000, step: settings.weight(step), set: { set.weightKg = unit.toKg($0) }) { way in withAnimation(.snappy) { store.nudge(set, by: step * way) } }
+                  decimals: 2, maximum: 2000, step: settings.weight(step), set: { set.weightKg = unit.toKg($0) }) { way in withAnimation(Motion.change) { store.nudge(set, by: step * way) } }
         }
         if kind.usesReps {
             panel("Powtórzenia", id: "reps", unit: "powt.", value: Double(set.reps), placeholder: hint.map { "\($0.reps)" } ?? "0", decimals: 0, maximum: 999, step: "jedno powtórzenie",
@@ -841,7 +841,7 @@ private struct LiveSetRow: View {
             if kind != .cardio { effortPicker.pickerStyle(.menu) }
             Button("Usuń serię", systemImage: "trash", role: .destructive) {
                 onFocus(nil)
-                withAnimation(.snappy) { store.deleteWithUndo(set) }
+                withAnimation(Motion.change) { store.deleteWithUndo(set) }
             }
         } label: { label() }
             .accessibilityLabel(set.isWarmup ? "Rozgrzewka, opcje" : "Seria \(number), opcje")
@@ -852,11 +852,11 @@ private struct LiveSetRow: View {
         // An open set that is already done was only corrected.
         if isOpen, set.isCompleted {
             store.save()
-            return withAnimation(.snappy) { onFocus(nil) }
+            return withAnimation(Motion.change) { onFocus(nil) }
         }
         if store.cardioTimer?.setID == set.id { store.parkTimer() }
         set.takeHint(hint, kind: kind)
-        withAnimation(effects.isOn ? .snappy(duration: 0.38) : .easeOut(duration: 0.15)) {
+        withAnimation(effects.isOn ? Motion.complete : Motion.fade) {
             if store.toggle(set) { onFocus(nil) } else {
                 rejected += 1
                 onFocus(set.id)
@@ -886,7 +886,7 @@ struct SetRow: View {
                     ForEach([6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10], id: \.self) { Text(NumberText.short($0)).tag(Double?.some($0)) }
                 }
                 .pickerStyle(.menu)
-                Button("Usuń serię", systemImage: "trash", role: .destructive) { withAnimation(.snappy) { store.deleteWithUndo(set) } }
+                Button("Usuń serię", systemImage: "trash", role: .destructive) { withAnimation(Motion.change) { store.deleteWithUndo(set) } }
             } label: {
                 VStack(spacing: 0) {
                     Text(set.isWarmup ? "R" : "\(number)").font(.headline)
@@ -940,7 +940,7 @@ struct SetRow: View {
 
     private func complete() {
         set.takeHint(hint, kind: kind)
-        withAnimation(.snappy) { if !store.toggle(set) { rejected += 1 } }
+        withAnimation(Motion.change) { if !store.toggle(set) { rejected += 1 } }
     }
 
     private func field(_ label: String, unit: String, value: Double, placeholder: String, decimals: Int, maximum: Double,
@@ -997,7 +997,7 @@ struct RestBar: View {
     @ViewBuilder private var controls: some View {
         control("−15", label: "−15 s") { store.extendRest(by: -15) }
         control("+15", label: "+15 s") { store.extendRest(by: 15) }
-        control("Pomiń", label: "Pomiń") { withAnimation { store.stopRest() } }
+        control("Pomiń", label: "Pomiń") { withAnimation(Motion.change) { store.stopRest() } }
     }
     private func control(_ title: String, label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {

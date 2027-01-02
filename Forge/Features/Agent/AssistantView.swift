@@ -71,7 +71,7 @@ struct AssistantView: View {
                 }
                 .padding(Space.l)
             }
-            .onChange(of: asked) { withAnimation { proxy.scrollTo("answer", anchor: .top) } }
+            .onChange(of: asked) { withAnimation(Motion.move) { proxy.scrollTo("answer", anchor: .top) } }
         }
         .scrollDismissesKeyboard(.immediately)
         .forgeScreen()

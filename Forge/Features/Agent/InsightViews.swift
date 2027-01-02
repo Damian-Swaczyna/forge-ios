@@ -106,7 +106,7 @@ struct TipCard: View {
     var body: some View {
         if let tip = agent.tip() {
             VStack(alignment: .leading, spacing: Space.m) {
-                Button { withAnimation(.snappy) { isOpen.toggle() } } label: {
+                Button { withAnimation(Motion.change) { isOpen.toggle() } } label: {
                     HStack(spacing: Space.m) {
                         Image(systemName: isOpen ? "lightbulb" : tip.kind.icon).foregroundStyle(Color.forgeAccentText).accessibilityHidden(true)
                         Text(isOpen ? "Wskazówka tygodnia" : tip.title).font(.subheadline.weight(.semibold)).lineLimit(isOpen ? 2 : 1)

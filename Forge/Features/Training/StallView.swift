@@ -64,7 +64,7 @@ struct StallView: View {
                 if let rest = check.suggestedRest {
                     Button {
                         store.setRest(rest, slug: slug)
-                        withAnimation(.snappy) { didSetRest = true }
+                        withAnimation(Motion.change) { didSetRest = true }
                     } label: {
                         if didSetRest { Label("Przerwa ustawiona na \(NumberText.duration(rest))", systemImage: "checkmark") } else { Text("Ustaw przerwę \(NumberText.duration(rest))") }
                     }

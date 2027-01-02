@@ -17,6 +17,8 @@ struct ExerciseAnimation: View {
     @State private var isPlaying = false
     @State private var failed = false
     @State private var page = Page.motion
+    @State private var picked: MuscleGroup?
+    private let effects = LightEffects()
 
     private enum Page: Hashable { case motion, muscles }
 
@@ -27,10 +29,7 @@ struct ExerciseAnimation: View {
         if Self.isAvailable(slug), !failed {
             VStack(spacing: 0) {
                 PageTabs(pages: [(Page.motion, "Ruch"), (.muscles, "Mięśnie")], selection: $page).padding(.horizontal, Space.l).padding(.top, Space.xs)
-                ZStack {
-                    if page == .motion { motion.transition(.opacity) } else { muscles.transition(.opacity.combined(with: .scale(scale: 0.97))) }
-                }
-                .frame(height: height + 64)
+                stage.frame(height: height + 64)
             }
             .background(StageBackground())
             .clipShape(.rect(cornerRadius: Space.radius))
@@ -59,60 +58,100 @@ struct ExerciseAnimation: View {
 
     private var gear: LoadGear { LoadGear(barKg: settings.barKg(for: slug), platesKg: settings.platesKg) }
 
-    @ViewBuilder private var motion: some View {
+    /// One figure for both pages: it does the exercise, and stands up to show its muscles.
+    @ViewBuilder private var stage: some View {
         if let figure {
+            let isMuscles = page == .muscles
             VStack(spacing: 0) {
-                ExerciseFigureView(figure: figure, isPlaying: isPlaying)
+                ExerciseFigureView(figure: figure, isPlaying: isPlaying, isStanding: isMuscles, scans: effects.scansMuscles, moves: !reduceMotion) { muscle in
+                    guard page == .muscles else { return }
+                    withAnimation(Motion.change) { picked = muscle == picked ? nil : muscle }
+                }
                     .accessibilityElement()
-                    .accessibilityLabel("Animacja ćwiczenia")
+                    .accessibilityLabel(isMuscles ? "Mięśnie w tym ćwiczeniu. \(names(.primary)). \(names(.secondary))" : "Animacja ćwiczenia")
                     .accessibilityHint("Przeciągnij w bok, aby obrócić. Rozsuń palce, aby przybliżyć.")
                     .accessibilityIdentifier("exerciseAnimation")
-                    .overlay(alignment: .top) { StageReadout(load: load, kind: kind, phase: phase).allowsHitTesting(false) }
-                HStack(spacing: Space.m) {
-                    Button(isPlaying ? "Zatrzymaj animację" : "Odtwórz animację", systemImage: isPlaying ? "pause.fill" : "play.fill") { isPlaying.toggle() }
-                        .labelStyle(.iconOnly)
-                        .contentTransition(.symbolEffect(.replace))
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(width: 48, height: 48)
-                        .background(.white.opacity(0.12), in: .circle)
-                        .contentShape(Circle())
-                        .buttonStyle(.forgeTile)
-                        .accessibilityIdentifier("animationPlayPause")
-                    if figure.motion.isHold {
-                        Text("Pozycja do utrzymania").font(.forgeLabel).foregroundStyle(.white.opacity(0.65))
-                        Spacer()
-                    } else {
-                        PhaseSlider(phase: phase, isPlaying: isPlaying) { value in
-                            isPlaying = false
-                            phase.value = value
-                            figure.show(value)
-                        }
+                    .overlay(alignment: .top) {
+                        if isMuscles { legend.transition(.opacity) } else { StageReadout(load: load, kind: kind, phase: phase).allowsHitTesting(false).transition(.opacity) }
                     }
-                }
-                .frame(height: 64)
-                .padding(.horizontal, Space.l)
+                Group { if isMuscles { angles(figure).transition(.opacity) } else { player(figure).transition(.opacity) } }
+                    .frame(height: 64)
+                    .padding(.horizontal, Space.l)
                 if kind != .cardio {
-                    Text(figure.motion.showsLoad ? "Obciążenie i podświetlenie są poglądowe" : "Podświetlenie mięśni jest poglądowe").font(.caption2).foregroundStyle(.white.opacity(0.5)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(isMuscles ? "Kolor pokazuje rolę mięśnia, nie pomiar jego pracy" : figure.motion.showsLoad ? "Obciążenie i podświetlenie są poglądowe" : "Podświetlenie mięśni jest poglądowe")
+                        .font(.caption2).foregroundStyle(.white.opacity(0.5)).lineLimit(1).minimumScaleFactor(0.7)
                         .frame(height: 20, alignment: .top).padding(.horizontal, Space.l)
                 }
             }
+            .animation(Motion.change, value: page)
+            .onChange(of: page) { picked = nil }
+            .onChange(of: picked) { figure.muscles.show(intensities, selected: picked) }
         } else {
             ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private var muscles: some View {
-        HStack(spacing: Space.s) {
-            ForEach(BodySide.allCases) { side in
-                VStack(spacing: Space.s) {
-                    MuscleFigure(side: side, intensities: intensities)
-                    Text(side.title).font(.forgeLabel).foregroundStyle(.white.opacity(0.65))
+    private func player(_ figure: ExerciseFigure) -> some View {
+        HStack(spacing: Space.m) {
+            Button(isPlaying ? "Zatrzymaj animację" : "Odtwórz animację", systemImage: isPlaying ? "pause.fill" : "play.fill") { isPlaying.toggle() }
+                .labelStyle(.iconOnly)
+                .contentTransition(.symbolEffect(.replace))
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(width: 48, height: 48)
+                .background(.white.opacity(0.12), in: .circle)
+                .contentShape(Circle())
+                .buttonStyle(.forgeTile)
+                .accessibilityIdentifier("animationPlayPause")
+            if figure.motion.isHold {
+                Text("Pozycja do utrzymania").font(.forgeLabel).foregroundStyle(.white.opacity(0.65))
+                Spacer()
+            } else {
+                PhaseSlider(phase: phase, isPlaying: isPlaying) { value in
+                    isPlaying = false
+                    phase.value = value
+                    figure.show(value)
                 }
-                .frame(maxWidth: .infinity)
             }
         }
-        .padding(Space.l)
+    }
+
+    private func angles(_ figure: ExerciseFigure) -> some View {
+        HStack(spacing: Space.s) {
+            ForEach(MuscleScene.Angle.allCases) { angle in Chip(title: angle.rawValue, isOn: false) { figure.muscles.turn(to: angle, animated: !reduceMotion) } }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func isMain(_ level: Double) -> Bool { level > 0.7 * (intensities.values.max() ?? 1) }
+    private func names(_ role: MuscleRole) -> String {
+        let found = intensities.filter { $0.value > 0 && isMain($0.value) == (role == .primary) }.keys.map { $0.name.lowercased() }.sorted()
+        return found.isEmpty ? "" : "\(role == .primary ? "Główne" : "Pomocnicze"): \(found.joined(separator: ", "))"
+    }
+    private var legend: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let picked {
+                let level = intensities[picked] ?? 0
+                Text(picked.name).font(.headline)
+                Text(isMain(level) && level > 0 ? "mięsień główny" : level > 0 ? "mięsień pomocniczy" : "nie pracuje w tym ćwiczeniu").font(.caption.weight(.medium)).foregroundStyle(level > 0 ? Color.stageAccent : .white.opacity(0.65))
+            } else {
+                ForEach([MuscleRole.primary, .secondary], id: \.self) { role in
+                    let text = names(role)
+                    if !text.isEmpty {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Circle().fill(Color.stageAccent.opacity(role == .primary ? 1 : 0.4)).frame(width: 8, height: 8)
+                            Text(text).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(role == .primary ? 0.95 : 0.65)).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Space.l).padding(.top, Space.s)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -145,7 +184,7 @@ private struct StageReadout: View {
                 }
                 // Beside the head, also with long numbers.
                 .frame(maxWidth: 140, alignment: .leading)
-                .animation(.snappy, value: load)
+                .animation(Motion.change, value: load)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("shownLoad")
             }
@@ -232,6 +271,10 @@ final class ExerciseFigure {
     /// Tells where the movement is, 0 to 1.
     var onMove: ((Double, ExerciseMotions.Phase?) -> Void)?
     private(set) var progress = 0.0
+    /// 0 does the exercise, 1 stands to show the muscles.
+    private(set) var standing = 0.0
+    private let joints: [SIMD3<Float>]
+    private var scans = true
 
     private static var loading: Task<Files?, Never>?
     /// The files are read once, away from the main thread, and kept for the next exercise.
@@ -250,6 +293,7 @@ final class ExerciseFigure {
 
     init(files: Files, motion: ExerciseMotions.Motion) {
         self.motion = motion
+        joints = files.model.joints
         muscles = MuscleScene(model: files.model, motion: motion)
         machine = EquipmentRig(motion: motion, models: files.machines)
         // Starts in the middle, so the still picture already shows what the exercise is about.
@@ -287,6 +331,19 @@ final class ExerciseFigure {
         held = progress
         apply()
     }
+    /// Puts the figure on its way between the exercise and standing. `way` is how much of the present change is done, 0 to 1.
+    func stand(_ amount: Double, way: Double, toStanding: Bool, scans: Bool) {
+        standing = amount
+        self.scans = scans
+        let amount = Motion.eased(amount)
+        muscles.stand(Float(amount), way: Float(Motion.eased(way)), toStanding: toStanding)
+        let seen = CGFloat(1 - min(1, amount * 2))
+        for node in gear + (machine.map { [$0.node] } ?? []) {
+            node.opacity = seen
+            node.isHidden = seen <= 0
+        }
+        apply()
+    }
     /// Loads the equipment with the weight of a set.
     func show(_ load: ShownLoad?, gear: LoadGear = LoadGear()) {
         machine?.show(load?.weightKg, gear: gear)
@@ -308,11 +365,13 @@ final class ExerciseFigure {
         let clock = time + (motion.startsHigh ? 2 : 0)
         let state = held == nil && !motion.isHold ? ExerciseMotions.phase(at: clock) : nil
         onMove?(progress, state)
-        let pose = motion.pose(at: progress)
+        let moment = motion.pose(at: progress)
+        let pose = standing > 0 ? StandingUp.mix(moment, joints: joints, by: Motion.eased(standing)) : moment
         SCNTransaction.begin()
         SCNTransaction.disableActions = true
         machine?.apply(pose)
-        if !motion.isHold { muscles.show(effort: Float(held.map { 0.35 + 0.65 * (motion.startsHigh ? 1 - $0 : $0) } ?? ExerciseMotions.effort(at: clock))) }
+        let effort = motion.isHold ? 1 : Float(held.map { 0.35 + 0.65 * (motion.startsHigh ? 1 - $0 : $0) } ?? ExerciseMotions.effort(at: clock))
+        muscles.light(standing: Float(standing), effort: effort, scans: scans)
         for (bone, (rotation, position)) in zip(muscles.bones, zip(pose.rotations, pose.positions)) {
             bone.simdOrientation = simd_quatf(vector: rotation)
             bone.simdPosition = position
@@ -337,9 +396,18 @@ final class ExerciseFigure {
 private struct ExerciseFigureView: UIViewRepresentable {
     let figure: ExerciseFigure
     let isPlaying: Bool
+    let isStanding: Bool
+    let scans: Bool
+    /// Off with "Reduce Motion": the figure changes its place at once.
+    let moves: Bool
+    let onPick: (MuscleGroup?) -> Void
 
     func makeUIView(context: Context) -> ExerciseFigureUIView { ExerciseFigureUIView(figure: figure) }
-    func updateUIView(_ view: ExerciseFigureUIView, context: Context) { view.isMoving = isPlaying }
+    func updateUIView(_ view: ExerciseFigureUIView, context: Context) {
+        view.onPick = onPick
+        view.isMoving = isPlaying
+        view.stand(isStanding, scans: scans, animated: moves)
+    }
 }
 
 /// Moves the figure on every frame, and only while it is on screen.
@@ -347,7 +415,22 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
     private let figure: ExerciseFigure
     private var link: CADisplayLink?
     private weak var turn: UIPanGestureRecognizer?
+    var onPick: (MuscleGroup?) -> Void = { _ in }
     var isMoving = false { didSet { updateLink() } }
+    private var isStanding = false
+    private var scans = true
+    private var start = 0.0
+    private var goal: Double { isStanding ? 1 : 0 }
+
+    func stand(_ new: Bool, scans: Bool, animated: Bool) {
+        self.scans = scans
+        guard new != isStanding else { return }
+        isStanding = new
+        start = figure.standing
+        figure.muscles.startTurning()
+        if !animated { figure.stand(goal, way: 1, toStanding: new, scans: scans) }
+        updateLink()
+    }
 
     init(figure: ExerciseFigure) {
         self.figure = figure
@@ -364,6 +447,9 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
         let double = UITapGestureRecognizer(target: self, action: #selector(doubleTap(_:)))
         double.numberOfTapsRequired = 2
         addGestureRecognizer(double)
+        let single = UITapGestureRecognizer(target: self, action: #selector(pick(_:)))
+        single.require(toFail: double)
+        addGestureRecognizer(single)
     }
     @available(*, unavailable) required init?(coder: NSCoder) { return nil }
 
@@ -373,6 +459,7 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
         guard bounds.width > 0, bounds.height > 0, bounds.size != fitted else { return }
         fitted = bounds.size
         figure.muscles.fit(halfWidth: figure.motion.halfWidth, halfHeight: figure.motion.halfHeight, aspect: Float(bounds.width / bounds.height))
+        if figure.standing > 0 { figure.stand(figure.standing, way: figure.standing == goal ? 1 : 0, toStanding: isStanding, scans: scans) }
     }
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -380,7 +467,7 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
     }
 
     private func updateLink() {
-        let runs = isMoving && window != nil
+        let runs = (isMoving && !isStanding || figure.standing != goal) && window != nil
         guard runs != (link != nil) else { return }
         link?.invalidate()
         link = nil
@@ -391,7 +478,19 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
         made.add(to: .main, forMode: .common)
         link = made
     }
-    @objc private func tick(_ link: CADisplayLink) { figure.advance(by: min(0.1, link.targetTimestamp - link.timestamp)) }
+    @objc private func tick(_ link: CADisplayLink) {
+        let seconds = min(0.1, link.targetTimestamp - link.timestamp)
+        guard figure.standing != goal else {
+            if isMoving, !isStanding { figure.advance(by: seconds) } else { updateLink() }
+            return
+        }
+        let step = seconds / Motion.stand, next = isStanding ? min(1, figure.standing + step) : max(0, figure.standing - step)
+        figure.stand(next, way: abs(goal - start) > 0.001 ? abs(next - start) / abs(goal - start) : 1, toStanding: isStanding, scans: scans)
+    }
+    @objc private func pick(_ gesture: UITapGestureRecognizer) {
+        guard figure.standing == 1 else { return }
+        onPick(hitTest(gesture.location(in: self), options: [.searchMode: SCNHitTestSearchMode.closest.rawValue]).first?.node.name.flatMap(MuscleGroup.init(rawValue:)))
+    }
 
     @objc private func pan(_ gesture: UIPanGestureRecognizer) {
         let move = gesture.translation(in: self)

@@ -115,7 +115,7 @@ struct TrendChart: View {
             .chartPlotStyle { plot in plot.mask(alignment: .leading) { reveal } }
             .chartOverlay { proxy in light(proxy) }
             .frame(height: height)
-            .animation(effects.isOn ? .smooth(duration: 0.55) : nil, value: samples)
+            .animation(effects.isOn ? Motion.chart : nil, value: samples)
             if !before.isEmpty || !records.isEmpty { legend(hasPrevious: !before.isEmpty, hasRecords: !records.isEmpty) }
         }
         // Drawn once, when it is first seen. Later changes of the range only move the line.

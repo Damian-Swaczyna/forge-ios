@@ -35,7 +35,7 @@ struct ProgressScreen: View {
         .navigationTitle("Postępy")
         .toolbar {
             Menu {
-                Picker("Okres", selection: $range.animation(.snappy)) { ForEach(TimeRange.allCases) { Text($0.name).tag($0) } }
+                Picker("Okres", selection: $range.animation(Motion.change)) { ForEach(TimeRange.allCases) { Text($0.name).tag($0) } }
             } label: {
                 HStack(spacing: 4) {
                     Text(range.name)

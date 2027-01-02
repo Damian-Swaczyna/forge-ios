@@ -58,7 +58,7 @@ struct WeeklyMusclesView: View {
                 MuscleStage(intensities: highlights, selected: selected, height: 420, onOpenModel: { showsModel = true }) { selected = $0 }
                 // Below the figure, so that it stays in the same place in every mode.
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Space.s) { ForEach(MapMode.allCases) { item in Chip(title: item.title, isOn: mode == item) { withAnimation(.snappy) { mode = item } } } }
+                    HStack(spacing: Space.s) { ForEach(MapMode.allCases) { item in Chip(title: item.title, isOn: mode == item) { withAnimation(Motion.change) { mode = item } } } }
                 }
                 .scrollClipDisabled()
                 if mode == .recency { recencyLegend } else { LevelLegend() }
@@ -196,7 +196,7 @@ struct WeeklyMusclesView: View {
     }
     private func periodMenu(_ label: String, _ current: ReviewPeriod, _ choices: [ReviewPeriod], _ pick: @escaping (ReviewPeriod) -> Void) -> some View {
         Menu {
-            ForEach(choices) { item in Button { withAnimation(.snappy) { pick(item) } } label: { if item == current { Label(item.title, systemImage: "checkmark") } else { Text(item.title) } } }
+            ForEach(choices) { item in Button { withAnimation(Motion.change) { pick(item) } } label: { if item == current { Label(item.title, systemImage: "checkmark") } else { Text(item.title) } } }
         } label: {
             HStack(spacing: 4) { Text(current.title).lineLimit(1).minimumScaleFactor(0.7); Image(systemName: "chevron.up.chevron.down").font(.caption) }
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Color.forgeText).frame(maxWidth: .infinity, minHeight: 44).background(Color.forgeRaised, in: .rect(cornerRadius: Space.smallRadius))

@@ -34,7 +34,7 @@ struct ShortWorkoutSheet: View {
         VStack(alignment: .leading, spacing: Space.l) {
             HStack(spacing: Space.s) {
                 ForEach(ShortWorkout.choices, id: \.self) { minutes in
-                    Chip(title: "\(minutes) min", isOn: short.minutes == minutes) { withAnimation(.snappy) { fit(minutes) } }.accessibilityIdentifier("minutes-\(minutes)")
+                    Chip(title: "\(minutes) min", isOn: short.minutes == minutes) { withAnimation(Motion.change) { fit(minutes) } }.accessibilityIdentifier("minutes-\(minutes)")
                 }
             }
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -54,7 +54,7 @@ struct ShortWorkoutSheet: View {
                         }
                         .accessibilityElement(children: .combine)
                         Spacer(minLength: Space.s)
-                        SetStepper(name: item.target.name, sets: item.sets) { sets in withAnimation(.snappy) { self.short?.set(sets, for: item.id) } }
+                        SetStepper(name: item.target.name, sets: item.sets) { sets in withAnimation(Motion.change) { self.short?.set(sets, for: item.id) } }
                     }
                 }
             }
@@ -71,7 +71,7 @@ struct ShortWorkoutSheet: View {
                             }
                             .accessibilityElement(children: .combine)
                             Spacer()
-                            Button("Przywróć") { withAnimation(.snappy) { self.short?.set(min(2, item.target.sets), for: item.id) } }
+                            Button("Przywróć") { withAnimation(Motion.change) { self.short?.set(min(2, item.target.sets), for: item.id) } }
                                 .font(.subheadline.weight(.semibold)).frame(minHeight: 44).accessibilityLabel("Przywróć: \(item.target.name)").accessibilityIdentifier("bringBack")
                         }
                     }
@@ -146,7 +146,7 @@ struct AvoidMuscleSheet: View {
                     }
                     MuscleStage(intensities: Dictionary(uniqueKeysWithValues: muscles.map { ($0, 1.0) }), height: 250, showsLabels: false, onTap: { toggle($0) })
                     if let result {
-                        HStack(spacing: Space.s) { ForEach(AvoidMuscle.Level.allCases) { item in Chip(title: item.title, isOn: level == item) { withAnimation(.snappy) { level = item; find() } }.accessibilityIdentifier("level-\(item.rawValue)") } }
+                        HStack(spacing: Space.s) { ForEach(AvoidMuscle.Level.allCases) { item in Chip(title: item.title, isOn: level == item) { withAnimation(Motion.change) { level = item; find() } }.accessibilityIdentifier("level-\(item.rawValue)") } }
                         changes(result)
                         TextField("Notatka, jeśli chcesz (np. od wczoraj)", text: $note, axis: .vertical).lineLimit(1...3)
                             .padding(Space.m).background(Color.forgeRaised, in: .rect(cornerRadius: Space.smallRadius)).accessibilityIdentifier("painNote")
@@ -219,7 +219,7 @@ struct AvoidMuscleSheet: View {
     private func kind(_ id: String) -> ExerciseKind { exercises.first { $0.slug == id }?.kind ?? ExerciseCatalog.definition(id)?.kind ?? .weighted }
 
     private func toggle(_ muscle: MuscleGroup) {
-        withAnimation(.snappy) {
+        withAnimation(Motion.change) {
             if muscles.remove(muscle) == nil { muscles.insert(muscle) }
             find()
         }
@@ -231,7 +231,7 @@ struct AvoidMuscleSheet: View {
         result = AvoidMuscle(choice.targets, avoiding: MuscleGroup.allCases.filter(muscles.contains), level: level,
                              available: usable.map { .init(id: $0.slug, kind: $0.kind, muscles: store.muscles(of: $0)) }, sessions: store.sessions, own: store.ownMuscles())
     }
-    private func choose(_ choice: AvoidMuscle.Choice, _ item: AvoidMuscle.Item) { withAnimation(.snappy) { result?.choose(choice, for: item.id) } }
+    private func choose(_ choice: AvoidMuscle.Choice, _ item: AvoidMuscle.Item) { withAnimation(Motion.change) { result?.choose(choice, for: item.id) } }
     private func targets(_ result: AvoidMuscle) -> [PlanTarget] { result.targets(name: name, kind: kind) }
     private func start() {
         guard let result else { return }

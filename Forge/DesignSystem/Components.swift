@@ -49,7 +49,7 @@ struct CardStyle: ViewModifier {
             CardOutline(inset: 0.9).trim(from: 0, to: min(max(share, 0), 1))
                 .stroke(Color.forgeAccent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
                 .opacity(share <= 0 ? 0 : share < 0.999 ? 0.9 : 0.4)
-                .animation(effects.isOn ? .smooth(duration: 0.55) : nil, value: share)
+                .animation(effects.isOn ? Motion.move : nil, value: share)
         }
     }
 }
@@ -126,7 +126,7 @@ private struct Pressed: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
         content.scaleEffect(isPressed && !reduceMotion ? scale : 1).opacity(isPressed ? 0.82 : 1)
-            .animation(reduceMotion ? nil : isPressed ? .easeOut(duration: 0.09) : .snappy(duration: 0.28), value: isPressed)
+            .animation(reduceMotion ? nil : isPressed ? Motion.press : Motion.release, value: isPressed)
     }
 }
 
@@ -143,7 +143,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: height)
             .padding(.horizontal, Space.m)
             .background { LimeSurface(radius: Space.control) }
-            .opacity(isEnabled ? 1 : 0.35)
+            .opacity(isEnabled ? 1 : ControlState.disabledOpacity)
             .modifier(Pressed(isPressed: configuration.isPressed))
     }
 }
@@ -167,7 +167,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .padding(.horizontal, Space.m)
             .background(Color.forgeRaised, in: .rect(cornerRadius: Space.control))
             .overlay { RoundedRectangle(cornerRadius: Space.control).strokeBorder(LinearGradient(colors: [.forgeHairline, .clear], startPoint: .top, endPoint: .center), lineWidth: 1) }
-            .opacity(isEnabled ? 1 : 0.4)
+            .opacity(isEnabled ? 1 : ControlState.disabledOpacity)
             .modifier(Pressed(isPressed: configuration.isPressed))
     }
 }
@@ -266,7 +266,7 @@ struct StatTile: View {
     let value: String
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Text(value).font(.forgeNumber).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText()).animation(.smooth, value: value)
+            Text(value).font(.forgeNumber).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText()).animation(Motion.number, value: value)
             Text(label).font(.forgeLabel).foregroundStyle(Color.forgeSecondary).lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -300,9 +300,7 @@ struct Chip: View {
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)
                 .frame(minHeight: 38)
-                .foregroundStyle(isOn ? Color.forgeAccentText : Color.forgeText)
-                .background(isOn ? Color.forgeAccent.opacity(0.16) : Color.forgeRaised, in: .capsule)
-                .overlay { Capsule().strokeBorder(Color.forgeAccent.opacity(isOn ? 0.55 : 0), lineWidth: 1.2) }
+                .control(isOn ? .selected : .idle, radius: 19)
                 // Reacts to touches a little outside the shape, 44 points in all.
                 .contentShape(Rectangle().inset(by: -3))
         }
@@ -335,7 +333,7 @@ struct ProgressBar: View {
             }
         }
         .frame(height: height)
-        .animation(isSmooth ? .smooth : nil, value: value)
+        .animation(isSmooth ? Motion.number : nil, value: value)
         .accessibilityHidden(true)
     }
 }

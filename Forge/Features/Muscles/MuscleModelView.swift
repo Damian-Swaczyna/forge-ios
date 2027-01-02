@@ -20,7 +20,7 @@ struct MuscleModelView: View {
             ZStack(alignment: .bottom) {
                 RadialGradient(colors: [.stageTop, .stageBottom], center: .init(x: 0.5, y: 0.4), startRadius: 10, endRadius: 520).ignoresSafeArea()
                 if let scene {
-                    MuscleSceneView(scene: scene) { muscle in withAnimation(.snappy) { selected = muscle } }
+                    MuscleSceneView(scene: scene) { muscle in withAnimation(Motion.change) { selected = muscle } }
                         .ignoresSafeArea(edges: .bottom)
                         .accessibilityElement()
                         .accessibilityLabel("Model 3D mięśni")
@@ -113,17 +113,27 @@ final class MuscleScene {
     private var fullScale = restingScale
     private let fullHeight: Float
     private var levels: [MuscleGroup: Float] = [:]
+    /// The plate under the feet and the place that takes the shadow.
+    private let ground = SCNNode()
+    private let motion: ExerciseMotions.Motion?
+    /// The view from which the figure is on its way to another one.
+    private var turnStart: (yaw: Float, pitch: Float) = (0, 0)
+    private var aspect: Float = 1
 
-    /// Reads the model away from the main thread.
+    private static var loading: Task<AnatomyModel?, Never>?
+    /// Reads the model once, away from the main thread. Every screen uses the same one.
     static func load() async -> AnatomyModel? {
-        await Task.detached(priority: .userInitiated) {
+        let task = loading ?? Task.detached(priority: .userInitiated) {
             guard let url = Bundle.main.url(forResource: "Anatomy3D", withExtension: "bin"), let data = try? Data(contentsOf: url) else { return nil }
             return try? AnatomyModel(data: data)
-        }.value
+        }
+        loading = task
+        return await task.value
     }
 
     init(model: AnatomyModel, motion: ExerciseMotions.Motion? = nil) {
         fullHeight = motion == nil ? Self.restingHeight : 0
+        self.motion = motion
         let fibres = Self.fibres
         var others: [AnatomyModel.Tissue: SCNMaterial] = [:]
         if motion != nil {
@@ -134,7 +144,7 @@ final class MuscleScene {
                 return bone
             }
         }
-        for part in model.parts {
+        for (number, part) in model.parts.enumerated() {
             let material: SCNMaterial
             if let muscle = part.muscle {
                 material = materials[muscle] ?? StageLook.muscle(fibres: fibres)
@@ -143,7 +153,7 @@ final class MuscleScene {
                 material = others[part.tissue] ?? StageLook.neutral(part.tissue, fibres: fibres)
                 others[part.tissue] = material
             }
-            let node = SCNNode(geometry: Self.geometry(part, material: material))
+            let node = SCNNode(geometry: Self.shape(number, of: model, material: material))
             node.name = part.muscle?.rawValue
             if motion != nil {
                 // Bending opens small gaps between muscles; the inner sides close them.
@@ -155,16 +165,18 @@ final class MuscleScene {
         // The file is z up with the face towards -y. SceneKit is y up and looks along -z.
         body.eulerAngles.x = -.pi / 2
         if let motion {
-            body.position = SCNVector3(-motion.center.x, -motion.center.z, motion.center.y)
+            body.simdPosition = Self.place(motion)
             yaw = -motion.yaw * .pi / 180
             pitch = motion.pitch * .pi / 180
         } else {
             body.position = SCNVector3(0, -0.815, -0.09)
         }
         turntable.addChildNode(body)
-        let ground = motion.map { -$0.center.z } ?? -0.815
-        turntable.addChildNode(Self.floor(at: ground))
-        turntable.addChildNode(StageLook.ground(at: ground))
+        // The file has the floor at 0, so the plate is always as high as the body.
+        ground.addChildNode(Self.floor(at: 0))
+        ground.addChildNode(StageLook.ground(at: 0))
+        ground.position.y = body.position.y
+        turntable.addChildNode(ground)
         tilt.addChildNode(turntable)
         scene.rootNode.addChildNode(tilt)
 
@@ -175,7 +187,7 @@ final class MuscleScene {
         camera.camera?.zFar = 10
         camera.position = SCNVector3(0, fullHeight, 3)
         scene.rootNode.addChildNode(camera)
-        StageLook.light(scene, reach: motion.map { max($0.halfWidth, $0.halfHeight) * 1.5 } ?? 1.3)
+        StageLook.light(scene, reach: motion.map { max(1.1, max($0.halfWidth, $0.halfHeight) * 1.5) } ?? 1.3)
         applyRotation()
     }
 
@@ -191,18 +203,50 @@ final class MuscleScene {
         SCNTransaction.commit()
     }
 
-    /// How hard the lit muscles work at this moment, 0 to 1.
-    func show(effort: Float) {
-        for (muscle, level) in levels where level > 0 { materials[muscle]?.setValue(effort, forKey: "effort") }
+    // MARK: From the exercise to the standing figure
+
+    private static func place(_ motion: ExerciseMotions.Motion) -> SIMD3<Float> { SIMD3(-motion.center.x, -motion.center.z, motion.center.y) }
+    private static let standingPlace = SIMD3<Float>(0, -0.875, -0.09)
+    private func scale(standing amount: Float) -> Double {
+        guard let motion else { return Self.restingScale }
+        let moving = max(motion.halfHeight, motion.halfWidth / aspect), upright = max(0.95, 0.46 / aspect)
+        return Double((moving + (upright - moving) * amount) * 1.04)
+    }
+    /// Remembers the present view, so that the way begins where the user left the figure.
+    func startTurning() { turnStart = (yaw, pitch) }
+    /// `amount` 0 is the exercise, 1 the standing figure. `way` is how much of the present change is done.
+    func stand(_ amount: Float, way: Float, toStanding: Bool) {
+        guard let motion else { return }
+        let from = Self.place(motion)
+        body.simdPosition = from + (Self.standingPlace - from) * amount
+        ground.position.y = body.position.y
+        let turn = Float.pi * 2, wanted = toStanding ? 0 : -motion.yaw * .pi / 180
+        let goal = wanted + ((turnStart.yaw - wanted) / turn).rounded() * turn
+        yaw = turnStart.yaw + (goal - turnStart.yaw) * way
+        pitch = turnStart.pitch + ((toStanding ? Self.restingPitch : motion.pitch * .pi / 180) - turnStart.pitch) * way
+        applyRotation()
+        fullScale = scale(standing: amount)
+        resetZoom()
+    }
+    /// Light goes out while the figure stands up and comes back: first in the muscles that do most of the work, then in those that help.
+    func light(standing amount: Float, effort: Float, scans: Bool) {
+        func smooth(_ x: Float) -> Float { let x = min(1, max(0, x)); return x * x * (3 - 2 * x) }
+        let main = 0.7 * (levels.values.max() ?? 1)
+        let out = scans ? 1 - smooth(amount / 0.35) : 1 - smooth(amount)
+        for (muscle, level) in levels where level > 0 {
+            let back = scans ? smooth(level > main ? (amount - 0.42) / 0.3 : (amount - 0.66) / 0.3) : smooth(amount)
+            materials[muscle]?.setValue(scans ? level * max(out, back) : level, forKey: "level")
+            materials[muscle]?.setValue(effort * out + back, forKey: "effort")
+        }
     }
 
-    func turn(to angle: Angle) {
+    func turn(to angle: Angle, animated: Bool = true) {
         // The shorter way round.
         let turn = Float.pi * 2
         yaw = angle.radians + ((yaw - angle.radians) / turn).rounded() * turn
         pitch = Self.restingPitch
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = 0.6
+        SCNTransaction.animationDuration = animated ? Motion.turn : 0
         applyRotation()
         resetZoom()
         SCNTransaction.commit()
@@ -232,7 +276,8 @@ final class MuscleScene {
 
     /// Makes a movement fill the view.
     func fit(halfWidth: Float, halfHeight: Float, aspect: Float) {
-        fullScale = Double(max(halfHeight, halfWidth / max(0.1, aspect)) * 1.04)
+        self.aspect = max(0.1, aspect)
+        fullScale = Double(max(halfHeight, halfWidth / self.aspect) * 1.04)
         resetZoom()
     }
 
@@ -248,6 +293,15 @@ final class MuscleScene {
         return SCNSkinner(baseGeometry: geometry, bones: bones, boneInverseBindTransforms: inverse, boneWeights: weights, boneIndices: indices)
     }
 
+    /// The meshes are sent to the graphics chip once. Each figure only gets its own materials.
+    private static var shapes: [Int: SCNGeometry] = [:]
+    private static func shape(_ number: Int, of model: AnatomyModel, material: SCNMaterial) -> SCNGeometry {
+        let first = shapes[number] ?? geometry(model.parts[number], material: material)
+        shapes[number] = first
+        guard let copy = first.copy() as? SCNGeometry else { return first }
+        copy.materials = [material]
+        return copy
+    }
     private static func geometry(_ part: AnatomyModel.Part, material: SCNMaterial) -> SCNGeometry {
         func source(_ values: [Float], _ semantic: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource {
             SCNGeometrySource(data: values.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: semantic, vectorCount: values.count / n, usesFloatComponents: true,

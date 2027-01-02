@@ -18,7 +18,7 @@ struct CardioTile: View {
                 HeartFigure(level: week.level).frame(maxWidth: .infinity, maxHeight: 112).lightPop(light, scale: 1.12)
                 Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(week.minutes)").font(.forgeValue).contentTransition(.numericText(value: Double(week.minutes))).animation(.smooth, value: week.minutes)
+                    Text("\(week.minutes)").font(.forgeValue).contentTransition(.numericText(value: Double(week.minutes))).animation(Motion.number, value: week.minutes)
                     Text("/ \(week.goalMinutes) min").font(.forgeLabel).foregroundStyle(week.isReached ? Color.forgeAccentText : Color.forgeSecondary)
                 }
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
@@ -54,7 +54,7 @@ struct CardioView: View {
                 GaugeRing(value: week.level, width: 9, ticks: 88, light: light) { HeartFigure(level: week.level).clipShape(.circle).padding(Space.s) }.frame(maxWidth: 300)
                 VStack(spacing: Space.xs) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(week.minutes)").font(.forgeHero).contentTransition(.numericText(value: Double(week.minutes))).animation(.smooth, value: week.minutes)
+                        Text("\(week.minutes)").font(.forgeHero).contentTransition(.numericText(value: Double(week.minutes))).animation(Motion.number, value: week.minutes)
                         Text("/ \(week.goalMinutes) min").font(.body).foregroundStyle(Color.forgeSecondary)
                     }
                     .monospacedDigit()

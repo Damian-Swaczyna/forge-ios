@@ -31,7 +31,7 @@ struct NextPlanDayCard: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: Space.s) {
                                 ForEach(choices) { item in
-                                    Chip(title: item.name, isOn: item.id == choice.id) { withAnimation(.snappy) { chosen = item.id } }.accessibilityIdentifier("workoutChoice")
+                                    Chip(title: item.name, isOn: item.id == choice.id) { withAnimation(Motion.change) { chosen = item.id } }.accessibilityIdentifier("workoutChoice")
                                 }
                             }
                         }
@@ -112,8 +112,8 @@ struct LighterWeekCard: View {
                 SectionTitle(title: "Może lżejszy tydzień?")
                 Text("\(proposal.reason) Przez 7 dni te same ciężary i połowa serii, a potem dalej normalnie.").font(.subheadline).foregroundStyle(Color.forgeSecondary)
                 HStack(spacing: Space.m) {
-                    Button("Zacznij") { withAnimation(.snappy) { settings.update { $0.lighterWeek = .now } } }.buttonStyle(.forgeSecondary).accessibilityIdentifier("startLighterWeek")
-                    Button("Nie teraz") { withAnimation(.snappy) { settings.update { $0.lighterWeekSnoozed = .now.addingTimeInterval(14 * 86_400) } } }.buttonStyle(.forgeSecondary)
+                    Button("Zacznij") { withAnimation(Motion.change) { settings.update { $0.lighterWeek = .now } } }.buttonStyle(.forgeSecondary).accessibilityIdentifier("startLighterWeek")
+                    Button("Nie teraz") { withAnimation(Motion.change) { settings.update { $0.lighterWeekSnoozed = .now.addingTimeInterval(14 * 86_400) } } }.buttonStyle(.forgeSecondary)
                 }
                 Text("To zwyczaj treningowy, a nie pewna przyczyna zastoju. Przy bólu idź do specjalisty.").font(.footnote).foregroundStyle(Color.forgeSecondary)
             }

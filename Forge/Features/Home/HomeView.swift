@@ -58,7 +58,7 @@ struct HomeView: View {
             if shownDay == nil || !effects.isOn { return shownDay = today }
             try? await Task.sleep(for: .seconds(0.6))
             guard !Task.isCancelled else { return }
-            withAnimation(.smooth(duration: 0.7)) { shownDay = today }
+            withAnimation(Motion.move) { shownDay = today }
         }
         .sheet(isPresented: $isCustomizing) { CustomizeHomeView() }
         .sheet(isPresented: $router.isAddingFood) { AddFoodView(day: .now) }
@@ -173,7 +173,7 @@ private struct TodayCard: View {
     private func menu(_ choice: WorkoutChoice, _ choices: [WorkoutChoice]) -> some View {
         Menu {
             if choices.count > 1 {
-                Picker("Dzień planu", selection: Binding(get: { choice.id }, set: { new in withAnimation(.snappy) { chosen = new } })) { ForEach(choices) { Text($0.name).tag($0.id) } }
+                Picker("Dzień planu", selection: Binding(get: { choice.id }, set: { new in withAnimation(Motion.change) { chosen = new } })) { ForEach(choices) { Text($0.name).tag($0.id) } }
             }
             Button("Mam mało czasu", systemImage: "timer") { shortening = choice }
             Button("Coś mnie boli", systemImage: "bandage") { avoiding = choice }
@@ -351,7 +351,7 @@ private struct WeekTile: View {
                 try? await Task.sleep(for: .seconds(0.6))
                 // Another workout may have been opened in the meantime.
                 guard !router.isWorkoutOpen else { return }
-                withAnimation(.snappy(duration: 0.5)) { held = nil }
+                withAnimation(Motion.move) { held = nil }
                 if before < goal, now >= goal {
                     light += 1
                     frame.draw(from: 0, to: 1)
@@ -464,7 +464,7 @@ private struct NutritionCard: View {
                     MacroColumn(title: "Tłuszcz", value: total.fat, target: targets.fat, color: .seriesFat)
                 }
             }
-            .animation(.smooth, value: total)
+            .animation(Motion.number, value: total)
             .forgeCard()
             .contentShape(Rectangle())
         }

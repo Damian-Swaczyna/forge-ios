@@ -13,7 +13,7 @@ struct VolumeAnalysisView: View {
         let target = settings.values.weeklySetTarget
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
-                HStack(spacing: Space.s) { ForEach([4, 8, 12, 26], id: \.self) { n in Chip(title: "\(n) tyg.", isOn: n == weeks) { withAnimation(.snappy) { weeks = n } } } }
+                HStack(spacing: Space.s) { ForEach([4, 8, 12, 26], id: \.self) { n in Chip(title: "\(n) tyg.", isOn: n == weeks) { withAnimation(Motion.change) { weeks = n } } } }
                 if analysis.weeks.isEmpty {
                     EmptyCard(icon: "chart.bar", title: "Za mało danych", message: "Analiza pojawi się po pierwszym pełnym tygodniu z treningiem.")
                 } else {
@@ -48,7 +48,7 @@ struct VolumeAnalysisView: View {
             SectionTitle(title: "Średnio na partię", detail: "cel: \(NumberText.short(target))")
             ForEach(MuscleGroup.allCases.filter(\.isMajor).sorted { analysis.average($0) > analysis.average($1) }) { group in
                 let value = analysis.average(group)
-                Button { withAnimation(.snappy) { muscle = group } } label: {
+                Button { withAnimation(Motion.change) { muscle = group } } label: {
                     VStack(spacing: 6) {
                         HStack {
                             Text(group.name).font(.subheadline)

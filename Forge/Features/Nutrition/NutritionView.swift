@@ -31,7 +31,7 @@ struct NutritionView: View {
                     copied = ids.isEmpty ? nil : ids
                     copiedText = "Skopiowano \(Plural.text(ids.count, "wpis", "wpisy", "wpisów"))."
                     dayKey = key
-                }, onDeleted: { entry in withAnimation(.snappy) { deleted = entry } }).id(dayKey)
+                }, onDeleted: { entry in withAnimation(Motion.change) { deleted = entry } }).id(dayKey)
                 if let copied { undoBar(copied) }
                 WeekCaloriesCard().id(router.today)
                 NavigationLink { NutritionHistoryView() } label: { Label("Historia i wykresy", systemImage: "chart.bar.xaxis") }.buttonStyle(.forgeSecondary)
@@ -41,7 +41,7 @@ struct NutritionView: View {
         .safeAreaInset(edge: .bottom) {
             if let deleted {
                 UndoBar(text: "Usunięto: \(deleted.name).") {
-                    withAnimation(.snappy) {
+                    withAnimation(Motion.change) {
                         NutritionStore(context: context).restore(deleted)
                         dayKey = deleted.dayKey
                         self.deleted = nil
@@ -51,7 +51,7 @@ struct NutritionView: View {
                 .padding(.horizontal, Space.l).padding(.bottom, Space.s)
                 .task(id: deleted.id) {
                     guard (try? await Task.sleep(for: NutritionStore.undoTime)) != nil else { return }
-                    withAnimation(.snappy) { self.deleted = nil }
+                    withAnimation(Motion.change) { self.deleted = nil }
                 }
             }
         }
@@ -75,7 +75,7 @@ struct NutritionView: View {
             HStack(spacing: Space.s) {
                 ForEach(settings.values.foodSets) { set in
                     Button {
-                        withAnimation(.snappy) {
+                        withAnimation(Motion.change) {
                             copied = NutritionStore(context: context).log(set, on: day, order: settings.values.mealNames.firstIndex(of: set.meal) ?? 99)
                             copiedText = "Dodano: \(set.name), \(Int(set.total.kcal.rounded())) kcal."
                         }
@@ -184,7 +184,7 @@ private struct DayNutrition: View {
                 try? await Task.sleep(for: .seconds(0.5))
                 // A later meal shows the sums of both.
                 guard change == id else { return }
-                withAnimation(.smooth(duration: 0.7)) { held = nil }
+                withAnimation(Motion.move) { held = nil }
                 light += 1
                 if target.protein > 0, before.protein < target.protein, new.protein >= target.protein {
                     proteinLight += 1

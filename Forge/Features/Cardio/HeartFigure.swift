@@ -23,8 +23,8 @@ struct HeartFigure: View {
         .aspectRatio(1, contentMode: .fit)
         // The heart is lit for a dark stage in both themes, like the figure.
         .background { if scheme == .light { StageBackground() } }
-        .onAppear { withAnimation(isOn ? .easeOut(duration: 1.6) : nil) { shown = level } }
-        .onChange(of: level) { withAnimation(isOn ? .easeInOut(duration: 1.2) : nil) { shown = level } }
+        .onAppear { withAnimation(isOn ? Motion.fill : nil) { shown = level } }
+        .onChange(of: level) { withAnimation(isOn ? Motion.refill : nil) { shown = level } }
         .accessibilityElement()
         .accessibilityLabel("Serce wypełnione w \(Int(level * 100)) procentach")
         .accessibilityIdentifier("heart")

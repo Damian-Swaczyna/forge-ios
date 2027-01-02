@@ -83,7 +83,7 @@ private struct EffectPreview: View {
         .task(id: plays + again) {
             try? await Task.sleep(for: .seconds(0.7))
             guard !Task.isCancelled else { return }
-            withAnimation(effects.isOn ? .snappy(duration: 0.38) : .easeOut(duration: 0.15)) { done = 2 }
+            withAnimation(effects.isOn ? Motion.complete : Motion.fade) { done = 2 }
             if effects.isOn {
                 lights[1] += 1
                 frame.draw(from: 0.5, to: 1)
@@ -91,7 +91,7 @@ private struct EffectPreview: View {
             }
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.3)) { done = 1 }
+            withAnimation(Motion.fadeSlowly) { done = 1 }
         }
     }
 }

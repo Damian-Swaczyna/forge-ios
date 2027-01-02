@@ -37,7 +37,7 @@ struct MonthSummaryView: View {
         }
         .tint(Color.forgeAccentText)
     }
-    private func move(_ by: Int, from start: Date) { withAnimation(.snappy) { month = Calendar.current.date(byAdding: .month, value: by, to: start) } }
+    private func move(_ by: Int, from start: Date) { withAnimation(Motion.change) { month = Calendar.current.date(byAdding: .month, value: by, to: start) } }
 
     @ViewBuilder private func content(_ s: MonthSummary) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {

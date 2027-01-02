@@ -43,7 +43,7 @@ struct WorkoutDetailView: View {
                 }
                 .task {
                     guard !isLit else { return }
-                    guard isSummary, effects.scansMuscles else { return withAnimation(.easeInOut(duration: 0.8).delay(0.2)) { isLit = true } }
+                    guard isSummary, effects.scansMuscles else { return withAnimation(Motion.muscles.delay(0.2)) { isLit = true } }
                     // The screen first has to slide in.
                     try? await Task.sleep(for: .seconds(0.35))
                     (isLit, scanStart) = (true, .now)
@@ -325,7 +325,7 @@ private struct WeekGoalCard: View {
             guard isVisible, !counted else { return }
             Task {
                 try? await Task.sleep(for: .seconds(0.5))
-                withAnimation(.snappy) { counted = true }
+                withAnimation(Motion.change) { counted = true }
                 if count == goal {
                     Haptics.goal()
                     if effects.isOn { light += 1 }
@@ -371,7 +371,7 @@ private struct NewRecordsCard: View {
         try? await Task.sleep(for: .seconds(0.2))
         for (n, record) in records.enumerated() {
             charging[record.id, default: 0] += 1
-            withAnimation(.snappy(duration: 0.55)) { _ = old.remove(record.id) }
+            withAnimation(.snappy(duration: Motion.record)) { _ = old.remove(record.id) }
             try? await Task.sleep(for: .seconds(0.56))
             landed[record.id, default: 0] += 1
             // One for each record, but many at once would only buzz.

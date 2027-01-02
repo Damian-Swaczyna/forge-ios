@@ -10,7 +10,7 @@ struct SupplementTick: View {
         let isTaken = supplement.log(on: .now) != nil
         Button {
             guard let notifications else { return }
-            withAnimation(.snappy) { SupplementStore(context: context, notifications: notifications).toggle(supplement) }
+            withAnimation(Motion.change) { SupplementStore(context: context, notifications: notifications).toggle(supplement) }
         } label: {
             HStack(spacing: Space.m) {
                 Image(systemName: isTaken ? "checkmark.circle.fill" : "circle").font(.title2)

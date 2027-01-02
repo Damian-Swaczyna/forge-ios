@@ -121,7 +121,7 @@ struct CardioImportView: View {
         }
     }
     private func remove(_ id: UUID) {
-        withAnimation(.snappy) {
+        withAnimation(Motion.change) {
             drafts.removeAll { $0.id == id }
             (pictures[id], allowed) = (nil, allowed.subtracting([id]))
             if drafts.isEmpty { drafts = [CardioDraft(start: .now, hasTime: false)] }
@@ -129,7 +129,7 @@ struct CardioImportView: View {
     }
     private func join(_ pair: Joining, _ fields: Set<CardioDraft.Field>) {
         guard let index = drafts.firstIndex(where: { $0.id == pair.first.id }) else { return }
-        withAnimation(.snappy) { drafts[index] = pair.first.joined(with: pair.second, taking: fields) }
+        withAnimation(Motion.change) { drafts[index] = pair.first.joined(with: pair.second, taking: fields) }
         remove(pair.second.id)
     }
 

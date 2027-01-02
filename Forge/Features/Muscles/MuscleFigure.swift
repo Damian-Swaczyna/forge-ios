@@ -35,8 +35,8 @@ struct MuscleFigure: View {
             }
         }
         .aspectRatio(Anatomy.aspectRatio, contentMode: .fit)
-        .animation(.easeInOut(duration: 0.35), value: intensities)
-        .animation(.easeInOut(duration: 0.2), value: selected)
+        .animation(Motion.muscles, value: intensities)
+        .animation(Motion.fade, value: selected)
         .accessibilityRepresentation {
             VStack {
                 ForEach(Anatomy.layers(side)) { layer in
