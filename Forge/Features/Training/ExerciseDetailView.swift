@@ -263,7 +263,8 @@ struct StrengthProgressCard: View {
     }
 
     /// What was really done in the last two workouts, whatever the chart shows.
-    private func comparison(_ variant: String) -> String {
+    private func comparison(_ variant: String) -> String { compared(variant).replacing("powt..", with: "powt.") }
+    private func compared(_ variant: String) -> String {
         guard let last = StrengthAnalytics.lastChange(exerciseID: slug, variant: variant, sessions: store.sessions) else {
             return "Za mało danych do porównania. Potrzeba dwóch treningów z tym ćwiczeniem na tej samej maszynie."
         }
