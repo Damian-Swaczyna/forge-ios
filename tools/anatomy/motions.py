@@ -3,6 +3,7 @@ Each entry: start pose, end pose, equipment, camera angle (0 front, 90 from the 
 import numpy as np
 from rig import unit
 from solver import rot
+import equipment
 IN, OUT, FWD, UP = (1, 0, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1)     # where the right thumb points
 MIR = np.array([-1, 1, 1])
 ALL = {}
@@ -50,7 +51,9 @@ def pads(where, r=48, half=230):
     def f(c): p = c.point(*where); return [cyl(p * [0, 1, 1] - [half, 0, 0], p * [0, 1, 1] + [half, 0, 0], r, "pad")]
     return f
 
-def add(i, a, b, *gear, yaw=60, pitch=8, hold=False): ALL[i] = dict(a=a, b={**a, **b}, gear=gear, yaw=yaw, pitch=pitch, hold=hold)
+def add(i, a, b, *gear, yaw=60, pitch=8, hold=False, rig=None):
+    if rig: gear = (lambda c: [cyl(a, b, 4, "cable") for a, b in rig["at"](c.g["R"])[2]],)
+    ALL[i] = dict(a=a, b={**a, **b}, gear=gear, yaw=yaw, pitch=pitch, hold=hold, rig=rig)
 
 # --- body positions
 def sit(y=0, z=470, lean=0, feet=-430, wide=-125, **k): return {**dict(hy=y, hz=z, pitch=-lean, f=(wide, y + feet, 58), kp=(-.15, -1, .6)), **k}
@@ -61,7 +64,8 @@ HANG = dict(hy=-82, hz=1010, f=(-80, 40, 560), kp=(-.1, -1, -.2), fp=35)
 BP = (-.75, .55, -.4)
 
 # --- chest
-A = sit(lean=6); add("machine-chest-press", {**A, "h": (-265, -95, 860), "hp": (-.9, .5, -.35), "ha": IN}, dict(h=(-200, -455, 880)), seat(0, 470, 6), handles(), arms(-330, 215, 1450), yaw=55)
+PRESS = equipment.chest_press(0, 470, 6, (-300, -176, 885), (-300, -500, 885))
+A = sit(lean=6); add("machine-chest-press", {**A, "f": (-150, -470, 71), "h": (-300, -176, 885), "hp": (-.55, .45, -.8), "ha": IN}, dict(h=(-300, -500, 885)), rig=PRESS, yaw=48, pitch=9)
 add("barbell-bench-press", {**SUP, "h": (-330, 480, 735), "hp": (-.75, -.35, -.8), "ha": IN}, dict(h=(-300, 545, 1085)), bench(), barbell(), yaw=60, pitch=14)
 A = incline(); add("incline-bench-press", {**A, "h": (-330, 170, 925), "hp": (-.75, -.1, -.9), "ha": IN}, dict(h=(-300, 60, 1335)), seat(0, 470, 55, back_len=800), barbell(), yaw=60, pitch=12)
 add("dumbbell-bench-press", {**SUP, "h": (-345, 490, 745), "hp": (-.8, -.3, -.8), "ha": IN}, dict(h=(-190, 545, 1080)), bench(), dumbbells(), yaw=55, pitch=16)
@@ -92,7 +96,7 @@ add("chin-up", {**HANG, "hz": 985, "f": (-80, 60, 555), "h": (-200, -82, 2140), 
 add("face-pull", {**STAND, "f": (-120, 0, 58), "pitch": -4, "h": (-60, -580, 1420), "hp": (-1, .2, 0), "ha": UP}, dict(h=(-245, -225, 1460), hp=(-1, .3, -.05)), handles(40), cable(0, -1250, 1480, False), lambda c: [cyl(c.g[s], (c.g["R"] + c.g["L"]) / 2 + [0, -130, 0], 9, "dark") for s in "RL"], tower(-1250, 1480), yaw=130)
 E45 = dict(hy=0, hz=880, f=(-110, 480, 420), fp=-25, kp=(-.1, -1, .4), h=(80, -330, 0))
 def backext(p): return dict(E45, pitch=p, neck=-6)
-add("back-extension", {**backext(98), "lum": 14, "chest": 8, "h": (60, -470, 700), "hp": (-1, -.4, -.2), "ha": UP, "hug": 1}, dict(pitch=48, lum=-2, chest=0, h=(60, -480, 1130)), fixed(box((0, -70, 800), (330, 90, 260), 42), box((0, 560, 330), (420, 60, 260), -35, "dark"), cyl((0, -20, 720), (0, 520, 200), 34, "dark"), cyl((0, -40, 0), (0, -40, 760), 30, "dark"), cyl((0, 520, 0), (0, 520, 230), 30, "dark")), yaw=115)
+add("back-extension", {**backext(98), "lum": 14, "chest": 8, "h": (60, -470, 700), "hp": (-1, -.2, -.6), "ha": UP, "hug": 1}, dict(pitch=48, lum=-2, chest=0, h=(60, -480, 1130)), fixed(box((0, -70, 800), (330, 90, 260), 42), box((0, 560, 330), (420, 60, 260), -35, "dark"), cyl((0, -20, 720), (0, 520, 200), 34, "dark"), cyl((0, -40, 0), (0, -40, 760), 30, "dark"), cyl((0, 520, 0), (0, 520, 230), 30, "dark")), yaw=115)
 DL = dict(f=(-125, -66, 58), kp=(-.3, -1, 0), ha=IN, hp=(-.3, 1, 0))
 add("deadlift", {**DL, "hy": 190, "hz": 560, "pitch": 52, "neck": -22, "h": (-255, -165, 235)}, dict(hy=-82, hz=826, pitch=0, neck=0, h=(-245, -140, 735)), barbell(plate=225), yaw=55)
 
@@ -160,7 +164,7 @@ add("side-plank", dict(roll=-70, hy=0, hz=330, hx=0, f=(715, 0, 45), fL=(715, 0,
 
 # --- what swings around a joint
 _elbow = {"h": (-225, -75, 1045)}; _knee = {"f": (-90, -420, 545)}; _front = (0, 110, 380)
-PIVOTS = {"overhead-press": {"h": (-252, 230, 1650)}, "lateral-raise": {"h": (-190, -72, 1335)}, "cable-lateral-raise": {"h": (-190, -72, 1335)}, "rear-delt-fly": {"h": (-190, -385, 890)}, "cable-fly": {"h": (-167, -185, 1310)},
+PIVOTS = {"machine-chest-press": {"h": PRESS["pivot"]}, "overhead-press": {"h": (-252, 230, 1650)}, "lateral-raise": {"h": (-190, -72, 1335)}, "cable-lateral-raise": {"h": (-190, -72, 1335)}, "rear-delt-fly": {"h": (-190, -385, 890)}, "cable-fly": {"h": (-167, -185, 1310)},
           "pec-fly-machine": {"h": (-167, 20, 964)}, "barbell-curl": _elbow, "dumbbell-curl": _elbow, "hammer-curl": _elbow, "cable-curl": _elbow, "triceps-pushdown": {"h": (-190, -130, 1045)},
           "machine-biceps-curl": {"h": (-190, -270, 770)}, "rear-delt-machine": {"h": (-167, -40, 964)}, "straight-arm-pulldown": {"h": (-167, -175, 1310)},
           "overhead-triceps-extension": {"h": (-120, -40, 1280)}, "skull-crusher": {"h": (-150, 580, 790)}, "leg-extension": _knee, "leg-curl": _knee, "hanging-leg-raise": {"f": (-70, -82, 1000)},
@@ -260,5 +264,5 @@ class Context:
         q = self.P[bone] + self.R[bone] @ (np.array(rest, float) - J[bone]); out = Context(self.R, self.P, {"R": q - [200, 0, 0], "L": q + [200, 0, 0]}, self.p); return out
 
 def evaluate(i, t):
-    m = ALL[i]; p = solver.blend(m["a"], m["b"], t, PIVOTS.get(i, {})); R, P, g = solver.solve(p); c = Context(R, P, g, p)
+    m = ALL[i]; p = solver.blend(m["a"], m["b"], t, PIVOTS.get(i, {})); R, P, g = solver.solve(p); c = Context(R, P, g, p); c.t = t
     return R, P, [x for f in m["gear"] for x in f(c)], c

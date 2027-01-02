@@ -1,7 +1,10 @@
 """Joints of the 3D figure and how strongly each vertex follows them. Millimetres, z up, face towards -y, right side at x < 0."""
 import numpy as np
 
-SIDE_BONES = ["clavicle", "upperArm", "forearm0", "forearm1", "forearm2", "forearm3", "hand", "fingers", "thigh", "shin", "foot"]
+TWIST = 6     # the forearm turns in this many steps, so that it does not look wrung
+FORE = [f"forearm{k}" for k in range(TWIST)]
+# The joints that end in "Half" stand between their two neighbours; they keep a strongly bent joint round.
+SIDE_BONES = ["clavicle", "shoulderHalf", "upperArm", "elbowHalf", *FORE, "hand", "finger1", "finger2", "finger3", "thumb1", "thumb2", "hipHalf", "thigh", "kneeHalf", "shin", "foot"]
 BONES = ["pelvis", "lumbar", "chest", "head"] + [f"{b}{s}" for s in "RL" for b in SIDE_BONES]
 INDEX = {b: i for i, b in enumerate(BONES)}
 J = {"pelvis": (0, -65, 900), "lumbar": (0, -65, 1000), "chest": (0, -58, 1130), "head": (0, -65, 1400),
@@ -10,9 +13,16 @@ J = {"pelvis": (0, -65, 900), "lumbar": (0, -65, 1000), "chest": (0, -58, 1130),
      "ankle": (-74, -66, 58), "toe": (-105, -160, 12)}
 J = {k: np.array(v, float) for k, v in J.items()}
 
+def unit(v): return v / np.linalg.norm(v)
+# The hand's own axes as columns: from the wrist to the knuckles, to the thumb, out of the palm.
+_a = unit(J["knuckles"] - J["wrist"]); _s = unit(np.array([-1.0, 0, 0]) + _a[0] * _a); HAND = np.stack([_a, _s, np.cross(_s, _a)], 1)
+_L = np.linalg.norm(J["knuckles"] - J["wrist"])
+_at = lambda *x: J["wrist"] + HAND @ np.array(x, float)
+J.update(finger1=_at(_L + 1, 0, 0), finger2=_at(_L + 41.5, 0, 0), finger3=_at(_L + 67, 0, 0), thumb1=_at(16, 24, 7), thumb2=_at(78, 53, 20), grip=_at(_L - 11, 0, 27))
+
 def step(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
-def unit(v): return v / np.linalg.norm(v)
+def between(t): return np.clip(1 - 2 * t, 0, 1), 1 - np.abs(2 * t - 1), np.clip(2 * t - 1, 0, 1)
 def along(v, a, b):
     d = unit(J[b] - J[a]); s = (v - J[a]) @ d
     return s, np.linalg.norm(v - J[a] - s[:, None] * d, axis=1)
@@ -25,11 +35,18 @@ TO_ARM = {"FMA79979", "FMA34690", "FMA45874", "FMA13358", "FMA32551", "FMA32547"
 def weights(part):
     """n x bones for the mesh as stored: the right side of mirrored parts, both sides of the others."""
     v = part["v"]
-    if part["mirrored"]: return side(part, v, "R")
+    if part["mirrored"]:
+        w = side(part, v, "R")
+        if part["muscle"] in ("chest", "lats"): w = smooth(v, w, 24)
+        return w
     w = np.zeros((len(v), len(BONES)))
     for s, m in (("R", v[:, 0] <= 0), ("L", v[:, 0] > 0)):
         if m.any(): w[m] = side(part, v[m] * ([1, 1, 1] if s == "R" else [-1, 1, 1]), s)
     return w
+
+def smooth(v, w, r):
+    """Takes the steps out of the weights, so that a wide muscle stretches evenly."""
+    d = ((v[:, None] - v[None]) ** 2).sum(2); k = np.exp(-d / (2 * r * r)); k[d > 9 * r * r] = 0; return k @ w / k.sum(1)[:, None]
 
 def side(part, v, s):
     w = np.zeros((len(v), len(BONES))); I = lambda b: INDEX.get(b + s, INDEX.get(b))
@@ -40,19 +57,24 @@ def side(part, v, s):
     torso[:, I("head")] = head; torso[:, I("chest")] = (1 - head) * chest
     torso[:, I("lumbar")] = (1 - head) * (1 - chest) * lumbar; torso[:, I("pelvis")] = (1 - head) * (1 - chest) * (1 - lumbar)
     # --- the arm, from the shoulder to the fingertips
-    su, du = along(v, "shoulder", "elbow"); sf, _ = along(v, "elbow", "wrist"); sh, _ = along(v, "wrist", "knuckles"); sk, _ = along(v, "knuckles", "fingertip")
+    su, du = along(v, "shoulder", "elbow"); sf, _ = along(v, "elbow", "wrist")
     Lf = np.linalg.norm(J["wrist"] - J["elbow"])
-    arm = np.zeros_like(w); fore = step(-28, 32, sf); hand = step(-14, 16, sh); fing = step(-6, 22, sk)
-    if kind == "skin": fing *= 1 - step(286, 300, x) * step(680, 700, z)   # the thumb stays with the palm
-    t = np.clip(sf / Lf, 0, 1) * 3
-    arm[:, I("upperArm")] = 1 - fore
-    for k in range(4): arm[:, I(f"forearm{k}")] = fore * (1 - hand) * np.clip(1 - np.abs(t - k), 0, 1)
-    arm[:, I("hand")] = fore * hand * (1 - fing); arm[:, I("fingers")] = fore * hand * fing
+    import hand as H
+    held, palm = H.weights(v)
+    arm = np.zeros_like(w); upper, half, fore = between(step(-46, 46, sf))
+    t = np.clip(sf / Lf, 0, 1) * (TWIST - 1)
+    arm[:, I("upperArm")] = upper; arm[:, I("elbowHalf")] = half
+    for k in range(TWIST): arm[:, I(f"forearm{k}")] = fore * (1 - palm) * np.clip(1 - np.abs(t - k), 0, 1)
+    for k, b in enumerate(("hand", "finger1", "finger2", "finger3", "thumb1", "thumb2")): arm[:, I(b)] = fore * palm * (held[:, k] if kind == "skin" else k == 0)
     # --- the leg
     st, dt = along(v, "hip", "knee"); ss, _ = along(v, "knee", "ankle")
-    leg = np.zeros_like(w); shin = step(-38, 38, ss); foot = step(75, 35, z)
-    leg[:, I("thigh")] = 1 - shin; leg[:, I("shin")] = shin * (1 - foot); leg[:, I("foot")] = shin * foot
-    mix = lambda a, b, t: a * (1 - t)[:, None] + b * t[:, None]
+    leg = np.zeros_like(w); thigh, half, shin = between(step(-52, 52, ss)); foot = step(75, 35, z)
+    leg[:, I("thigh")] = thigh; leg[:, I("kneeHalf")] = half; leg[:, I("shin")] = shin * (1 - foot); leg[:, I("foot")] = shin * foot
+    def mix(a, b, t):
+        """From a to b over a joint, by way of the joint that stands between them."""
+        via = I("shoulderHalf") if b is arm else I("hipHalf") if b is leg else None
+        if via is None: return a * (1 - t)[:, None] + b * t[:, None]
+        x, y, q = between(t); out = a * x[:, None] + b * q[:, None]; out[:, via] += y; return out
     clav = np.zeros_like(w); clav[:, I("clavicle")] = 1
 
     if kind == "skin": return np.where((z > 1300)[:, None], torso, np.where((z < 300)[:, None], leg, arm))

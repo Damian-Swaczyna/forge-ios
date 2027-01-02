@@ -835,6 +835,48 @@ final class ForgeUITests: XCTestCase {
         shot("67-quick-bar")
     }
 
+    /// The machine on the stage carries the weight of the set that comes next, and follows when it changes.
+    func testMachineLoad() {
+        let films = ProcessInfo.processInfo.environment["FILM"] != nil
+        let app = launch("-forgeTestReset", "-forgeTestSample")
+        XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
+        app.buttons["startWorkout"].tap()
+        app.buttons["Dodaj ćwiczenie"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        enter("Wyciskanie na maszynie", into: search, app)
+        let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
+        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        press.tap()
+        app.buttons["addPicked"].tap()
+        for (n, kg) in ["20", "50", "80"].enumerated() {
+            let weight = app.textFields["weight"].firstMatch, reps = app.textFields["reps"].firstMatch
+            XCTAssertTrue(weight.waitForExistence(timeout: 10))
+            for (field, text) in [(weight, kg), (reps, "12")] {
+                field.tap()
+                if let old = field.value as? String, !old.isEmpty { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count + 2)) }
+                field.typeText(text)
+            }
+            app.buttons["Gotowe"].firstMatch.tap()
+            let name = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wyciskanie na maszynie'")).firstMatch
+            XCTAssertTrue(name.waitForExistence(timeout: 5))
+            name.tap()
+            let shown = app.descendants(matching: .any)["shownLoad"].firstMatch
+            XCTAssertTrue(shown.waitForExistence(timeout: 20))
+            XCTAssertTrue(shown.label.contains("\(kg) kg × 12"), "The stage shows the set of the workout, not \(shown.label)")
+            app.descendants(matching: .any)["exerciseAnimation"].firstMatch.swipeUp(velocity: .slow)
+            sleep(films ? 10 : 2)
+            shot("130-load-\(kg)")
+            if n == 1 {
+                let figure = app.descendants(matching: .any)["exerciseAnimation"].firstMatch
+                figure.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).press(forDuration: 0.05, thenDragTo: figure.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: 160, thenHoldForDuration: 0.1)
+                sleep(films ? 8 : 1)
+                shot("131-load-turned")
+            }
+            app.buttons["Zamknij"].firstMatch.tap()
+        }
+    }
+
     /// The figure moves on the exercise page, stops when asked and turns when dragged.
     func testExerciseAnimation() {
         let app = launch("-forgeTestReset", "-forgeTestSample")

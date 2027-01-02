@@ -433,7 +433,7 @@ struct ExerciseCard: View {
         .sheet(isPresented: $showsInfo) {
             if let exercise = item.exercise {
                 NavigationStack {
-                    ExerciseDetailView(exercise: exercise)
+                    ExerciseDetailView(exercise: exercise, item: item)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Zamknij") { showsInfo = false } } }
                 }
             }

@@ -1,7 +1,7 @@
 """Draws poses with the app's own files, to check them without a Mac. python3 preview.py <parts.pkl> <out.png> [ids...]"""
 import sys, pickle, numpy as np, numba as nb
 from PIL import Image, ImageDraw
-import rig, solver
+import parts, rig, solver
 
 @nb.njit(cache=True)
 def raster(p, col, f, W, H):
@@ -37,7 +37,7 @@ def skin(v, n, idx, k, R, P, B):
 class Body:
     def __init__(self, path):
         V, N, F, W, A, C, base = [], [], [], [], [], [], 0
-        for p in pickle.load(open(path, "rb")):
+        for p in parts.load(path):
             w = rig.weights(p); base_col = {"skin": .3, "bone": .42}.get(p["kind"], .5)
             for s in ([1, -1] if p["mirrored"] else [1]):
                 n = len(p["v"]); V.append(p["v"] * [s, 1, 1]); N.append(p["n"] * [s, 1, 1]); F.append(p["f"][:, ::s] + base); A.append(p["ao"])

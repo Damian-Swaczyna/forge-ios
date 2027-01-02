@@ -6,6 +6,8 @@ import ForgeCore
 struct ExerciseAnimation: View {
     let slug: String
     let intensities: [MuscleGroup: Double]
+    /// The set that the machine shows. Nil outside of a workout and without a history.
+    var load: ShownLoad?
     var height: CGFloat = 340
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppSettings.self) private var settings
@@ -38,13 +40,15 @@ struct ExerciseAnimation: View {
                     failed = true
                     return
                 }
-                let made = ExerciseFigure(model: files.model, motion: motion)
+                let made = ExerciseFigure(files: files, motion: motion)
+                made.show(load)
                 made.muscles.show(intensities, selected: nil, animated: false)
                 phase.value = made.progress
-                made.onMove = { [phase] in phase.move(to: $0) }
+                made.onMove = { [phase] in phase.move(to: $0, state: $1) }
                 figure = made
                 isPlaying = !reduceMotion && settings.values.playsExercises
             }
+            .onChange(of: load) { figure?.show(load) }
             .onChange(of: intensities) { figure?.muscles.show(intensities, selected: nil) }
         } else {
             MuscleStage(intensities: intensities, height: 300)
@@ -59,6 +63,7 @@ struct ExerciseAnimation: View {
                     .accessibilityLabel("Animacja ćwiczenia")
                     .accessibilityHint("Przeciągnij w bok, aby obrócić. Rozsuń palce, aby przybliżyć.")
                     .accessibilityIdentifier("exerciseAnimation")
+                    .overlay(alignment: .top) { if figure.motion.rig != nil { StageReadout(load: load, phase: phase).allowsHitTesting(false) } }
                 HStack(spacing: Space.m) {
                     Button(isPlaying ? "Zatrzymaj animację" : "Odtwórz animację", systemImage: isPlaying ? "pause.fill" : "play.fill") { isPlaying.toggle() }
                         .labelStyle(.iconOnly)
@@ -83,6 +88,10 @@ struct ExerciseAnimation: View {
                 }
                 .frame(height: 64)
                 .padding(.horizontal, Space.l)
+                if figure.motion.rig != nil {
+                    Text("Liczba płyt i podświetlenie są poglądowe").font(.caption2).foregroundStyle(.white.opacity(0.5)).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(height: 20, alignment: .top).padding(.horizontal, Space.l)
+                }
             }
         } else {
             ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -107,8 +116,55 @@ struct ExerciseAnimation: View {
 @MainActor @Observable
 private final class MovementPhase {
     var value = 0.0
+    /// Nil while the user moves the figure.
+    private(set) var state: ExerciseMotions.Phase?
     /// The scale has 40 lines, so smaller steps would be drawn for nothing.
-    func move(to new: Double) { if abs(new - value) >= 0.02 || new != value && (new == 0 || new == 1) { value = new } }
+    func move(to new: Double, state: ExerciseMotions.Phase?) {
+        if abs(new - value) >= 0.02 || new != value && (new == 0 || new == 1) { value = new }
+        if state != self.state { self.state = state }
+    }
+}
+
+/// The set that the machine is loaded with, and what happens to the weight right now.
+private struct StageReadout: View {
+    let load: ShownLoad?
+    let phase: MovementPhase
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        HStack(alignment: .top) {
+            if let load {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(settings.describe(SetRecord(weightKg: load.weightKg, reps: load.reps), kind: .weighted)).font(.forgeNumber).monospacedDigit().contentTransition(.numericText())
+                    Text(source(load.source)).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.65))
+                }
+                .animation(.snappy, value: load)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("shownLoad")
+            }
+            Spacer(minLength: Space.s)
+            if let name { Text(name).font(.caption.weight(.semibold)).foregroundStyle(phase.state == .lifting ? Color.stageAccent : .white.opacity(0.65)).accessibilityHidden(true) }
+        }
+        .foregroundStyle(.white)
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, Space.l).padding(.top, Space.s)
+    }
+    private var name: String? {
+        switch phase.state {
+        case .lifting: "Podnoszenie"
+        case .holding: "Zatrzymanie"
+        case .lowering: "Opuszczanie"
+        case .resting, nil: nil
+        }
+    }
+    private func source(_ source: ShownLoad.Source) -> String {
+        switch source {
+        case .workout(let number?, let count): "Seria \(number) z \(count)"
+        case .workout(nil, _): "Rozgrzewka"
+        case .last: "Ostatni trening"
+        }
+    }
 }
 
 /// Shows the phase of the movement on a scale. Dragging stops the figure at the chosen place.
@@ -150,48 +206,54 @@ final class ExerciseFigure {
     struct Files: Sendable {
         let model: AnatomyModel
         let motions: ExerciseMotions
+        let machines: EquipmentModels
     }
 
     let muscles: MuscleScene
     let motion: ExerciseMotions.Motion
     private var gear: [SCNNode] = []
+    private let machine: EquipmentRig?
     /// Seconds into the movement.
     private var time: Double
     /// Set while the user holds the movement at one place.
     private var held: Double?
     /// Tells where the movement is, 0 to 1.
-    var onMove: ((Double) -> Void)?
+    var onMove: ((Double, ExerciseMotions.Phase?) -> Void)?
     private(set) var progress = 0.0
 
     private static var loading: Task<Files?, Never>?
-    /// Both files are read once, away from the main thread, and kept for the next exercise.
+    /// The files are read once, away from the main thread, and kept for the next exercise.
     static func load() async -> Files? {
         if let loading { return await loading.value }
         let task = Task.detached(priority: .userInitiated) { () -> Files? in
             guard let model = await MuscleScene.load(), let url = Bundle.main.url(forResource: "Motions", withExtension: "bin"),
-                  let data = try? Data(contentsOf: url), let motions = try? ExerciseMotions(data: data) else { return nil }
-            return Files(model: model, motions: motions)
+                  let data = try? Data(contentsOf: url), let motions = try? ExerciseMotions(data: data),
+                  let machinesURL = Bundle.main.url(forResource: "Equipment", withExtension: "bin"), let machinesData = try? Data(contentsOf: machinesURL),
+                  let machines = try? EquipmentModels(data: machinesData) else { return nil }
+            return Files(model: model, motions: motions, machines: machines)
         }
         loading = task
         return await task.value
     }
 
-    init(model: AnatomyModel, motion: ExerciseMotions.Motion) {
+    init(files: Files, motion: ExerciseMotions.Motion) {
         self.motion = motion
-        muscles = MuscleScene(model: model, motion: motion)
+        muscles = MuscleScene(model: files.model, motion: motion)
+        machine = motion.rig.flatMap { EquipmentRig(rig: $0, models: files.machines) }
         // Starts in the middle, so the still picture already shows what the exercise is about.
         time = 0.8
+        if let machine { muscles.body.addChildNode(machine.node) }
         for item in motion.gear {
             let geometry: SCNGeometry
             switch item.shape {
             case .cylinder:
                 let cylinder = SCNCylinder(radius: CGFloat(item.radius), height: 1)
-                cylinder.radialSegmentCount = item.radius > 0.1 ? 48 : 20
+                cylinder.radialSegmentCount = item.radius > 0.1 ? 48 : item.look == .cable ? 8 : 20
                 geometry = cylinder
             case .box:
                 geometry = SCNBox(width: CGFloat(item.size.x), height: CGFloat(item.size.y), length: CGFloat(item.size.z), chamferRadius: CGFloat(min(0.02, item.size.min() * 0.35)))
             }
-            geometry.materials = [Self.material(item.look)]
+            geometry.materials = [StageLook.gear(item.look)]
             let node = SCNNode(geometry: geometry)
             if item.shape == .box { node.simdOrientation = simd_quatf(angle: item.tilt * .pi / 180, axis: SIMD3(1, 0, 0)) }
             muscles.body.addChildNode(node)
@@ -213,6 +275,11 @@ final class ExerciseFigure {
         held = progress
         apply()
     }
+    /// Loads the machine with the weight of a set.
+    func show(_ load: ShownLoad?) {
+        machine?.show(load?.weightKg)
+        apply()
+    }
     /// The moment of the first half of a repetition that looks like this.
     private static func time(at progress: Double) -> Double {
         var low = 0.0, high = 1.6
@@ -225,10 +292,14 @@ final class ExerciseFigure {
 
     private func apply() {
         progress = held ?? (motion.isHold ? (1 - cos(time * .pi / 2)) / 2 : ExerciseMotions.progress(at: time))
-        onMove?(progress)
+        let state = held == nil && !motion.isHold ? ExerciseMotions.phase(at: time) : nil
+        onMove?(progress, state)
         let pose = motion.pose(at: progress)
         SCNTransaction.begin()
         SCNTransaction.disableActions = true
+        machine?.apply(pose)
+        // Only where the equipment is a real mechanism: there the start is known to be the side where the weight rests.
+        if motion.rig != nil { muscles.show(effort: Float(held.map { 0.35 + 0.65 * $0 } ?? ExerciseMotions.effort(at: time))) }
         for (bone, (rotation, position)) in zip(muscles.bones, zip(pose.rotations, pose.positions)) {
             bone.simdOrientation = simd_quatf(vector: rotation)
             bone.simdPosition = position
@@ -247,19 +318,6 @@ final class ExerciseFigure {
             node.simdScale = SIMD3(1, length, 1)
         }
         SCNTransaction.commit()
-    }
-
-    private static func material(_ look: ExerciseMotions.Look) -> SCNMaterial {
-        let material = SCNMaterial()
-        material.lightingModel = .blinn
-        switch look {
-        case .steel: material.diffuse.contents = UIColor(white: 0.62, alpha: 1)
-        case .dark: material.diffuse.contents = UIColor(white: 0.30, alpha: 1)
-        case .pad: material.diffuse.contents = UIColor(white: 0.40, alpha: 1)
-        }
-        material.specular.contents = UIColor(white: look == .steel ? 0.7 : 0.12, alpha: 1)
-        material.shininess = look == .steel ? 0.6 : 0.2
-        return material
     }
 }
 

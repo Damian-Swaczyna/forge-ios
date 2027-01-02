@@ -1,6 +1,6 @@
 """Turns a short description of a pose into the position and rotation of every joint."""
 import numpy as np
-from rig import BONES, INDEX, J, unit
+from rig import BONES, FORE, HAND, INDEX, J, TWIST, unit
 
 M = np.diag([-1.0, 1, 1])
 def rot(axis, deg):
@@ -16,10 +16,25 @@ def two_bones(root, target, a, b, pole):
     x = (a * a - b * b + L * L) / (2 * L); h = np.sqrt(max(a * a - x * x, 0)); p = pole - (pole @ d) * d
     return root + d * x + unit(p) * h, root + d * L
 
+CUT = -195
 REST = dict(hy=-82, hz=828, pitch=0, roll=0, yaw=0, lum=0, chest=0, neck=0, twist=0, shrug=0, reach=0,
             h=(-215, -110, 760), hp=(-.3, 1, 0), ha=(0, -1, 0), curl=1, wrist=0,
             f=(-92, -66, 58), fp=0, align=0, out=8, kp=(-.12, -1, 0))
-GRIP = J["wrist"] + .72 * (J["knuckles"] - J["wrist"]) + np.array([0, -24, 0])
+GRIP = J["grip"]                          # the middle of a bar in the closed hand
+FIST = (55, 89, 24)                       # how far each finger joint closes around a bar
+THUMB = (-63, -24, 103, 47)
+
+def halfway(a, b):
+    """The turn in the middle of two turns."""
+    d = a.T @ b; c = np.clip((np.trace(d) - 1) / 2, -1, 1); t = np.arccos(c); v = np.array([d[2, 1] - d[1, 2], d[0, 2] - d[2, 0], d[1, 0] - d[0, 1]])
+    return a @ rot(v, np.degrees(t) / 2) if np.linalg.norm(v) > 1e-6 else a
+
+def part_way(a, b, axis, start=-180):
+    """Half of the way from a to b for a limb along `axis`: half of the swing and half of the turning around itself.
+    `start`: where the turning is cut open, at a place that no joint reaches."""
+    u, v = a @ axis, b @ axis; n = np.cross(u, v); k = np.linalg.norm(n); deg = np.degrees(np.arctan2(k, u @ v)); n = n / k if k > 1e-6 else np.array([1.0, 0, 0])
+    d = (rot(n, deg) @ a).T @ b; e = unit(np.cross(axis, [0, 1.0, 0])); w = d @ e; turned = np.degrees(np.arctan2(np.cross(e, w) @ axis, e @ w)); turned = (turned - start) % 360 + start
+    return rot(n, deg / 2) @ a @ rot(axis, turned / 2)
 
 def blend(a, b, t, pivots={}):
     """Between two poses. A hand or foot with a pivot swings around it instead of moving in a straight line."""
@@ -44,7 +59,7 @@ def solve(p):
     child("lumbar", "pelvis", rot((1, 0, 0), p["lum"]) @ rot((0, 0, 1), p["twist"] * .4))
     child("chest", "lumbar", rot((1, 0, 0), p["chest"]) @ rot((0, 0, 1), p["twist"] * .6))
     child("head", "chest", rot((1, 0, 0), p["neck"]))
-    grips = {}
+    grips, twist = {}, {}
     for s in "RL":
         m = np.eye(3) if s == "R" else M
         get = lambda k: (np.array(p[k + "L"], float) if np.ndim(p[k + "L"]) else p[k + "L"]) if s == "L" and k + "L" in p else (m @ np.array(p[k], float) if np.ndim(p[k]) else p[k])
@@ -72,10 +87,16 @@ def solve(p):
         ang = np.degrees(np.arctan2(np.cross(a, b) @ fd, a @ b))
         if ang > 60: ang -= 360           # supinated 0, palm down about -180
         grips[s] = m @ target
-        out = {"clavicle": (Rcl, sc), "upperArm": (Ru, shoulder)}
-        for k in range(4): out[f"forearm{k}"] = (rot(fd, ang * k / 3) @ Rf, elbow)
-        out["hand"] = (Rh, w); kn = w + Rh @ (J["knuckles"] - J["wrist"])
-        out["fingers"] = (Rh @ rot((1, 0, 0), -105 * p["curl"]), kn)
+        twist[s] = ang
+        out = {"clavicle": (Rcl, sc), "upperArm": (Ru, shoulder), "shoulderHalf": (part_way(Rcl, Ru, unit(u0), CUT), shoulder), "elbowHalf": (halfway(Ru, Rf), elbow)}
+        for k, b in enumerate(FORE): out[b] = (rot(fd, ang * k / (TWIST - 1)) @ Rf, elbow)
+        out["hand"] = (Rh, w); q = w + Rh @ (J["finger1"] - J["wrist"]); turned = 0; c = get("curl")
+        for k, deg in enumerate(FIST):
+            turned += deg * c; r = Rh @ rot(HAND[:, 1], turned); out[f"finger{k + 1}"] = (r, q)
+            if k < 2: q = q + r @ (J[f"finger{k + 2}"] - J[f"finger{k + 1}"])
+        # The thumb comes round in front of the palm and closes over the fingers.
+        t1 = Rh @ rot(HAND[:, 0], THUMB[0] * c) @ rot(HAND[:, 2], THUMB[1] * c); q = w + Rh @ (J["thumb1"] - J["wrist"])
+        out["thumb1"] = (t1, q); out["thumb2"] = (t1 @ rot(HAND[:, 1], THUMB[2] * c) @ rot(HAND[:, 2], THUMB[3] * c), q + t1 @ (J["thumb2"] - J["thumb1"]))
         # --- leg
         hj = Pp + Rp @ (J["hip"] - J["pelvis"]); ankle, kp = vec("f"), unit(vec("kp")); fp = get("fp")
         la, lb = np.linalg.norm(J["knee"] - J["hip"]), np.linalg.norm(J["ankle"] - J["knee"])
@@ -83,15 +104,15 @@ def solve(p):
         bend = sd - (sd @ t) * t; f = unit(bend) if np.linalg.norm(bend) > .06 else unit(-(kp - (kp @ t) * t))
         t0, b0 = J["knee"] - J["hip"], np.array([0, 1.0, 0]); Rt = turn(t0, b0, t, f)
         Rs = turn(J["ankle"] - J["knee"], np.cross(unit(t0), b0), sd, np.cross(t, f))
-        out["thigh"] = (Rt, hj); out["shin"] = (Rs, knee)
+        out["thigh"] = (Rt, hj); out["shin"] = (Rs, knee); out["hipHalf"] = (halfway(Rp, Rt), hj); out["kneeHalf"] = (halfway(Rt, Rs), knee)
         Rft = rot((0, 0, 1), -p["out"]) @ rot((1, 0, 0), fp) if not p["align"] else Rs @ rot((1, 0, 0), fp)
         out["foot"] = (Rft, an)
         for b_, (r, q) in out.items(): R[b_ + s], P[b_ + s] = m @ r @ m, m @ q
     return R, P, grips
 
 def pack(R, P): return np.stack([R[b] for b in BONES]), np.stack([P[b] for b in BONES])
-REST_JOINT = {"pelvis": "pelvis", "lumbar": "lumbar", "chest": "chest", "head": "head", "clavicle": "clavicle", "upperArm": "shoulder", "forearm0": "elbow", "forearm1": "elbow",
-              "forearm2": "elbow", "forearm3": "elbow", "hand": "wrist", "fingers": "knuckles", "thigh": "hip", "shin": "knee", "foot": "ankle"}
+REST_JOINT = {"pelvis": "pelvis", "lumbar": "lumbar", "chest": "chest", "head": "head", "clavicle": "clavicle", "shoulderHalf": "shoulder", "upperArm": "shoulder", "elbowHalf": "elbow", **{b: "elbow" for b in FORE},
+              "hand": "wrist", **{b: b for b in ("finger1", "finger2", "finger3", "thumb1", "thumb2")}, "hipHalf": "hip", "thigh": "hip", "kneeHalf": "knee", "shin": "knee", "foot": "ankle"}
 def bind():
     out = []
     for b in BONES:

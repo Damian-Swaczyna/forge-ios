@@ -4,7 +4,7 @@ import Foundation
 /// tools/anatomy/build_model.py. Metres, in the same directions as `AnatomyModel`.
 public struct ExerciseMotions: Sendable {
     public enum Shape: String, Codable, Sendable { case cylinder = "cyl", box }
-    public enum Look: String, Codable, Sendable { case steel, dark, pad }
+    public enum Look: String, Codable, Sendable { case steel, dark, pad, cable }
 
     /// One solid piece of equipment. Cylinders have two ends, boxes one centre.
     public struct Gear: Sendable {
@@ -24,6 +24,18 @@ public struct ExerciseMotions: Sendable {
         public var positions: [SIMD3<Float>]
         /// Per piece of equipment: one centre or two ends.
         public var gear: [[SIMD3<Float>]]
+        /// Per moving group of the machine: degrees around the x axis of its axle.
+        public var turns: [String: Float] = [:]
+        /// How far the plates are lifted, in metres.
+        public var lift: Float = 0
+    }
+    /// A machine that works as one mechanism: one turn per group, and the plates follow the cable.
+    public struct Rig: Sendable {
+        public let model: String
+        fileprivate let turns: [String: [Float]]
+        fileprivate let lift: [Float]
+        /// Nil when no plates move.
+        public var maxLift: Float { lift.max() ?? 0 }
     }
     public struct Motion: Sendable {
         /// Degrees the camera goes around the figure and up.
@@ -36,6 +48,8 @@ public struct ExerciseMotions: Sendable {
         public let halfWidth: Float
         public let halfHeight: Float
         public let gear: [Gear]
+        /// Nil where the equipment is drawn from `gear` alone.
+        public let rig: Rig?
         fileprivate let samples: Int
         fileprivate let rotations: [[SIMD4<Float>]]
         fileprivate let positions: [[SIMD3<Float>]]
@@ -43,18 +57,24 @@ public struct ExerciseMotions: Sendable {
         /// 0 is the starting position, 1 the end of the movement.
         public func pose(at progress: Double) -> Pose {
             let place = Float(min(1, max(0, progress.isFinite ? progress : 0))) * Float(samples - 1)
-            let a = min(samples - 2, Int(place)), t = place - Float(a)
-            func between(_ x: SIMD3<Float>, _ y: SIMD3<Float>) -> SIMD3<Float> { x + (y - x) * t }
+            let a = min(samples - 2, Int(place)), t = place - Float(a), t2 = t * t, t3 = t2 * t
+            // A curve through the samples, so that nothing changes its speed in one moment.
+            let before = max(0, a - 1), after = min(samples - 1, a + 2)
+            let k0 = (-t3 + 2 * t2 - t) / 2, k1 = (3 * t3 - 5 * t2 + 2) / 2, k2 = (-3 * t3 + 4 * t2 + t) / 2, k3 = (t3 - t2) / 2
+            func point(_ of: (Int) -> SIMD3<Float>) -> SIMD3<Float> { of(before) * k0 + of(a) * k1 + of(a + 1) * k2 + of(after) * k3 }
+            func number(_ v: [Float]) -> Float { v[before] * k0 + v[a] * k1 + v[a + 1] * k2 + v[after] * k3 }
             return Pose(
-                rotations: zip(rotations[a], rotations[a + 1]).map { x, y in
-                    let q = x + (y - x) * t
+                rotations: rotations[a].indices.map { b in
+                    let q0 = rotations[before][b] * k0, q1 = rotations[a][b] * k1, q2 = rotations[a + 1][b] * k2, q3 = rotations[after][b] * k3
+                    let q = q0 + q1 + q2 + q3
                     return q / (q * q).sum().squareRoot()
                 },
-                positions: zip(positions[a], positions[a + 1]).map(between),
+                positions: positions[a].indices.map { b in point { positions[$0][b] } },
                 gear: gear.map { item in
                     let n = item.shape == .cylinder ? 2 : 1
-                    return (0..<n).map { item.still ? item.points[$0] : between(item.points[a * n + $0], item.points[(a + 1) * n + $0]) }
-                })
+                    return (0..<n).map { k in item.still ? item.points[k] : point { item.points[$0 * n + k] } }
+                },
+                turns: rig?.turns.mapValues(number) ?? [:], lift: rig.map { number($0.lift) } ?? 0)
         }
     }
 
@@ -70,8 +90,14 @@ public struct ExerciseMotions: Sendable {
             var size: [Float]?
             var tilt: Float?
         }
+        struct Rig: Decodable {
+            var model: String
+            var turns: [String: [Float]]
+            var lift: [Float]
+        }
         struct Entry: Decodable {
             var id: String
+            var rig: Rig?
             var yaw: Float
             var pitch: Float
             var hold: Bool
@@ -112,9 +138,13 @@ public struct ExerciseMotions: Sendable {
                 return Gear(shape: item.shape, look: item.look, still: item.still, radius: item.radius ?? 0, size: SIMD3(size[0], size[1], size[2]), tilt: item.tilt ?? 0,
                             points: try points((item.still ? 1 : header.samples) * (item.shape == .cylinder ? 2 : 1)))
             }
+            let rig = try entry.rig.map { item -> Rig in
+                guard item.lift.count == header.samples, item.turns.values.allSatisfy({ $0.count == header.samples }) else { throw AnatomyModel.FormatError() }
+                return Rig(model: item.model, turns: item.turns, lift: item.lift)
+            }
             motions[entry.id] = Motion(
                 yaw: entry.yaw, pitch: entry.pitch, isHold: entry.hold, center: SIMD3(entry.center[0], entry.center[1], entry.center[2]),
-                halfWidth: entry.half[0], halfHeight: entry.half[1], gear: gear, samples: header.samples,
+                halfWidth: entry.half[0], halfHeight: entry.half[1], gear: gear, rig: rig, samples: header.samples,
                 rotations: (0..<header.samples).map { s in
                     (0..<header.bones).map { b in
                         let k = (s * header.bones + b) * 4
@@ -132,5 +162,23 @@ public struct ExerciseMotions: Sendable {
         let time = seconds.truncatingRemainder(dividingBy: 2 * (move + rest))
         let x = time < move ? time / move : time < move + rest ? 1 : time < 2 * move + rest ? 1 - (time - move - rest) / move : 0
         return x * x * (3 - 2 * x)
+    }
+
+    /// What happens to the weight.
+    public enum Phase: Sendable { case lifting, holding, lowering, resting }
+    public static func phase(at seconds: Double, move: Double = 1.6, rest: Double = 0.4) -> Phase {
+        guard seconds.isFinite, seconds > 0 else { return .resting }
+        let time = seconds.truncatingRemainder(dividingBy: 2 * (move + rest))
+        return time < move ? .lifting : time < move + rest ? .holding : time < 2 * move + rest ? .lowering : .resting
+    }
+    /// How strongly the working muscles light up, 0 to 1. It follows the phase of the movement: most while lifting, less while
+    /// holding and lowering. It is an illustration, not a measurement of how active a muscle is.
+    public static func effort(at seconds: Double, move: Double = 1.6, rest: Double = 0.4) -> Double {
+        guard seconds.isFinite, seconds > 0 else { return 0.3 }
+        let time = seconds.truncatingRemainder(dividingBy: 2 * (move + rest))
+        let keys: [(at: Double, level: Double)] = [(0, 0.3), (move * 0.35, 1), (move * 0.8, 1), (move + rest, 0.8), (move + rest + move * 0.3, 0.62), (2 * move + rest * 0.6, 0.45), (2 * (move + rest), 0.3)]
+        guard let next = keys.firstIndex(where: { $0.at > time }), next > 0 else { return 0.3 }
+        let a = keys[next - 1], b = keys[next], x = (time - a.at) / (b.at - a.at)
+        return a.level + (b.level - a.level) * x * x * (3 - 2 * x)
     }
 }

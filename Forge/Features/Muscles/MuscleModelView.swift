@@ -112,7 +112,7 @@ final class MuscleScene {
     /// The view without any zoom.
     private var fullScale = restingScale
     private let fullHeight: Float
-    private static let muscleColor = UIColor(white: 0.60, alpha: 1)
+    private var levels: [MuscleGroup: Float] = [:]
 
     /// Reads the model away from the main thread.
     static func load() async -> AnatomyModel? {
@@ -124,7 +124,7 @@ final class MuscleScene {
 
     init(model: AnatomyModel, motion: ExerciseMotions.Motion? = nil) {
         fullHeight = motion == nil ? Self.restingHeight : 0
-        let fibres = Self.fibreTexture()
+        let fibres = Self.fibres
         var others: [AnatomyModel.Tissue: SCNMaterial] = [:]
         if motion != nil {
             bones = model.joints.map { joint in
@@ -137,10 +137,10 @@ final class MuscleScene {
         for part in model.parts {
             let material: SCNMaterial
             if let muscle = part.muscle {
-                material = materials[muscle] ?? Self.material(Self.muscleColor, roughness: 0.46, fibres: fibres)
+                material = materials[muscle] ?? StageLook.muscle(fibres: fibres)
                 materials[muscle] = material
             } else {
-                material = others[part.tissue] ?? Self.neutral(part.tissue, fibres: fibres)
+                material = others[part.tissue] ?? StageLook.neutral(part.tissue, fibres: fibres)
                 others[part.tissue] = material
             }
             let node = SCNNode(geometry: Self.geometry(part, material: material))
@@ -162,7 +162,9 @@ final class MuscleScene {
             body.position = SCNVector3(0, -0.815, -0.09)
         }
         turntable.addChildNode(body)
-        turntable.addChildNode(Self.floor(at: motion.map { -$0.center.z } ?? -0.815))
+        let ground = motion.map { -$0.center.z } ?? -0.815
+        turntable.addChildNode(Self.floor(at: ground))
+        turntable.addChildNode(StageLook.ground(at: ground))
         tilt.addChildNode(turntable)
         scene.rootNode.addChildNode(tilt)
 
@@ -173,34 +175,25 @@ final class MuscleScene {
         camera.camera?.zFar = 10
         camera.position = SCNVector3(0, fullHeight, 3)
         scene.rootNode.addChildNode(camera)
-        light(.directional, 950, from: SCNVector3(-2.2, 2.4, 2.6))
-        light(.directional, 260, from: SCNVector3(2.4, 0.6, 2))
-        light(.directional, 750, from: SCNVector3(-1.8, 1, -2.4))
-        light(.directional, 750, from: SCNVector3(1.8, 1, -2.4))
-        light(.ambient, 260, from: SCNVector3Zero)
+        StageLook.light(scene, reach: motion.map { max($0.halfWidth, $0.halfHeight) * 1.5 } ?? 1.3)
         applyRotation()
-    }
-
-    private func light(_ type: SCNLight.LightType, _ intensity: CGFloat, from position: SCNVector3) {
-        let node = SCNNode()
-        node.light = SCNLight()
-        node.light?.type = type
-        node.light?.intensity = intensity
-        node.position = position
-        if type == .directional { node.look(at: SCNVector3Zero) }
-        scene.rootNode.addChildNode(node)
     }
 
     func show(_ intensities: [MuscleGroup: Double], selected: MuscleGroup?, animated: Bool = true) {
         SCNTransaction.begin()
         SCNTransaction.animationDuration = animated ? 0.3 : 0
         for (muscle, material) in materials {
-            let value = min(1, max(0, intensities[muscle] ?? 0))
-            material.diffuse.contents = Self.mix(Self.muscleColor, UIColor(Color.stageAccent), value)
-            let glow = muscle == selected ? UIColor(white: 0.32, alpha: 1) : Self.mix(.black, UIColor(Color.stageAccent), value * 0.14)
-            material.emission.contents = glow
+            let level = Float(min(1, max(0, intensities[muscle] ?? 0)))
+            levels[muscle] = level
+            material.setValue(level, forKey: "level")
+            material.setValue(Float(muscle == selected ? 1 : 0), forKey: "glow")
         }
         SCNTransaction.commit()
+    }
+
+    /// How hard the lit muscles work at this moment, 0 to 1.
+    func show(effort: Float) {
+        for (muscle, level) in levels where level > 0 { materials[muscle]?.setValue(effort, forKey: "effort") }
     }
 
     func turn(to angle: Angle) {
@@ -298,36 +291,13 @@ final class MuscleScene {
         geometry.materials = [material]
         let node = SCNNode(geometry: geometry)
         node.position.y = height
+        node.castsShadow = false
         return node
-    }
-
-    private static func neutral(_ tissue: AnatomyModel.Tissue, fibres: CGImage?) -> SCNMaterial {
-        switch tissue {
-        case .muscle, .neutral: material(UIColor(white: 0.52, alpha: 1), roughness: 0.55, fibres: fibres)
-        case .tendon: material(UIColor(white: 0.68, alpha: 1), roughness: 0.5, fibres: fibres)
-        case .bone: material(UIColor(white: 0.50, alpha: 1), roughness: 0.7, fibres: nil)
-        case .skin: material(UIColor(red: 0.38, green: 0.385, blue: 0.40, alpha: 1), roughness: 0.6, fibres: nil)
-        }
-    }
-
-    private static func material(_ color: UIColor, roughness: CGFloat, fibres: CGImage?) -> SCNMaterial {
-        let material = SCNMaterial()
-        material.lightingModel = .blinn
-        material.diffuse.contents = color
-        material.specular.contents = UIColor(white: 0.55 - roughness * 0.6, alpha: 1)
-        material.shininess = 0.25
-        if let fibres {
-            material.multiply.contents = fibres
-            material.multiply.wrapS = .repeat
-            material.multiply.wrapT = .repeat
-            material.multiply.mipFilter = .linear
-            material.multiply.maxAnisotropy = 8
-        }
-        return material
     }
 
     /// Fine streaks along the muscle, drawn once. The seed is fixed, so the figure always looks the same.
     /// Plain 8-bit RGBA: UIGraphicsImageRenderer may pick a pixel format that Metal refuses.
+    private static let fibres = fibreTexture()
     private static func fibreTexture() -> CGImage? {
         let width = 256, height = 512
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -349,14 +319,6 @@ final class MuscleScene {
             for dx in [0, -CGFloat(width)] { for dy in [0, -CGFloat(height)] { context.fillEllipse(in: CGRect(x: x + dx, y: y + dy, width: w, height: h)) } }
         }
         return context.makeImage()
-    }
-
-    private static func mix(_ a: UIColor, _ b: UIColor, _ t: Double) -> UIColor {
-        var (r1, g1, b1, a1, r2, g2, b2, a2) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
-        a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-        b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
-        let t = CGFloat(t)
-        return UIColor(red: r1 + (r2 - r1) * t, green: g1 + (g2 - g1) * t, blue: b1 + (b2 - b1) * t, alpha: 1)
     }
 }
 

@@ -4,6 +4,8 @@ import ForgeCore
 
 struct ExerciseDetailView: View {
     @Bindable var exercise: Exercise
+    /// The exercise in the running workout that this page was opened from.
+    var item: WorkoutExercise?
     @Environment(WorkoutStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(AgentStore.self) private var agent
@@ -16,6 +18,12 @@ struct ExerciseDetailView: View {
             let sets = session.exercises.filter { $0.exerciseID == exercise.slug }.flatMap(\.workingSets)
             return sets.isEmpty ? nil : (session.date, session.id, sets, exercise.kind)
         }
+    }
+
+    /// What the machine on the stage is loaded with. Read from the workout, so a changed weight shows at once.
+    private var load: ShownLoad? {
+        guard exercise.kind == .weighted else { return nil }
+        return item.flatMap { ShownLoad.current(in: $0.orderedSets.map(\.record)) } ?? history.first.flatMap { ShownLoad.last(in: $0.sets) }
     }
 
     var body: some View {
@@ -31,7 +39,7 @@ struct ExerciseDetailView: View {
                 if let data = exercise.imageData, let image = UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().clipShape(.rect(cornerRadius: Space.radius)).accessibilityLabel("Zdjęcie ćwiczenia")
                 }
-                ExerciseAnimation(slug: exercise.slug, intensities: settings.highlighter.byRole(exercise.involvements))
+                ExerciseAnimation(slug: exercise.slug, intensities: settings.highlighter.byRole(exercise.involvements), load: load)
                 VStack(alignment: .leading, spacing: Space.s) {
                     muscles("Główne", .primary)
                     muscles("Pomocnicze", .secondary)
