@@ -47,7 +47,14 @@ struct HomeView: View {
         .forgeScreen()
         .toolbar(.hidden, for: .navigationBar)
         // Keeps the status bar readable, because this screen has no navigation bar.
-        .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(.bar) }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // Covers what scrolls under the clock, without an edge of its own.
+            Color.clear.frame(height: 0).background(alignment: .top) {
+                LinearGradient(stops: [.init(color: .forgeBackground, location: 0), .init(color: .forgeBackground.opacity(0.85), location: 0.7), .init(color: .forgeBackground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .padding(.bottom, -14).ignoresSafeArea()
+            }
+            .allowsHitTesting(false)
+        }
         .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
         .task(id: "\(store.sessions.map(\.id).hashValue) \(health.lastSync?.description ?? "") \(router.today)") { await agent.refresh() }
         .task(id: DayChange(day: today, isCovered: router.isWorkoutOpen)) {
@@ -452,7 +459,7 @@ private struct NutritionCard: View {
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "Dzisiaj", detail: targets.kcal > 0 ? total.kcal <= targets.kcal ? "zostało \(Int((targets.kcal - total.kcal).rounded()))" : "ponad cel o \(Int((total.kcal - targets.kcal).rounded()))" : "Dieta")
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(Int(total.kcal.rounded()))").font(.forgeHero).monospacedDigit().contentTransition(.numericText(value: total.kcal))
+                    Text("\(Int(total.kcal.rounded()))").font(.forgeHero).contentTransition(.numericText(value: total.kcal))
                     Text(targets.kcal > 0 ? "/ \(Int(targets.kcal)) kcal" : "kcal").font(.subheadline).foregroundStyle(Color.forgeSecondary)
                 }
                 HStack(alignment: .top, spacing: Space.m) {

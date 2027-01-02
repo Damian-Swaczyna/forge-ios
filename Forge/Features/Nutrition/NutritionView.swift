@@ -136,7 +136,7 @@ private struct DayNutrition: View {
                 layout {
                     GaugeRing(value: total.kcal / target.kcal, width: 9, ticks: 60, light: kcalLight) {
                         VStack(spacing: 0) {
-                            Text("\(Int(total.kcal.rounded()))").font(.forgeHero).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                            Text("\(Int(total.kcal.rounded()))").font(.forgeHero).lineLimit(1).minimumScaleFactor(0.5)
                                 .contentTransition(.numericText(value: total.kcal)).lightPop(light, scale: 1.1, delay: 0.5)
                             Text("z \(Int(target.kcal)) kcal").font(.forgeLabel).foregroundStyle(Color.forgeSecondary).lineLimit(1).minimumScaleFactor(0.6)
                         }
