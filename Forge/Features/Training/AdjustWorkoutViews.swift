@@ -21,7 +21,7 @@ struct ShortWorkoutSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
-                Button(action: start) { Label("Zacznij krótszy trening", systemImage: "play.fill") }
+                Button(action: start) { Label(short?.adjustment.changes.isEmpty ?? true ? "Zacznij trening" : "Zacznij krótszy trening", systemImage: "play.fill") }
                     .buttonStyle(.forgePrimary).disabled(short?.targets.isEmpty ?? true).accessibilityIdentifier("startShort")
                     .padding(Space.l).background(Color.forgeBackground)
             }

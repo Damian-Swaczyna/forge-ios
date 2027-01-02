@@ -115,7 +115,7 @@ extension AgentAnswers {
             else if stuck.isEmpty { "To nie stagnacja, ale w \(Plural.text(down.count, "ćwiczeniu", "ćwiczeniach", "ćwiczeniach")) ostatni wynik jest słabszy: \(down.map(\.fullName).joined(separator: ", "))." }
             else if stuck.count * 2 > judged.count { "Tak, w większości ćwiczeń: \(stuck.count) z \(judged.count) stoi od co najmniej 3 tygodni. Rozważ lżejszy tydzień albo zmianę jednej rzeczy naraz." }
             else { "Tylko częściowo: stoi \(stuck.count) z \(judged.count) ocenionych ćwiczeń (\(stuck.map(\.fullName).joined(separator: ", ")))." }
-        return AgentAnswer(title: "", summary: text, insights: (stuck + down + up).prefix(6).map(insight))
+        return AgentAnswer(title: "", summary: text, insights: (stuck + down + (stuck.isEmpty && down.isEmpty ? Array(up.prefix(3)) : [])).prefix(6).map(insight))
     }
 
     /// The day of the plan that comes next, cut to a time.

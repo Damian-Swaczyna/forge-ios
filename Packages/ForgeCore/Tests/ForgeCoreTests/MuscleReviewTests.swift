@@ -156,6 +156,7 @@ private func session(_ day: String, _ parts: (String, Int)..., rpe: Double? = ni
         let sessions = [40.0, 35, 30].enumerated().map { n, kg in SessionRecord(date: now.addingTimeInterval(-86_400 * Double(2 + (2 - n) * 4)), exercises: [record("assisted-pull-up", [SetRecord(weightKg: kg, reps: 8)])]) }
         let p = try #require(ExerciseProgress("assisted-pull-up", sessions: sessions, now: now, calendar: calendar))
         #expect(p.verdict == .progress && p.gains.first!.hasPrefix("pomoc maszyny z 40"), "\(p.summary)")
+        #expect(!p.summary.contains("powt.."))
         let run = SessionRecord(date: now, exercises: [record("treadmill-run", [SetRecord(seconds: 900)])])
         #expect(ExerciseProgress("treadmill-run", sessions: [run], now: now, calendar: calendar) == nil)
     }
