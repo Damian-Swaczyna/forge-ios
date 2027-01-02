@@ -49,16 +49,16 @@ def assisted(h, top_z, dips):
             m.beam("frame", (s * 330, y, 880), (s * 330, 300, 880), 52, 60, 8); m.tube("frame", [(s * 330, 320, 880), (s * 275, 200, 880), (s * 275, -240, 880)], 20, 60, 20); m.rod("grip", (s * 275, -210, 880), (s * 275, 60, 880), 22, 3, 24)
             m.tube("frame", [(s * 330, y, z1), (s * 330, -82, z1), (s * 250, -82, z1)], 20, 80, 20)
         m.rod("steel", (-330, -82, z1), (330, -82, z1), 16, 2, 24); m.beam("frame", (-330, y, 1150), (330, y, 1150), 62, 60, 9); m.beam("frame", (-330, y, z1 + 20), (330, y, z1 + 20), 62, 60, 9); m.beam("frame", (-330, y + 230, 36), (330, y + 230, 36), 66, 58, 9); m.beam("frame", (-330, y - 50, 60), (330, y - 50, 60), 62, 30, 6)
-        t = top_z; c = k.part("carriage", track=h.track); k.pad(c, (0, 130, t), (430, 400, 74), side=-1); c.beam("frame", (0, 30, t - 62), (0, y - 20, t - 62), 120, 50, 9); c.box("frame", (0, y - 50, t - 62), (320, 60, 130), 10); [c.rod("plastic", (s * 120, y - 50, t - 150), (s * 120, y - 50, t + 26), 27, 4, 24) for s in (-1, 1)]; c.beam("frame", (0, y - 130, t - 78), (0, 160, t - 70), 60, 40, 6)
+        t = top_z; c = k.part("carriage", track=h.track); k.pad(c, (0, 60, t), (430, 370, 74), side=-1); c.beam("frame", (0, 30, t - 62), (0, y - 20, t - 62), 120, 50, 9); c.box("frame", (0, y - 50, t - 62), (320, 60, 130), 10); [c.rod("plastic", (s * 120, y - 50, t - 150), (s * 120, y - 50, t + 26), 27, 4, 24) for s in (-1, 1)]; c.beam("frame", (0, y - 130, t - 78), (0, 160, t - 70), 60, 40, 6)
         k.cable(lambda c: [(V(0, y - 50, t + 4) + h.way * c.t, V(0, y - 50, 1120))])
     return f
 def decline_bench(name="decline-bench-press"):
     def f(k):
         from motions import Context
-        m = k.fixed; T = turn_x(-14); u, n = T @ Y, T @ Z; mid = V(0, 60, 620) + u * 300 - n * 117; k.pad(m, mid, (290, 1060, 76), T, side=-1); c = Context(name, 0)
+        m = k.fixed; T = turn_x(-14); u, n = T @ Y, T @ Z; mid = V(0, 60, 620) + u * 300 - n * 130; k.pad(m, mid, (290, 1060, 76), T, side=-1); c = Context(name, 0)
         m.beam("frame", mid - u * 470 - n * 66, mid + u * 470 - n * 66, 70, 54, 8); a, b = mid - u * 400 - n * 90, mid + u * 400 - n * 90
         for p in (a, b): m.beam("frame", (0, p[1], 40), p, 64, 64, 9, Y); m.beam("frame", (-240, p[1], 32), (240, p[1], 32), 60, 52, 9); k.foot(m, (-220, p[1]), (220, p[1]))
-        r1, r2 = c.point("thigh", 372, -112) * [0, 1, 1], c.point("shin", 290, 98) * [0, 1, 1]
+        r1, r2 = c.point("thigh", 285, -142) * [0, 1, 1], c.point("shin", 290, 122) * [0, 1, 1]
         m.beam("frame", (0, r2[1], 32), (0, b[1], 32), 56, 48, 8); m.beam("frame", (0, r2[1] - 30, 40), (0, r2[1] - 30, r2[2] - 20), 52, 52, 8, Y); m.beam("frame", (0, r2[1] - 30, r2[2] - 60), (0, r1[1], r1[2] - 40), 46, 46, 7); m.beam("frame", (0, r1[1], r1[2] - 20), a + [0, 0, 30], 46, 46, 7)
         for p in (r1, r2): k.roller(m, p - X * 250, p + X * 250, 48)
     return f
@@ -127,14 +127,16 @@ def row_bench():
     def f(k):
         m = k.fixed; k.pad(m, (0, 10, 200), (330, 620, 76), side=-1); m.beam("frame", (0, 280, 134), (0, -1180, 134), 76, 56, 9)
         for y in (230, -700): m.beam("frame", (0, y, 30), (0, y, 120), 64, 64, 8, Y); m.beam("frame", (-240, y, 30), (240, y, 30), 60, 50, 9); k.foot(m, (-215, y), (215, y))
-        for s in (-1, 1): m.box("rubber", (s * 125, -896, 212), (170, 24, 290), 8, turn_x(10)); m.box("frame", (s * 125, -914, 209), (176, 12, 296), 4, turn_x(10)); m.beam("frame", (0, -900, 160), (s * 125, -906, 170), 46, 46, 7)
+        for s in (-1, 1): m.box("rubber", (s * 125, -908, 212), (170, 24, 290), 8, turn_x(-16)); m.box("frame", (s * 125, -926, 209), (176, 12, 296), 4, turn_x(-16)); m.beam("frame", (0, -900, 160), (s * 125, -906, 170), 46, 46, 7)
     return f
 def hyper_bench():
+    """A cushion under the thighs at 45 degrees, rollers behind the ankles and a plate for the feet."""
     def f(k):
-        m = k.fixed; T = rot(X, 42); k.pad(m, V(0, -83, 759), (330, 84, 250), T, side=1); m.beam("frame", (0, -46, 690), (0, 560, 250), 62, 62, 9)
-        m.beam("frame", (0, 10, 40), (0, 10, 690), 66, 66, 9, Y); m.beam("frame", (0, 560, 40), (0, 560, 300), 62, 62, 9, Y); m.beam("frame", (0, -40, 32), (0, 640, 32), 62, 54, 9)
-        for y in (-20, 610): m.beam("frame", (-280, y, 32), (280, y, 32), 62, 54, 9); k.foot(m, (-255, y), (255, y))
-        k.roller(m, (-240, 432, 500), (240, 432, 500), 44); m.box("frame", (0, 560, 318), (420, 20, 250), 6, turn_x(-38)); m.box("rubber", (0, 551, 326), (410, 12, 236), 5, turn_x(-38)); m.beam("frame", (0, 400, 400), (0, 440, 490), 46, 46, 7)
+        m = k.fixed; T = rot(X, 45); n, u = T @ Y, T @ Z; leg = lambda a, b=0: V(0, 0, 880) - u * a + n * b
+        for s in (-1, 1): k.pad(m, leg(190, -128) + X * s * 92, (160, 84, 270), T, side=-1); m.box("frame", leg(190, -182) + X * s * 92, (120, 12, 200), 4, T)
+        m.beam("frame", leg(70, -215), leg(900, -215), 62, 62, 9); a = leg(190, -215); b = leg(840, -215); m.beam("frame", (0, a[1], 40), a, 66, 66, 9, Y); m.beam("frame", (0, b[1], 40), b, 62, 62, 9, Y); m.beam("frame", (0, a[1] - 90, 32), (0, b[1] + 90, 32), 62, 54, 9)
+        for y in (a[1] - 60, b[1] + 60): m.beam("frame", (-280, y, 32), (280, y, 32), 62, 54, 9); k.foot(m, (-255, y), (255, y))
+        r = leg(735, 92); k.roller(m, r - X * 240, r + X * 240, 44); m.beam("frame", r, leg(735, -215), 40, 40, 6); m.box("frame", leg(925, -60), (430, 300, 20), 6, T); m.box("rubber", leg(912, -60), (420, 286, 10), 4, T); m.beam("frame", leg(925, -215), leg(925, -80), 60, 50, 7)
     return f
 def row_machine(h, grip):
     """A cushion for the chest; the arms stand on an axle under the seat."""
@@ -153,14 +155,14 @@ def pullover(h, grip):
 def t_bar(h, grip):
     def f(k):
         m = k.fixed; P = h.pivot; g = np.array(grip, float) * [0, 1, 1]; u = unit(g - P); L = np.linalg.norm(g - P); m.box("frame", (0, P[1] + 30, 20), (420, 300, 24), 6); [m.box("frame", (s * 36, P[1], 62), (12, 90, 90), 4) for s in (-1, 1)]
-        for s in (-1, 1): m.box("rubber", (s * 225, -60, 6), (170, 420, 12), 4); m.beam("frame", (s * 105, P[1] - 90, 26), (s * 105, -250, 26), 40, 28, 6)
+        for s in (-1, 1): m.box("rubber", (s * 225, -60, 6), (170, 420, 12), 4); m.beam("frame", (s * 62, P[1] - 90, 26), (s * 62, -250, 26), 40, 28, 6)
         a = k.hinged("arms", h); a.rod("steel", P, P + u * (L + 120), 19, 3, 26); a.rod("steel", P + u * (L + 120), P + u * (L + 132), 40, 3, 30); a.rod("steel", P + u * (L + 130), P + u * (L + 400), 24.5, 3, 28); a.rod("steel", P - X * 24, P + X * 24, 14, 2, 20, False); k.sleeve("arms", P + u * (L + 133), u, share=1, full=False, room=250)
         a.rod("steel", g - X * 104, g + X * 104, 13, 2, 22, False); [k.handle(a, g + X * s * abs(grip[0]), u, 64, 15, 6) for s in (-1, 1)]
     return f
 def prone_bench():
     def f(k):
-        m = k.fixed; T = rot(X, 52); c = V(0, -245, 690) + T @ V(0, -10, 0); k.pad(m, V(0, -222, 700), (290, 76, 940), T, side=-1); n = T @ V(0, -1, 0); u = T @ Z; b = V(0, -222, 700) + n * 64
-        m.beam("frame", b - u * 400, b + u * 360, 64, 50, 8, n); m.beam("frame", (0, 30, 40), (0, 30, 430), 64, 64, 9, Y); m.beam("frame", (0, -430, 40), b + u * 190, 52, 52, 8, Y); m.beam("frame", (0, -470, 32), (0, 80, 32), 60, 50, 8)
+        m = k.fixed; T = rot(X, 52); c = V(0, -245, 690) + T @ V(0, -10, 0); k.pad(m, V(0, -222, 700) + T @ V(0, -22, 130), (290, 76, 680), T, side=-1); n = T @ V(0, -1, 0); u = T @ Z; b = V(0, -222, 700) + n * 86
+        m.beam("frame", b - u * 260, b + u * 380, 64, 50, 8, n); m.beam("frame", (0, 30, 40), (0, 30, 430), 64, 64, 9, Y); m.beam("frame", (0, -430, 40), b + u * 190, 52, 52, 8, Y); m.beam("frame", (0, -470, 32), (0, 80, 32), 60, 50, 8)
         for y in (-430, 40): m.beam("frame", (-240, y, 32), (240, y, 32), 60, 52, 9); k.foot(m, (-220, y), (220, y))
     return f
 def back_machine(h):
@@ -181,8 +183,8 @@ def arm_pad(E, stack=True):
         m = k.fixed; T = rot(X, -48)
         if stack: k.base(-620, 640); k.tower(470, lift=None); m.beam("frame", (0, -620 + 30, 40), (0, 470, 40), 60, 54, 9)
         else: m.beam("frame", (0, -270, 32), (0, 60, 32), 62, 54, 9); [(m.beam("frame", (-270, y, 32), (270, y, 32), 62, 54, 9), k.foot(m, (-245, y), (245, y))) for y in (-250, 40)]
-        k.post(-20, 379, (430, 330)); u = unit(V(0, E[1] - 62, E[2] - 964)); n = unit(V(0, u[2], -u[1])); n = -n if n[2] < 0 else n; c = V(0, *E[1:]) - u * 95 - n * 106
-        k.pad(m, c, (520, 70, 250), np.stack([X, n, np.cross(X, n)], 1), side=-1); q = c - n * 70; m.beam("frame", (0, q[1], 40), q, 74, 74, 9, Y); m.box("frame", c - n * 46, (300, 12, 180), 4, np.stack([X, n, np.cross(X, n)], 1))
+        k.post(20, 379, (430, 330)); u = unit(V(0, E[1] - 62, E[2] - 964)); n = unit(V(0, u[2], -u[1])); n = -n if n[2] < 0 else n; c = V(0, *E[1:]) - u * 48 - n * 96
+        k.pad(m, c, (520, 70, 130), np.stack([X, n, np.cross(X, n)], 1), side=-1); q = c - n * 70; m.beam("frame", (0, q[1], 40), q, 74, 74, 9, Y); m.box("frame", c - n * 46, (300, 12, 120), 4, np.stack([X, n, np.cross(X, n)], 1))
     return f
 def curl_lever(h, grip, over=False):
     """Arms on the axle of the elbows, with a bar for the hands."""

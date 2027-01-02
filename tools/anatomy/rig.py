@@ -4,13 +4,13 @@ import numpy as np
 TWIST = 6     # the forearm turns in this many steps, so that it does not look wrung
 FORE = [f"forearm{k}" for k in range(TWIST)]
 # The joints that end in "Half" stand between their two neighbours; they keep a strongly bent joint round.
-SIDE_BONES = ["clavicle", "shoulderHalf", "upperArm", "elbowHalf", *FORE, "hand", "finger1", "finger2", "finger3", "thumb1", "thumb2", "hipHalf", "thigh", "kneeHalf", "shin", "foot"]
+SIDE_BONES = ["clavicle", "shoulderHalf", "upperArm", "elbowHalf", *FORE, "hand", "finger1", "finger2", "finger3", "thumb1", "thumb2", "hipHalf", "thigh", "kneeHalf", "shin", "foot", "toes"]
 BONES = ["pelvis", "lumbar", "chest", "head"] + [f"{b}{s}" for s in "RL" for b in SIDE_BONES]
 INDEX = {b: i for i, b in enumerate(BONES)}
 J = {"pelvis": (0, -65, 900), "lumbar": (0, -65, 1000), "chest": (0, -58, 1130), "head": (0, -65, 1400),
      "clavicle": (-15, -105, 1345), "shoulder": (-167, -72, 1322), "elbow": (-213, -66, 1047), "wrist": (-262, -112, 815),
      "knuckles": (-263, -133, 742), "fingertip": (-265, -150, 665), "hip": (-88, -82, 828), "knee": (-76, -72, 402),
-     "ankle": (-74, -66, 58), "toe": (-105, -160, 12)}
+     "ankle": (-74, -66, 58), "toe": (-105, -160, 12), "ball": (-98, -147, 8)}
 J = {k: np.array(v, float) for k, v in J.items()}
 
 def unit(v): return v / np.linalg.norm(v)
@@ -69,7 +69,7 @@ def side(part, v, s):
     # --- the leg
     st, dt = along(v, "hip", "knee"); ss, _ = along(v, "knee", "ankle")
     leg = np.zeros_like(w); thigh, half, shin = between(step(-52, 52, ss)); foot = step(75, 35, z)
-    leg[:, I("thigh")] = thigh; leg[:, I("kneeHalf")] = half; leg[:, I("shin")] = shin * (1 - foot); leg[:, I("foot")] = shin * foot
+    leg[:, I("thigh")] = thigh; leg[:, I("kneeHalf")] = half; leg[:, I("shin")] = shin * (1 - foot); toes = step(-128, -164, v[:, 1]); leg[:, I("foot")] = shin * foot * (1 - toes); leg[:, I("toes")] = shin * foot * toes
     def mix(a, b, t):
         """From a to b over a joint, by way of the joint that stands between them."""
         via = I("shoulderHalf") if b is arm else I("hipHalf") if b is leg else None

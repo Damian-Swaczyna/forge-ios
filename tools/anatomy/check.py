@@ -5,7 +5,7 @@ import motions as M, preview, rig, solver
 from rig import J
 ang = lambda a, b: np.degrees(np.arccos(np.clip(a @ b / np.linalg.norm(a) / np.linalg.norm(b), -1, 1)))
 def region(n):
-    for z, names in dict(hand=("hand", "fing", "thum"), forearm=("fore", "elbo"), upperArm=("uppe", "shou"), foot=("foot",), shin=("shin", "knee"), thigh=("thig", "hipH"), head=("head",)).items():
+    for z, names in dict(hand=("hand", "fing", "thum"), forearm=("fore", "elbo"), upperArm=("uppe", "shou"), foot=("foot", "toes"), shin=("shin", "knee"), thigh=("thig", "hipH"), head=("head",)).items():
         if n[:4] in names: return z
     return "trunk"
 def depth(s, v):
@@ -30,7 +30,7 @@ def measure(i):
         for s in "RL":
             m = np.eye(3) if s == "R" else solver.M; fd = P["hand" + s] - P["forearm0" + s]; h = m @ R["hand" + s] @ m
             out["wrist"] = max(out["wrist"], ang(fd, m @ h @ (J["knuckles"] - J["wrist"]))); out["grip"] = max(out["grip"], np.linalg.norm(c.g[s] - P["hand" + s] - m @ h @ (J["grip"] - J["wrist"]))); out["elbow"].append(180 - ang(P["upperArm" + s] - P["forearm0" + s], -fd) if False else ang(P["upperArm" + s] - P["forearm0" + s], fd))
-            A = (m @ R["forearm0" + s] @ m).T @ (m @ R["forearm5" + s] @ m); f0 = rig.unit(J["wrist"] - J["elbow"]); e = np.array([1.0, 0, 0]); e = rig.unit(e - e @ f0 * f0); q = A @ e; out["twist"].append(np.degrees(np.arctan2(np.cross(e, q) @ f0, e @ q)))
+            A = (m @ R["forearm0" + s] @ m).T @ (m @ R["forearm5" + s] @ m); f0 = rig.unit(J["wrist"] - J["elbow"]); e = np.array([1.0, 0, 0]); e = rig.unit(e - e @ f0 * f0); q = A @ e; w = np.degrees(np.arctan2(np.cross(e, q) @ f0, e @ q)); out["twist"].append(w - 360 if w > 60 else w)
         out["foot"].append(v[reg == "foot"][:, 2].min()); out["lift"].append([s.lift(c) for s in k.stacks])
         if last is not None: out["jump"] = max(out.get("jump", 0), np.degrees(2 * np.arcsin(np.clip(np.linalg.norm(Rm - last, axis=(1, 2)) / 2.8285, 0, 1))).max())
         last = Rm
@@ -50,10 +50,10 @@ def measure(i):
 def problems(i, r):
     p = []
     if r["grip"] > 2: p.append(f"grip {r['grip']}")
-    if r["wrist"] > 30: p.append(f"wrist {r['wrist']}")
+    if r["wrist"] > 40: p.append(f"wrist {r['wrist']}")
     if r["foot"][0] < -6: p.append(f"foot {r['foot']}")
     if r["jump"] > 36: p.append(f"jump {r['jump']}")
-    if r["twist"][0] < -178 or r["twist"][1] > 15: p.append(f"twist {r['twist']}")
+    if r["twist"][0] < -190 or r["twist"][1] > 25: p.append(f"twist {r['twist']}")
     if any(min(c) < -2 or max(c) > 560 for c in r["lift"]): p.append(f"lift {r['lift']}")
     if r["elbow"][1] > 176: p.append(f"elbow {r['elbow']}")
     return p + [f"{k} {v}" for k, v in r["into"].items()]

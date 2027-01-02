@@ -10,9 +10,9 @@ import gear as G
 IN, OUT, FWD, UP, BACK = (1, 0, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 1, 0)     # where the right thumb points
 ALL, PIVOTS = {}, {}
 
-def add(i, a, b, *gear, yaw=60, pitch=8, hold=False, drive=(), pivot=None, down=False, mid=None):
+def add(i, a, b, *gear, yaw=60, pitch=8, hold=False, drive=(), pivot=None, down=False, mid=None, then=()):
     """down: the movement starts at the top, so the first half lowers the weight."""
-    ALL[i] = dict(a=a, b={**a, **b}, gear=gear, yaw=yaw, pitch=pitch, hold=hold, drive=drive, down=down, mid=mid)
+    ALL[i] = dict(a=a, b={**a, **b}, gear=gear, yaw=yaw, pitch=pitch, hold=hold, drive=drive, down=down, mid=mid, then=then)
     if pivot: PIVOTS[i] = pivot
 def like(i, base, a={}, b={}, gear=None, pivot=None, **o):
     """The same movement with other hands, another seat or other equipment."""
@@ -27,6 +27,7 @@ class Context:
             for k in keys.split():
                 s = m["a"].get(k, solver.REST.get(k)); base = k.rstrip("L")
                 p[k] = h.point(s, t) if base in ("h", "f") else h.at(t) @ np.array(s, float) if np.ndim(s) else s + (h.start + (h.deg - h.start) * t) * (1 if base == "fp" else 1)
+        for f in m["then"]: f(p, t)
         self.p = p; self.R, self.P, self.g = solver.solve(p)
     def again(self, t): return Context(self.id, t)
     def axis(self, s):
@@ -40,6 +41,32 @@ class Context:
     def moved(self, bone, rest):
         """Something that lies on the body instead of in the hands."""
         q = self.P[bone] + self.R[bone] @ (np.array(rest, float) - J[bone]); out = Context.__new__(Context); out.__dict__ = {**self.__dict__, "g": {"R": q - [200, 0, 0], "L": q + [200, 0, 0]}}; return out
+
+# --- what depends on the rest of the body: functions for `then`, which change a pose p at the moment t
+def body_point(p, bone, rest):
+    R, P, _ = solver.solve(p); j = J[solver.REST_JOINT[bone if bone in solver.REST_JOINT else bone[:-1]]]; return P[bone] + R[bone] @ (np.array(rest, float) - j), R[bone]
+def hands(bone, rest, ha=None, hp=None, y=None):
+    """The hands stay at a place of the body (given for the standing figure). y: the body moves so that this place stays above a line on the floor."""
+    def f(p, t):
+        q, R = body_point(p, bone, rest)
+        if y is not None: p["hy"] += y - q[1]; q = q + [0, y - q[1], 0]
+        p["h"] = q; p["hL"] = body_point(p, bone, np.array(rest, float) * [-1, 1, 1])[0]
+        for k, v in (("ha", ha), ("hp", hp)):
+            if v is not None: p[k] = R @ np.array(v, float); p[k + "L"] = R @ (np.array(v, float) * [-1, 1, 1])
+    return f
+def pinned(bone, rest, at):
+    """A place of the body stays where it is, such as the back on the edge of a bench."""
+    def f(p, t): d = np.array(at, float) - body_point(p, bone, rest)[0]; p["hy"] += d[1]; p["hz"] += d[2]
+    return f
+BALL, HEEL = V(0, -81, -71), V(0, 45, -71)
+def on_toes(ball, fp, part=BALL):
+    """Where the ankle is when the foot is turned by fp around the ball of the foot (or the heel)."""
+    return np.array(ball, float) - rot(X, fp) @ part
+def toes(ball, side="", part=BALL, flat=0):
+    def f(p, t):
+        fp = p.get("fp" + side, p["fp"]); p["f" + side] = on_toes(ball(t) if callable(ball) else ball, fp, part)
+        if part is BALL: p["tp" + side] = np.clip(fp - flat, 0, 62)
+    return f
 
 _kits = {}
 def kit(i):
@@ -60,7 +87,7 @@ def sit(y=0, z=470, lean=0, feet=-440, wide=-150, **k): return {**dict(hy=y, hz=
 SUP = dict(hy=60, hz=505, pitch=-90, f=(-250, -330, 71), kp=(-.45, -.8, 1), neck=8)                       # on a flat bench
 STAND = dict(f=(-110, -66, 71), h=(-225, -110, 770), hp=(-.3, 1, 0))
 HANG = dict(hy=-82, f=(-80, 40, 560), kp=(-.1, -1, -.2), fp=35)
-FLOOR = dict(f=(-80, 640, 168), fp=62, kp=(-.1, 0, -1))                                                  # on the toes, face down
+FLOOR = dict(f=(-80, 640, 184), fp=62, kp=(-.1, 0, -1))                                                  # on the toes, face down
 LOOSE = dict(loose=8)                                                                                    # a handle that turns with the hand
 
 import poses_upper, poses_lower                                                                          # fill ALL

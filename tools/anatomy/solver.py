@@ -19,7 +19,7 @@ def two_bones(root, target, a, b, pole):
 CUT = -195
 REST = dict(hy=-82, hz=841, loose=90, pitch=0, roll=0, yaw=0, lum=0, chest=0, neck=0, twist=0, shrug=0, reach=0,
             h=(-225, -110, 770), hp=(-.3, 1, 0), ha=(0, -1, 0), curl=1, wrist=0,
-            f=(-92, -66, 71), fp=0, align=0, out=8, kp=(-.12, -1, 0))
+            f=(-92, -66, 71), fp=0, tp=0, align=0, out=8, kp=(-.12, -1, 0))
 GRIP = J["grip"]                          # the middle of a bar in the closed hand
 FIST = (55, 89, 24)                       # how far each finger joint closes around a bar
 THUMB = (-63, -24, 103, 47)
@@ -69,7 +69,7 @@ def solve(p):
         target, pole, axis = vec("h"), unit(vec("hp")), unit(vec("ha"))
         # The shoulder blade follows an arm that is raised above the horizontal.
         sc = Pc + Rc @ (J["clavicle"] - J["chest"]); sh = Pc + Rc @ (J["shoulder"] - J["chest"])
-        up = (Rc.T @ unit(target - sh))[2]; lift = 26 * np.clip((up + .15) / 1.1, 0, 1) + p["shrug"]
+        up = (Rc.T @ unit(target - sh))[2]; lift = p["blade"] if "blade" in p else 26 * np.clip((up + .15) / 1.1, 0, 1) + p["shrug"]
         Rcl = Rc @ rot((0, 1, 0), lift) @ rot((0, 0, 1), p["reach"])
         shoulder = sc + Rcl @ (J["shoulder"] - J["clavicle"])
         la, lb = np.linalg.norm(J["elbow"] - J["shoulder"]), np.linalg.norm(J["wrist"] - J["elbow"])
@@ -113,13 +113,13 @@ def solve(p):
         Rs = turn(J["ankle"] - J["knee"], np.cross(unit(t0), b0), sd, np.cross(t, f))
         out["thigh"] = (Rt, hj); out["shin"] = (Rs, knee); out["hipHalf"] = (halfway(Rp, Rt), hj); out["kneeHalf"] = (halfway(Rt, Rs), knee)
         Rft = rot((0, 0, 1), -p["out"]) @ rot((1, 0, 0), fp) if not p["align"] else Rs @ rot((1, 0, 0), fp)
-        out["foot"] = (Rft, an)
+        out["foot"] = (Rft, an); out["toes"] = (Rft @ rot((1, 0, 0), -get("tp")), an + Rft @ (J["ball"] - J["ankle"]))      # tp: how far the toes bend up
         for b_, (r, q) in out.items(): R[b_ + s], P[b_ + s] = m @ r @ m, m @ q
     return R, P, grips
 
 def pack(R, P): return np.stack([R[b] for b in BONES]), np.stack([P[b] for b in BONES])
 REST_JOINT = {"pelvis": "pelvis", "lumbar": "lumbar", "chest": "chest", "head": "head", "clavicle": "clavicle", "shoulderHalf": "shoulder", "upperArm": "shoulder", "elbowHalf": "elbow", **{b: "elbow" for b in FORE},
-              "hand": "wrist", **{b: b for b in ("finger1", "finger2", "finger3", "thumb1", "thumb2")}, "hipHalf": "hip", "thigh": "hip", "kneeHalf": "knee", "shin": "knee", "foot": "ankle"}
+              "hand": "wrist", **{b: b for b in ("finger1", "finger2", "finger3", "thumb1", "thumb2")}, "hipHalf": "hip", "thigh": "hip", "kneeHalf": "knee", "shin": "knee", "foot": "ankle", "toes": "ball"}
 def bind():
     out = []
     for b in BONES:
