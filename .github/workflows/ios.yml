@@ -137,7 +137,8 @@ jobs:
                   if name[:2].isdigit(): os.rename(a["exportedFileName"], name.split("_")[0] + ".png")
           PY
           rm -f manifest.json
-          [ ! -f ../film.mp4 ] || mv ../film.mp4 film.mp4
+          # GitHub takes files up to 100 MB: put the parts together with cat.
+          [ ! -f ../film.mp4 ] || split -b 90m ../film.mp4 film.mp4.
           # The watch app, with fixed values in place of sensors.
           [ "${{ strategy.job-index }}" != 0 ] || (
             set -e
