@@ -13,6 +13,10 @@ def side_grips(k, y, z, x=262, back=90, down=60):
     """Two handles beside the seat."""
     m = k.fixed
     for s in (-1, 1): m.rod("steel", (s * x, y - 70, z), (s * x, y + back, z), 12, 2, 20); k.handle(m, (s * x, y, z), Y, 58, 15, 6); m.beam("frame", (s * x, y + back - 10, z + 14), (s * x, y + back - 10, down), 40, 40, 6, Y)
+def grips_at(k, g, d, foot):
+    """A handle along d on both sides, on a tube that comes up from `foot`."""
+    m = k.fixed; d = unit(np.array(d, float))
+    for s in (-1, 1): q = np.array(g, float) * [-s, 1, 1]; k.handle(m, q, d, 60, 15, 8); m.tube("steel", [q - d * 74, q - d * 110, np.array(foot, float) * [-s, 1, 1]], 14, 30, 18)
 def sole(m, f, fp, size=(150, 300, 26), ahead=45, look="rubber"):
     """A plate under the sole of a foot whose ankle is at f."""
     T = Rx(fp); m.box(look, np.array(f, float) + T @ V(0, -ahead, -71 - size[2] / 2), size, 6, T)
@@ -27,7 +31,7 @@ def chair(k, hip, lean, y_front=-330, rails=300):
 def sled_press(S, f, low=False):
     def f_(k):
         chair(k, (0, 430), 50); m = k.fixed; n, u = V(0, -1, 1) / 2 ** .5, V(0, 1, 1) / 2 ** .5; f0 = np.array(f, float) * [0, 1, 1]; T = np.stack([X, u, n], 1)
-        if low: f0 = f0 + u * 70 - n * 71
+        if low: f0 = f0 + u * 150 - n * 71
         c = f0 + n * 89 + u * 50; a = k.part("sled", c, lambda q: (c + S.way * q.t, np.eye(3)))
         a.box("frame", c, (640, 400, 34), 8, T); a.box("rubber", c - n * 20, (600, 372, 8), 3, T); [a.beam("frame", c + n * 50 + u * q - X * 385, c + n * 50 + u * q + X * 385, 60, 54, 8, u) for q in (-120, 120)]
         x = 400; o = lambda s, q: V(s * x, 0, 0) + c + n * q
@@ -35,7 +39,7 @@ def sled_press(S, f, low=False):
             a.beam("frame", o(s, 50) - u * 165, o(s, 50) + u * 165, 76, 70, 9, n); a.box("frame", o(s, 0), (84, 86, 250), 10, T); a.rod("steel", o(s, 50) + X * s * 30, o(s, 50) + X * s * 42, 40, 3, 30); a.rod("steel", o(s, 50) + X * s * 40, o(s, 50) + X * s * 250, 24.5, 3, 28); k.sleeve("sled", o(s, 50) + X * s * 44, X * s, room=195)
             lo, hi = o(s, -560), o(s, 560); m.rod("steel", lo, hi, 24, 3, 26); m.rod("frame", lo - n * 30, lo + n * 10, 46, 5, 30); m.rod("frame", hi - n * 10, hi + n * 30, 46, 5, 30)
             m.beam("frame", (s * x, lo[1], 36), lo, 62, 70, 9, Y); m.beam("frame", (s * x, hi[1], 36), hi, 62, 70, 9, Y); m.beam("frame", (s * x, lo[1] + 60, 36), (s * x, hi[1] - 60, 36), 70, 60, 9); k.foot(m, (s * x, lo[1] + 30), (s * x, hi[1] - 30)); m.beam("frame", (s * x, 40, 36), (s * 290, 40, 36), 56, 50, 8)
-        m.beam("frame", (-x, hi[1], 36), (x, hi[1], 36), 66, 58, 9); m.beam("frame", (-x, hi[1], hi[2] - 40), (x, hi[1], hi[2] - 40), 60, 60, 9); m.beam("frame", (-x, 40, 36), (x, 40, 36), 60, 52, 8); side_grips(k, -20, 330, 290)
+        m.beam("frame", (-x, hi[1], 36), (x, hi[1], 36), 66, 58, 9); m.beam("frame", (-x, hi[1], hi[2] - 40), (x, hi[1], hi[2] - 40), 60, 60, 9); m.beam("frame", (-x, 40, 36), (x, 40, 36), 60, 52, 8); grips_at(k, (-290, 90, 400), (0, -.77, .64), (-290, 40, 60))
     return f_
 def hack(S, p):
     def f(k):
@@ -85,7 +89,6 @@ def thrust(h):
         k.pad(m, (0, P[1] + 130, P[2] - 38), (560, 290, 76), side=-1); m.beam("frame", (0, P[1] + 130, 40), (0, P[1] + 130, P[2] - 90), 90, 90, 10, Y)
         for s in (-1, 1): m.beam("frame", (s * x, P[1], 40), (s * x, P[1], P[2] + 10), 62, 84, 9, Y); m.beam("frame", (s * x, -760, 36), (s * x, P[1] + 300, 36), 72, 62, 9); k.foot(m, (s * x, -730), (s * x, P[1] + 270))
         for y in (P[1] + 130, P[1] + 270): m.beam("frame", (-x, y, 36), (x, y, 36), 64, 56, 9)
-        m.box("frame", (0, -640, 24), (760, 300, 30), 6); m.box("rubber", (0, -500, 3), (560, 260, 6), 2)
         a = k.hinged("arms", h); d = unit(r - P); L = np.linalg.norm(r - P); n = np.cross(d, X); n = n if n[2] > 0 else -n
         for s in (-1, 1):
             o = lambda q, w=0, e=0: P + X * s * (x + e) + d * q + n * w; m.rod("frame", o(0, 0, -36), o(0, 0, 36), 50, 5, 34); a.rod("steel", o(0, 0, 30), o(0, 0, 62), 24, 3, 28); a.rod("frame", o(0, 0, 40), o(0, 0, 84), 50, 5, 34); a.tube("frame", [o(0, 0, 62), o(L * .5, 30, 62), o(L, 0, 62), o(L + 130, 0, 62)], 23, 90, 22)
@@ -150,7 +153,7 @@ def seated_calf(ball):
 HOLD = V(-120, -60, 130)
 def knee_top(p):
     from motions import body_point
-    q, R = body_point(p, "thighR", J["hip"] + (J["knee"] - J["hip"]) * .87); return (q + R @ V(0, -1, 0) * 104) * [0, 1, 1]
+    q, R = body_point(p, "thighR", J["hip"] + (J["knee"] - J["hip"]) * .8); return (q + R @ V(0, -1, 0) * 122) * [0, 1, 1]
 def angle(q): v = q - LEVER; return np.degrees(np.arctan2(v[2], v[1]))
 def on_lever(p, t):
     q = knee_top(p); R = Rx(angle(q)); h = LEVER + R @ V(-120, seat_length() + HOLD[1], HOLD[2]); p["h"] = h; p.pop("hL", None)
@@ -159,7 +162,7 @@ def seat_length():
     if not _len:
         _len.append(0.0); _len[0] = np.linalg.norm(knee_top(moment("seated-calf-raise").p) - LEVER)
     return _len[0]
-def wall(): return lambda k: (k.fixed.box("frame", (0, 168, 900), (900, 30, 1800), 8), k.fixed.box("plastic", (0, 168, 40), (906, 36, 80), 4))
+def wall(): return lambda k: (k.fixed.box("frame", (0, 182, 900), (900, 30, 1800), 8), k.fixed.box("plastic", (0, 182, 40), (906, 36, 80), 4))
 
 # --- steps and weights
 def plyo_box():
@@ -180,7 +183,7 @@ def both_hands(rest, half, more):
     def f(p, t):
         from motions import body_point
         o, R = body_point(p, "chest", J["chest"]); R = R @ rot(Z, p["twist"] * (more - 1)); q = o + R @ (rest - J["chest"]); x = R @ X
-        p["h"], p["hL"], p["ha"], p["haL"] = q - x * half, q + x * half, x, -x; p["hpL"] = R @ V(1, .3, -.4); p["hp"] = R @ V(-1, .3, -.4)
+        p["h"], p["hL"], p["ha"], p["haL"] = q - x * half, q + x * half, R @ Z, R @ Z; p["hpL"] = R @ V(1, .3, -.4); p["hp"] = R @ V(-1, .3, -.4)
     return f
 def wheel():
     def f(k):
@@ -197,7 +200,7 @@ def crunch(h, grip):
     def f(k):
         seated(lean=2, lift=wound(h, 260), feed=False, back=430)(k); m = k.fixed; P = h.pivot; posts(k, h); a = k.hinged("arms", h); g = np.array(grip, float); x = 372; c = moment("ab-crunch-machine"); a.rod("steel", P - X * (x + 30), P - X * (x - 40), 22, 3, 28); a.rod("steel", P + X * (x - 40), P + X * (x + 30), 22, 3, 28); k.cam(a, P + X * (x + 34), X, 100, 22)
         q = c.P["chest"] + c.R["chest"] @ (V(0, -272, 1215) - J["chest"])
-        for s in (-1, 1): o = lambda w, y, z: V(s * w, y, z); a.rod("frame", P + X * s * (x - 22), P + X * s * (x + 22), 48, 5, 34); a.tube("frame", [P + X * s * x, o(x, P[1], g[2] - 120), o(x, g[1] - 40, g[2] + 92), o(abs(g[0]), g[1], g[2] + 92), o(abs(g[0]), g[1], g[2] + 60)], 21, 70, 22); k.handle(a, g * [-s, 1, 1], Z, 62, 15.5, 8); a.tube("frame", [o(x, P[1], q[2] - 60), o(x, q[1], q[2]), o(190, q[1], q[2])], 17, 60, 20)
+        for s in (-1, 1): o = lambda w, y, z: V(s * w, y, z); a.rod("frame", P + X * s * (x - 22), P + X * s * (x + 22), 48, 5, 34); a.tube("frame", [P + X * s * x, o(x, P[1], g[2] - 120), o(x, g[1], g[2]), o(x - 70, g[1], g[2])], 21, 60, 22); k.handle(a, g * [-s, 1, 1], X, 66, 15.5, 20); a.tube("frame", [o(x, P[1], q[2] - 60), o(x, q[1], q[2]), o(190, q[1], q[2])], 17, 60, 20)
         k.roller(a, q - X * 185, q + X * 185, 46)
     return f
 def posts(k, h, w=W):
@@ -228,7 +231,7 @@ def four_bar(phi, r=230, L=600, D=1120):
 def pedal(phi): c, b = four_bar(phi); u = (c - b) / np.linalg.norm(c - b); return b + u * 480, np.degrees(np.arctan2(u[2], u[1])), unit(b - SWING)
 def stride(p, t):
     for side, k in (("", 0), ("L", 1)):
-        q, deg, d = pedal(np.pi * (1 - t + k)); R = Rx(deg); s = -1 if k == 0 else 1; x = s * 110; p["f" + side] = V(x, q[1], q[2]) + R @ V(0, 25, 42 + 71); p["fp" + side] = deg; h = SWING - d * 330; p["h" + side] = V(s * 262, h[1], h[2]); e = -d; p["ha" + side] = e
+        q, deg, d = pedal(np.pi * (1 - t + k)); R = Rx(deg); s = -1 if k == 0 else 1; x = s * 110; p["f" + side] = V(x, q[1], q[2]) + R @ V(0, 25, 42 + 71); p["fp" + side] = deg; h = SWING - d * 330 + np.cross(X, d) * 110; p["h" + side] = V(s * 262, h[1], h[2]); p["ha" + side] = -d
 def elliptical():
     def f(k):
         m = k.fixed; m.beam("frame", (0, -760, 40), (0, 900, 40), 90, 70, 10); [(m.beam("frame", (-300, y, 36), (300, y, 36), 76, 60, 9), k.foot(m, (-280, y), (280, y))) for y in (-740, 880)]; m.beam("frame", (0, -600, 40), (0, -600, 1290), 90, 80, 10, Y); m.box("frame", (0, -590, 1380), (300, 46, 210), 14, Rx(-25)); m.box("plastic", (0, -566, 1390), (260, 6, 160), 3, Rx(-25)); m.beam("frame", (0, -600, 1270), (0, -600, 1330), 60, 50, 8, Y)
@@ -236,7 +239,7 @@ def elliptical():
         for s, n, j in ((-1, "R", 0), (1, "L", 1)):
             ph = lambda c, j=j: np.pi * (1 - c.t + j); a = k.part("crank" + n, CRANK, lambda c, j=j: (CRANK, Rx(np.degrees(ph(c, j))))); o = CRANK; a.beam("frame", o + X * s * 76, o + X * s * 76 + Y * 230, 30, 62, 8, Z); a.rod("steel", o + X * s * 50, o + X * s * 94, 26, 3, 26); a.rod("steel", o + X * s * 70 + Y * 230, o + X * s * 200 + Y * 230, 15, 2, 22)
             bar = k.part("bar" + n, (0, 0, 0), lambda c, j=j: (four_bar(ph(c, j))[1], Rx(pedal(ph(c, j))[1]))); x = s * 190; bar.beam("frame", (x, 0, 0), (x, 1120, 0), 50, 44, 8, Z); [bar.rod("frame", (x - 34, y, 0), (x + 34, y, 0), 34, 4, 28) for y in (0, 1120)]; bar.box("frame", (s * 112, 480, 18), (176, 380, 22), 6); bar.box("rubber", (s * 112, 480, 35), (160, 360, 14), 4); bar.box("rubber", (s * 112, 300, 52), (160, 14, 40), 4)
-            arm = k.part("arm" + n, SWING, lambda c, j=j: (SWING, Rx(np.degrees(np.arctan2(-pedal(ph(c, j))[2][1], -pedal(ph(c, j))[2][2])) * -1))); o = SWING + X * s * 262; arm.rod("frame", o - X * 36, o + X * 36, 46, 5, 34); arm.tube("frame", [o, o - Z * 560, o - Z * 600 - X * s * 40], 20, 30, 20); arm.rod("steel", o - Z * 600 - X * s * 90, o - Z * 600 + X * s * 10, 14, 2, 20); arm.tube("frame", [o, o + Z * 440], 17, 30, 20); k.handle(arm, o + Z * 330, Z, 100, 18, 0)
+            arm = k.part("arm" + n, SWING, lambda c, j=j: (SWING, Rx(np.degrees(np.arctan2(-pedal(ph(c, j))[2][1], -pedal(ph(c, j))[2][2])) * -1))); o = SWING + X * s * 262; arm.rod("frame", o - X * 36, o + X * 36, 46, 5, 34); arm.tube("frame", [o, o - Z * 560, o - Z * 600 - X * s * 40], 20, 30, 20); arm.rod("steel", o - Z * 600 - X * s * 90, o - Z * 600 + X * s * 10, 14, 2, 20); arm.tube("frame", [o, o + Z * 130, o + Z * 220 + Y * 110, o + Z * 430 + Y * 110], 17, 70, 20); k.handle(arm, o + Z * 330 + Y * 110, Z, 90, 18, 0)
     return f
 def rower():
     def f(k):

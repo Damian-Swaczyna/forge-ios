@@ -16,7 +16,7 @@ add("pec-fly-machine", {**A, "h": h0, "hp": (-.4, .8, -.4), "ha": UP}, dict(), M
 A = dict(STAND, f=(-120, -200, 71), fL=(120, 90, 71), fpL=0, pitch=12, neck=-8, hz=820); two = lambda z, y=-60: [station((s * 930, y, z), lambda c, n=n, s=s: strap(c, n, (s * 930, y, z)), 90 * s, name="station" + n) for n, s in S]
 add("cable-fly", {**A, **FREE, "h": (-600, -190, 1240), "hp": (-.4, .8, -.5), "ha": UP}, dict(h=(-60, -540, 1040), hp=(-1, .2, -.1)), d_handles(), *two(1720), yaw=28, pivot={"h": (-167, -185, 1320)})
 P = dict(pitch=78, neck=-22, ha=IN, hp=(-.7, .7, .1), curl=.08, wrist=-82, **FLOOR)
-add("push-up", {**P, "hy": -130, "hz": 420, "h": (-250, -640, 32)}, dict(hy=-130, hz=215, pitch=88), mat(w=760), yaw=75, pitch=10, down=True, then=[toes((-80, 590, 0))])
+add("push-up", {**P, "hy": -106, "hz": 420, "h": (-250, -640, 32)}, dict(hy=-161, hz=223, pitch=88), mat(w=760), yaw=75, pitch=10, down=True, then=[toes((-80, 590, 0))])
 D = dict(hy=-20, pitch=14, neck=-6, f=(-70, 330, 480), kp=(-.1, -1, -.6), fp=40, ha=FWD, hp=(-.25, 1, .1))
 add("chest-dip", {**D, "hz": 905, "h": (-275, -70, 880)}, dict(hz=650, pitch=28, hy=-20), M.dip_bars(), yaw=55, down=True)
 H = Slide((0, 0, -235)); add("assisted-dip", {**D, "hz": 905, "h": (-275, -70, 880), "f": (-100, 325, 500), "fp": 74, "kp": (0, -1, -.3)}, dict(hz=670, pitch=24, f=(-100, 325, 265)), M.assisted(H, 408, dips=True), yaw=52, down=True)

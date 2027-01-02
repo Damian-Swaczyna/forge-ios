@@ -45,12 +45,12 @@ class Context:
 # --- what depends on the rest of the body: functions for `then`, which change a pose p at the moment t
 def body_point(p, bone, rest):
     R, P, _ = solver.solve(p); j = J[solver.REST_JOINT[bone if bone in solver.REST_JOINT else bone[:-1]]]; return P[bone] + R[bone] @ (np.array(rest, float) - j), R[bone]
-def hands(bone, rest, ha=None, hp=None, y=None):
+def hands(bone, rest, ha=None, hp=None, y=None, left=None):
     """The hands stay at a place of the body (given for the standing figure). y: the body moves so that this place stays above a line on the floor."""
     def f(p, t):
         q, R = body_point(p, bone, rest)
         if y is not None: p["hy"] += y - q[1]; q = q + [0, y - q[1], 0]
-        p["h"] = q; p["hL"] = body_point(p, bone, np.array(rest, float) * [-1, 1, 1])[0]
+        p["h"] = q; p["hL"] = body_point(p, bone, np.array(rest, float) * [-1, 1, 1] if left is None else left)[0]
         for k, v in (("ha", ha), ("hp", hp)):
             if v is not None: p[k] = R @ np.array(v, float); p[k + "L"] = R @ (np.array(v, float) * [-1, 1, 1])
     return f
@@ -58,14 +58,14 @@ def pinned(bone, rest, at):
     """A place of the body stays where it is, such as the back on the edge of a bench."""
     def f(p, t): d = np.array(at, float) - body_point(p, bone, rest)[0]; p["hy"] += d[1]; p["hz"] += d[2]
     return f
-BALL, HEEL = V(0, -81, -71), V(0, 45, -71)
+BALL, HEEL = V(0, -81, -50), V(0, 45, -71)           # the joint of the toes stands 21 mm above the floor
 def on_toes(ball, fp, part=BALL):
     """Where the ankle is when the foot is turned by fp around the ball of the foot (or the heel)."""
     return np.array(ball, float) - rot(X, fp) @ part
 def toes(ball, side="", part=BALL, flat=0):
     def f(p, t):
-        fp = p.get("fp" + side, p["fp"]); p["f" + side] = on_toes(ball(t) if callable(ball) else ball, fp, part)
-        if part is BALL: p["tp" + side] = np.clip(fp - flat, 0, 62)
+        fp = p.get("fp" + side, p["fp"]); g = np.array(ball(t) if callable(ball) else ball, float); p["f" + side] = on_toes(g + rot(X, flat) @ Z * (21 if part is BALL else 0), fp, part)
+        if part is BALL: p["tp" + side] = np.clip(fp - flat, -25, 66)
     return f
 
 _kits = {}
