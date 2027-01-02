@@ -385,7 +385,7 @@ private struct EntryEditor: View {
                 Button("Usuń wpis", role: .destructive) {
                     dismiss()
                     if let deleted = NutritionStore(context: context).delete(entry) { onDeleted(deleted) }
-                }
+                }.foregroundStyle(Color.forgeDanger)
             }
             .forgeScreen()
             .navigationTitle(entry.name)

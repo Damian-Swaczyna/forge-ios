@@ -145,7 +145,7 @@ private struct LiftGoalCard: View {
         .alert("Cel w tym ćwiczeniu", isPresented: $asks) {
             TextField("Na przykład 80", text: $text).keyboardType(.decimalPad)
             Button("Zapisz") { if let value = NumberText.parse(text), value > 0, value <= 1000 { store.setLiftGoal(unit.toKg(value), for: slug, kind: kind) } }
-            if store.liftGoal(for: slug, kind: kind) != nil { Button("Usuń cel", role: .destructive) { store.setLiftGoal(nil, for: slug, kind: kind) } }
+            if store.liftGoal(for: slug, kind: kind) != nil { Button("Usuń cel", role: .destructive) { store.setLiftGoal(nil, for: slug, kind: kind) }.foregroundStyle(Color.forgeDanger) }
             Button("Anuluj", role: .cancel) {}
         } message: { Text(kind == .bodyweight ? "Ile \(unit.rawValue) dodatkowego ciężaru chcesz podnosić?" : "Ile \(unit.rawValue) chcesz podnosić w serii roboczej?") }
     }

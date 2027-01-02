@@ -307,7 +307,7 @@ struct ExerciseEditor: View {
                 Section("Zdjęcie") {
                     if let imageData, let image = UIImage(data: imageData) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 200).accessibilityLabel("Zdjęcie ćwiczenia")
-                        Button("Usuń zdjęcie", role: .destructive) { self.imageData = nil }
+                        Button("Usuń zdjęcie", role: .destructive) { self.imageData = nil }.foregroundStyle(Color.forgeDanger)
                     }
                     PhotosPicker("Wybierz zdjęcie", selection: $photo, matching: .images)
                 }

@@ -63,7 +63,7 @@ struct AppleHealthView: View {
                 LabeledContent("Dni z aktywnością", value: "\(Set(metrics.map(\.startDate)).count)")
                 LabeledContent("Pomiary ciała", value: "\(measurements.count)")
             } header: { Text("Wczytane dane") } footer: { if let note = health.shortcutNote { Text(note) } }
-            Section { Button("Odłącz Apple Zdrowie", role: .destructive) { confirmsDisconnect = true }.disabled(health.isSyncing) }
+            Section { Button("Odłącz Apple Zdrowie", role: .destructive) { confirmsDisconnect = true }.foregroundStyle(Color.forgeDanger).disabled(health.isSyncing) }
         }
     }
 
@@ -140,7 +140,7 @@ struct AppleHealthView: View {
                 }
             }
             Section {
-                Button("Odłącz Apple Zdrowie", role: .destructive) { confirmsDisconnect = true }.disabled(health.isSyncing)
+                Button("Odłącz Apple Zdrowie", role: .destructive) { confirmsDisconnect = true }.foregroundStyle(Color.forgeDanger).disabled(health.isSyncing)
             } footer: { Text("Samą zgodę na odczyt zmienisz w aplikacji Zdrowie, w sekcji Aplikacje.") }
         }
     }

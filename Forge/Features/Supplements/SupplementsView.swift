@@ -150,7 +150,7 @@ struct SupplementEditor: View {
                     Button("Usuń suplement", role: .destructive) {
                         supplement.isArchived = true
                         finish()
-                    }
+                    }.foregroundStyle(Color.forgeDanger)
                 }
             }
             .forgeScreen()

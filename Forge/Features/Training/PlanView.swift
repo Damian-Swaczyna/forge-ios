@@ -255,7 +255,7 @@ private struct PlanDayEditor: View {
                     ForEach(day.orderedItems) { item in PlanItemCard(item: item, onMove: { move(item, by: $0) }) { remove(item) } }
                     Button { isPicking = true } label: { Label("Dodaj ćwiczenie", systemImage: "plus") }.buttonStyle(.forgePrimary)
                     Text("Gdy każda seria osiągnie górną granicę powtórzeń, FORGE zaproponuje większy ciężar.").font(.footnote).foregroundStyle(Color.forgeSecondary)
-                    Button("Usuń dzień", role: .destructive) { confirmsDelete = true }
+                    Button("Usuń dzień", role: .destructive) { confirmsDelete = true }.foregroundStyle(Color.forgeDanger)
                         .foregroundStyle(Color.forgeDanger).frame(maxWidth: .infinity, minHeight: 44)
                         .confirmationDialog("Usunąć ten dzień planu?", isPresented: $confirmsDelete, titleVisibility: .visible) {
                             Button("Usuń", role: .destructive) {

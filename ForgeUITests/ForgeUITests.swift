@@ -1566,6 +1566,8 @@ final class ForgeUITests: XCTestCase {
         shot("220-import")
         let join = app.buttons["joinDrafts"]
         reach(join, app)
+        // A tap on a list that still glides only stops it.
+        sleep(1)
         shot("221-import-twin")
         join.tap()
         XCTAssertTrue(app.buttons["confirmJoin"].waitForExistence(timeout: 5))

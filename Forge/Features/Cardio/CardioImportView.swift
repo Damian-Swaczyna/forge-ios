@@ -183,10 +183,10 @@ private struct CardioDraftSection: View {
             }
             if let twin {
                 warning(twin.likeness == .same ? "Wygląda na tę samą aktywność co wcześniejszy zrzut." : "Może to ta sama aktywność co wcześniejszy zrzut.")
-                Button("Wybierz, co połączyć…") { onJoin(twin.draft) }.accessibilityIdentifier("joinDrafts")
+                Button("Wybierz, co połączyć…") { onJoin(twin.draft) }.foregroundStyle(Color.forgeAccentText).accessibilityIdentifier("joinDrafts")
             }
             if twin != nil || saved != nil { Toggle("To osobna aktywność, dodaj ją", isOn: $isAllowed).tint(Color.forgeAccent).accessibilityIdentifier("allowDuplicate") }
-            if let onRemove { Button("Usuń z importu", role: .destructive, action: onRemove).accessibilityIdentifier("removeDraft") }
+            if let onRemove { Button("Usuń z importu", role: .destructive, action: onRemove).foregroundStyle(Color.forgeDanger).accessibilityIdentifier("removeDraft") }
         } header: { Text(title) } footer: {
             if picture != nil || draft.exerciseID != nil || draft.seconds != nil, let problem = draft.problem(now: .now) { Text(problem.text) }
         }

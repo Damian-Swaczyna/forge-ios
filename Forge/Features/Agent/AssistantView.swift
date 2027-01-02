@@ -257,7 +257,7 @@ struct AgentPreferencesView: View {
                 }
                 .onDelete { offsets in agent.forget(Set(offsets.map { answers[$0].id })) }
                 if answers.isEmpty { Text("Brak").foregroundStyle(Color.forgeSecondary) }
-                if !settings.values.decisions.isEmpty { Button("Usuń całą historię wskazówek", role: .destructive) { confirmsClear = true } }
+                if !settings.values.decisions.isEmpty { Button("Usuń całą historię wskazówek", role: .destructive) { confirmsClear = true }.foregroundStyle(Color.forgeDanger) }
             } header: { Text("Twoje decyzje") } footer: { Text("Przesuń w lewo, aby usunąć. Po usunięciu odrzucona wskazówka może wrócić.") }
         }
         .forgeScreen()
