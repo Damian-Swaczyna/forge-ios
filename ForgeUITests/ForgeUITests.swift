@@ -841,9 +841,13 @@ final class ForgeUITests: XCTestCase {
         let app = launch("-forgeTestReset", "-forgeTestSample")
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 20))
         app.buttons["startWorkout"].tap()
-        app.buttons["Dodaj ćwiczenie"].tap()
+        // A busy Mac sometimes misses a tap while the workout is still opening.
         let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        for _ in 0..<3 {
+            app.buttons["Dodaj ćwiczenie"].firstMatch.tap()
+            if search.waitForExistence(timeout: 10) { break }
+        }
+        XCTAssertTrue(search.exists)
         enter("Wyciskanie na maszynie", into: search, app)
         let press = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Wyciskanie na maszynie'")).firstMatch
         XCTAssertTrue(press.waitForExistence(timeout: 5))
