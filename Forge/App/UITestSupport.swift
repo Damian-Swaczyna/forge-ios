@@ -13,6 +13,7 @@ import ForgeCore
 ///   -forgeTestGoal       set the weekly goal so that the next workout reaches it
 ///   -forgeTestLock       a stand-in for Face ID: refuses every first try, accepts the second
 ///   -forgeTestMore       a lift that stands still, a second machine and two friends in the crew
+///   -forgeTestHeavy      one more workout with the big barbell lifts
 ///   -forgeTestLighter    a lighter week that has just started
 ///   -forgeTestCamera     a grey picture instead of the camera; a tap on it reads a code
 ///   -forgeTestImport     a Strong file instead of the file picker
@@ -53,6 +54,7 @@ enum UITestSupport {
                 $0.theme = arguments.contains("-forgeTestLight") ? .light : .dark
             }
             if arguments.contains("-forgeTestLighter") { settings.update { $0.lighterWeek = .now } }
+            if arguments.contains("-forgeTestHeavy") { try addHeavy(container.mainContext) }
             if arguments.contains("-forgeTestMore") { try addMore(container.mainContext, settings) }
             services.workouts.rebuildHistory()
         }
@@ -106,6 +108,23 @@ enum UITestSupport {
     2026-03-05 18:00:00,"Pull",48m,"Lat Pulldown (Cable)",2,50,9,0,0,"","",
     2026-03-09 17:45:00,"Nogi",61m,"Leg Press",1,120,10,0,0,"","",
     """ : nil
+
+    static func addHeavy(_ context: ModelContext) throws {
+        let workout = Workout(name: "Sztanga", startedAt: .now.addingTimeInterval(-9000))
+        context.insert(workout)
+        workout.endedAt = .now.addingTimeInterval(-6000)
+        let exercises = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Exercise>()).map { ($0.slug, $0) })
+        for (order, line) in [("barbell-bench-press", 80.0), ("back-squat", 100), ("deadlift", 140)].enumerated() {
+            guard let exercise = exercises[line.0] else { continue }
+            let item = WorkoutExercise(exercise: exercise, order: order, restSeconds: 120)
+            context.insert(item)
+            item.workout = workout
+            let set = WorkoutSet(order: 0, weightKg: line.1, reps: 6)
+            context.insert(set)
+            (set.item, set.isCompleted) = (item, true)
+        }
+        try context.save()
+    }
 
     /// Bench press that stands still with short rests, a second leg extension, and two friends.
     static func addMore(_ context: ModelContext, _ settings: AppSettings) throws {

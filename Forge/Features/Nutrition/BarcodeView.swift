@@ -66,6 +66,7 @@ struct BarcodeView: View {
         .navigationTitle("Kod kreskowy")
         .navigationBarTitleDisplayMode(.inline)
         .task { await prepareCamera() }
+        .touch(.warning, trigger: hasProblem) { hasProblem }
         .onChange(of: status) { if status == .ready { didRead = false } }
         .task(id: status) {
             guard case .looking(let code) = status else { return }
@@ -73,6 +74,12 @@ struct BarcodeView: View {
         }
     }
 
+    private var hasProblem: Bool {
+        switch status {
+        case .notFound, .failed: true
+        default: false
+        }
+    }
     @ViewBuilder private var result: some View {
         switch status {
         case .ready: EmptyView()

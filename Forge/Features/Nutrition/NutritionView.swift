@@ -114,6 +114,8 @@ private struct DayNutrition: View {
     /// The sums from before the last meal, while the sheet for adding food closes.
     @State private var held: Macros?
     @State private var change = 0
+    /// Counts the meals that were just saved.
+    @State private var saved = 0
     @State private var light = 0
     @State private var proteinLight = 0
     @State private var kcalLight = 0
@@ -131,7 +133,7 @@ private struct DayNutrition: View {
         self.adding = adding
         self.onCopied = onCopied
         self.onDeleted = onDeleted
-        _meals = Query(filter: #Predicate { $0.dayKey == dayKey }, sort: \.order)
+        _meals = Query(filter: #Predicate { $0.dayKey == dayKey }, sort: \.order, animation: Motion.change)
     }
 
     var body: some View {
@@ -171,8 +173,10 @@ private struct DayNutrition: View {
             if let note = gapNote { Label(note, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Color.forgeWarning) }
         }
         .forgeCard()
+        .touch(.success, trigger: saved)
         .onChange(of: sum) { old, new in
             change += 1
+            if new.kcal > old.kcal { saved += 1 }
             let id = change
             guard effects.isOn, new.kcal > old.kcal || new.protein > old.protein else {
                 held = nil

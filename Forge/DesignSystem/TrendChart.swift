@@ -59,6 +59,7 @@ struct TrendChart: View {
                     }
                 }
                 .font(.forgeNumber).monospacedDigit().lightPop(landed, scale: 1.18, anchor: .leading)
+                if let earlier = earlier(before) { Text("poprzednio \(format(earlier))").font(.forgeLabel).monospacedDigit().foregroundStyle(Color.forgeSecondary).lineLimit(1).minimumScaleFactor(0.7) }
                 Spacer()
                 Text((selected ?? points.last)?.date.formatted(.dateTime.day().month().year()) ?? "")
                     .font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
@@ -130,6 +131,13 @@ struct TrendChart: View {
                 landed += 1
             }
         }
+    }
+
+    /// The value of the dashed line under the finger.
+    private func earlier(_ before: [Sample]) -> Double? {
+        guard let selected, let curve = MonotoneCurve(before.map { (x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) }) else { return nil }
+        let x = selected.date.timeIntervalSinceReferenceDate
+        return curve.range.contains(x) ? curve.value(at: x) : nil
     }
 
     private func legend(hasPrevious: Bool, hasRecords: Bool) -> some View {
@@ -231,6 +239,8 @@ struct BarSeriesChart: View {
     let format: (Double) -> String
     var height: CGFloat = 160
     @State private var selectedDate: Date?
+    @State private var isGrown = false
+    private let effects = LightEffects()
 
     /// The present day or week stands out, and so does a touched one.
     private func tone(_ bar: Bar) -> AnyShapeStyle {
@@ -266,7 +276,11 @@ struct BarSeriesChart: View {
                     AxisValueLabel().foregroundStyle(Color.forgeSecondary)
                 }
             }
+            // The scale stands still while the bars come up, so a value is never shown wrong.
+            .chartPlotStyle { plot in plot.mask(alignment: .bottom) { Rectangle().scaleEffect(y: isGrown || !effects.isOn ? 1 : 0, anchor: .bottom).padding(-8) } }
             .frame(height: height)
+            .animation(effects.isOn ? Motion.chart : nil, value: bars)
+            .onScrollVisibilityChange(threshold: 0.4) { isVisible in if isVisible, !isGrown { withAnimation(effects.isOn ? Motion.refill : nil) { isGrown = true } } }
         }
     }
 }

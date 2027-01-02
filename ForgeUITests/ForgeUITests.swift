@@ -884,6 +884,31 @@ final class ForgeUITests: XCTestCase {
         }
     }
 
+    /// One exercise of each kind of equipment with its last weight. Only run by name, to look at the movements.
+    func testKeyExercises() {
+        let films = ProcessInfo.processInfo.environment["FILM"] != nil
+        let app = launch("-forgeTestReset", "-forgeTestSample", "-forgeTestHeavy")
+        app.tabBars.buttons["Trening"].tap()
+        reach(app.buttons["Ćwiczenia"].firstMatch, app)
+        app.buttons["Ćwiczenia"].firstMatch.tap()
+        for (n, name) in ["Przysiad ze sztangą", "Martwy ciąg", "Wyciskanie sztangi leżąc", "Wyciskanie hantli nad głowę", "Ściąganie drążka do klatki", "Wypychanie nogami na suwnicy", "Podciąganie nachwytem"].enumerated() {
+            let search = app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 10))
+            if let old = search.value as? String, n > 0 {
+                search.tap()
+                search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+                search.typeText(name)
+            } else { enter(name, into: search, app) }
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            row.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["exerciseAnimation"].firstMatch.waitForExistence(timeout: 20))
+            sleep(films ? 9 : 2)
+            shot("14\(n)-key-exercise")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+    }
+
     /// The figure moves on the exercise page, stops when asked and turns when dragged.
     func testExerciseAnimation() {
         let app = launch("-forgeTestReset", "-forgeTestSample")
