@@ -1,6 +1,5 @@
 """Draws poses with the app's own files, to check them without a Mac. python3 preview.py <parts.pkl> <out.png> [ids...]"""
 import sys, pickle, numpy as np, numba as nb
-from PIL import Image, ImageDraw
 import parts, rig, solver
 
 @nb.njit(cache=True)
@@ -48,35 +47,3 @@ class Body:
         self.bind = solver.bind()
         self.i = np.argsort(-self.w, 1)[:, :4]; self.k = np.take_along_axis(self.w, self.i, 1); self.k /= self.k.sum(1)[:, None]
     def posed(self, R, P): return skin(self.v.astype(np.float64), self.n.astype(np.float64), self.i, self.k, R, P, self.bind)
-
-def cyl(a, b, r, n=12):
-    a, b = np.array(a, float), np.array(b, float); d = rig.unit(b - a); s = np.cross(d, [0, 0, 1] if abs(d[2]) < .9 else [1, 0, 0]); s = rig.unit(s); t = np.cross(d, s)
-    ring = [np.cos(k * 2 * np.pi / n) * s + np.sin(k * 2 * np.pi / n) * t for k in range(n)]
-    v = [a + r * q for q in ring] + [b + r * q for q in ring] + [a + r * q for q in ring] + [b + r * q for q in ring] + [a, b]; nn = ring * 2 + [-d] * n + [d] * n + [-d, d]; f = []
-    for k in range(n): q = (k + 1) % n; f += [(k, q, n + k), (q, n + q, n + k), (4 * n, 2 * n + q, 2 * n + k), (4 * n + 1, 3 * n + k, 3 * n + q)]
-    return np.array(v), np.array(nn), np.array(f)
-def box(c, size, rx):
-    R = solver.rot((1, 0, 0), rx); v, nn, f = [], [], []
-    for ax in range(3):
-        for s in (-1, 1):
-            n = np.zeros(3); n[ax] = s; u, w = np.eye(3)[(ax + 1) % 3], np.eye(3)[(ax + 2) % 3]; b = len(v)
-            for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)): v.append(R @ ((n + i * u + j * w) * np.array(size) / 2) + c); nn.append(R @ n)
-            f += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
-    return np.array(v), np.array(nn), np.array(f)
-
-COL = {"steel": .55, "dark": .16, "pad": .24}
-def draw(body, R, P, gear, lit, yaw, W=230, H=250, pitch=8, bounds=None):
-    v, n = body.posed(R, P); k = .25 + .75 * body.a; col = np.repeat(body.grey[:, None], 3, 1)
-    for m, t in lit.items(): q = body.muscle == m; col[q] = col[q] * (1 - t) + np.array([.78, .95, .21]) * t
-    V, N, F, C = [v], [n], [body.f], [col * k[:, None]]; base = len(v)
-    for g in gear:
-        a = cyl(g["a"], g["b"], g["r"]) if g["k"] == "cyl" else box(g["c"], g["s"], g["rx"])
-        V.append(a[0]); N.append(a[1]); F.append(a[2] + base); base += len(a[0]); C.append(np.full((len(a[0]), 3), COL[g["m"]]))
-    v, n, f, col = map(np.concatenate, (V, N, F, C)); cam = solver.rot((1, 0, 0), pitch) @ solver.rot((0, 0, 1), -yaw)
-    v, n = v @ cam.T, n @ cam.T
-    lo, hi = bounds if bounds is not None else (v.min(0), v.max(0)); s = min(W / (hi[0] - lo[0] + 60), H / (hi[2] - lo[2] + 60)); c = (lo + hi) / 2
-    p = np.stack([W / 2 + (v[:, 0] - c[0]) * s, H / 2 - (v[:, 2] - c[2]) * s, v[:, 1]], 1)
-    sh = .3 + .85 * np.clip(n @ rig.unit(np.array([-.5, -.7, .6])), 0, 1) + .25 * np.clip(n @ rig.unit(np.array([.7, -.3, .2])), 0, 1) + .12 * np.clip(-n[:, 1], 0, 1)
-    img, z = raster(p.astype(np.float64), np.clip(col * sh[:, None] * 1.35, 0, 1).astype(np.float64), f.astype(np.int64), W, H)
-    img[z > 1e8] = .06
-    return Image.fromarray((np.sqrt(np.clip(img, 0, 1)) * 255 * .95).astype(np.uint8)), (lo, hi)

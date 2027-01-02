@@ -38,10 +38,13 @@ powięzie, które w ciele zasłaniają prosty brzucha, prostownik grzbietu i mi�
 i liczy cieniowanie. `build_model.py` dodaje stawy i zapisuje `Anatomy3D.bin` (0,7 MB), a mięśnie parzyste zapisuje raz (aplikacja robi
 odbicie). Czyta go `AnatomyModel` w `ForgeCore`, a rysuje SceneKit.
 
-**Animacje ćwiczeń to ruch tej samej postaci, a nie filmy.** `rig.py` mówi, który staw porusza którym punktem siatki. `motions.py` opisuje
-pozycję początkową, końcową i sprzęt każdego z 55 ćwiczeń, a `solver.py` wylicza z tego ustawienie rąk i nóg. Wynik (`Motions.bin`, 0,2 MB)
-to 9 póz na ćwiczenie, między którymi aplikacja płynnie przechodzi. `sheet.py` rysuje pozy do sprawdzenia bez Maca. Ruch jest poglądowy:
-uproszczone maszyny i ustawienia nie zastępują trenera. Własne ćwiczenia nie mają animacji.
+**Animacje ćwiczeń to ruch tej samej postaci, a nie filmy.** `rig.py` mówi, który staw porusza którym punktem siatki. `poses_upper.py`
+i `poses_lower.py` opisują ruch i sprzęt każdego ze 115 ćwiczeń, a `solver.py` wylicza z tego ustawienie rąk i nóg. Maszyny są złożone
+ze sztywnych części (`kit.py`, `machines*.py`), które tylko się obracają i przesuwają. `check.py` mierzy chwyt, stawy i wnikanie ciała w sprzęt,
+`view.py` rysuje pozy bez Maca, a `build_model.py` zapisuje `Motions.bin` (13 póz na ćwiczenie) i `Equipment.bin` (166 części). Aplikacja czyta
+tylko ćwiczenie, które pokazuje. Talerze i stos zależą od serii z treningu, ale to obraz, a nie pomiar sił. Własne ćwiczenia nie mają animacji.
+
+**Ruch i wygląd mają jedno źródło.** Opis nazw, stanów, wibracji i przejść jest w [RUCH_I_KOMPONENTY.md](RUCH_I_KOMPONENTY.md).
 
 **Zalecenia to jawne reguły, a nie model AI.** `Coach` porównuje białko, sen, przerwy i ostatnie serie z celami. Każde zalecenie pokazuje
 swoje dane, a gdy ich brakuje, milczy. Skład ciała liczy się tylko z wpisanego pomiaru tkanki tłuszczowej, nigdy z samej masy.
