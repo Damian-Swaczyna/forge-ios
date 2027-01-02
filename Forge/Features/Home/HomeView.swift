@@ -131,7 +131,7 @@ private struct TodayCard: View {
                         Text("Trening trwa").font(.forgeLabel).foregroundStyle(Color.forgeAccentText)
                         Text(workout.name).font(.forgeScreen).lineLimit(2).minimumScaleFactor(0.7)
                         let sets = workout.orderedItems.flatMap(\.orderedSets)
-                        Text("\(sets.count(where: \.isCompleted)) z \(Plural.sets(sets.count))").font(.subheadline).monospacedDigit().foregroundStyle(Color.forgeSecondary)
+                        Text("\(sets.count(where: \.isCompleted)) z \(sets.count) serii").font(.subheadline).monospacedDigit().foregroundStyle(Color.forgeSecondary)
                     } else if let choice {
                         menu(choice, choices)
                         Text(choice.name).font(.forgeScreen).lineLimit(2).minimumScaleFactor(0.7).contentTransition(.opacity)
