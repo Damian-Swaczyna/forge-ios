@@ -109,7 +109,8 @@ struct WorkoutEditor: View {
         let items = workout.orderedItems, shown = shown, opened = opened
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(spacing: Space.m) {
+                // Not lazy: with two open exercises and the keyboard going away a lazy stack never finished its layout and the app froze.
+                VStack(spacing: Space.m) {
                     if !isRunning { names }
                     if !isRunning { TimeCard(workout: workout) } else if items.isEmpty { AppleWorkoutCard(workout: workout) }
 
