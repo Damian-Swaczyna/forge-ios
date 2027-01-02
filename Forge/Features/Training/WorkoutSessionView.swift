@@ -40,7 +40,9 @@ struct WorkoutSessionView: View {
                             Button("Zakończ") {
                                 hideKeyboard()
                                 store.parkTimer()
-                                if WorkoutStore.unticked(workout).isEmpty { confirmsFinish = true } else { asksAboutUnticked = true }
+                                // iOS can drop a question that it was just told to show. Asked again from the start, a second tap always works.
+                                (confirmsFinish, asksAboutUnticked) = (false, false)
+                                Task { if WorkoutStore.unticked(workout).isEmpty { confirmsFinish = true } else { asksAboutUnticked = true } }
                             }
                             .fontWeight(.semibold)
                             .disabled(!workout.hasCompletedSets && WorkoutStore.unticked(workout).isEmpty)
