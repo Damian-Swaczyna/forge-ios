@@ -869,14 +869,16 @@ final class ForgeUITests: XCTestCase {
             let shown = app.descendants(matching: .any)["shownLoad"].firstMatch
             XCTAssertTrue(shown.waitForExistence(timeout: 20))
             XCTAssertTrue(shown.label.contains("\(kg) kg × 12"), "The stage shows the set of the workout, not \(shown.label)")
-            app.descendants(matching: .any)["exerciseAnimation"].firstMatch.swipeUp(velocity: .slow)
-            sleep(films ? 10 : 2)
+            sleep(films ? 9 : 2)
             shot("130-load-\(kg)")
             if n == 1 {
                 let figure = app.descendants(matching: .any)["exerciseAnimation"].firstMatch
                 figure.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).press(forDuration: 0.05, thenDragTo: figure.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: 160, thenHoldForDuration: 0.1)
-                sleep(films ? 8 : 1)
+                sleep(films ? 9 : 1)
                 shot("131-load-turned")
+                app.buttons["Mięśnie"].firstMatch.tap()
+                sleep(films ? 4 : 1)
+                shot("132-load-muscles")
             }
             app.buttons["Zamknij"].firstMatch.tap()
         }
