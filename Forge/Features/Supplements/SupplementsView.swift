@@ -25,7 +25,7 @@ struct SupplementTick: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.success, trigger: isTaken) { _, new in new }
+        .touch(.success, trigger: isTaken) { isTaken }
         .accessibilityLabel("\(supplement.name), \(supplement.doseText)")
         .accessibilityValue(isTaken ? "wzięte" : "do wzięcia")
     }
@@ -102,9 +102,9 @@ private struct IntakeCalendar: View {
                     SupplementStore(context: context, notifications: notifications).toggle(supplement, on: day)
                 } label: {
                     Text("\(calendar.component(.day, from: day))").font(.footnote.weight(.medium)).monospacedDigit()
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(isOn ? Color.forgeOnAccent : Color.forgeSecondary)
-                        .background(isOn ? Color.forgeAccent : Color.forgeRaised, in: .rect(cornerRadius: 9))
+                        .background(isOn ? Color.forgeAccent : Color.forgeRaised, in: .rect(cornerRadius: Space.smallRadius))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(day.formatted(.dateTime.day().month(.wide)))

@@ -38,7 +38,7 @@ struct InsightRow: View {
             }
             .accessibilityElement(children: .combine)
             DisclosureGroup(isExpanded: Binding(get: { isOpen ?? (settings.values.agent.detail == .full) }, set: { isOpen = $0 })) { details } label: {
-                Text("Skąd to wiadomo").font(.footnote.weight(.medium)).frame(minHeight: 32)
+                Text("Skąd to wiadomo").font(.footnote.weight(.medium)).frame(minHeight: 44)
             }
             .tint(Color.forgeAccentText)
             if allowsAnswer, insight.suggestion != nil, !insight.kind.isGap { AnswerButtons(insight: insight) }

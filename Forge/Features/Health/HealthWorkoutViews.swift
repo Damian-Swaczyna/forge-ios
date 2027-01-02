@@ -281,7 +281,7 @@ struct AppleWorkoutCard: View {
             HStack {
                 Label(settings.values.recording.title, systemImage: "applewatch").font(.subheadline.weight(.semibold))
                 Spacer()
-                Button { showsHealth = true } label: { Image(systemName: "info.circle").frame(width: 44, height: 30).contentShape(Rectangle()) }
+                Button { showsHealth = true } label: { Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(Color.forgeSecondary).accessibilityLabel("Apple Zdrowie")
             }
             Label(status.title, systemImage: status.icon).font(.footnote).foregroundStyle(status == .detected ? Color.forgeAccentText : Color.forgeSecondary)

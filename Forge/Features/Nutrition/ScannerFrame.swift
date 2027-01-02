@@ -23,7 +23,9 @@ struct ScannerFrame: View {
                 }
                 ZStack {
                     if effects.isOn, !isFound { ScanLight() }
-                    ScannerCorners().stroke(isFound ? Color.stageAccent : .white, style: StrokeStyle(lineWidth: 4.5, lineCap: .round)).shadow(color: isFound ? .stageAccent : .clear, radius: 7)
+                    ScannerTicks().stroke(.white.opacity(isFound ? 0 : 0.35), lineWidth: 1.3)
+                    if isFound { RoundedRectangle(cornerRadius: 26).strokeBorder(Color.stageAccent.opacity(0.45), lineWidth: 1).padding(-7).transition(.opacity) }
+                    ScannerCorners().stroke(isFound ? Color.stageAccent : .white, style: StrokeStyle(lineWidth: 4, lineCap: .round)).shadow(color: isFound ? .stageAccent : .clear, radius: 7)
                     if isFound {
                         Image(systemName: "checkmark").font(.title.bold()).foregroundStyle(Color.forgeOnAccent)
                             .frame(width: 64, height: 64).background(Color.stageAccent, in: .circle)
@@ -35,7 +37,8 @@ struct ScannerFrame: View {
                 .offset(x: frame.minX, y: frame.minY)
                 Text(isFound ? "Mam kod" : "Umieść kod w ramce").font(.subheadline.weight(.semibold)).foregroundStyle(isFound ? Color.stageAccent : .white)
                     .padding(.horizontal, Space.l).frame(minHeight: 36).background(.black.opacity(0.6), in: .capsule)
-                    .frame(maxWidth: .infinity).padding(.top, Space.l)
+                    .contentTransition(.opacity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, Space.l)
             }
             .animation(effects.isOn ? .spring(duration: 0.4, bounce: 0.3) : nil, value: isFound)
             .onChange(of: isFound) { shown = isFound ? found.map { Self.around($0, in: geo.size) } ?? Self.resting(in: geo.size) : Self.resting(in: geo.size) }
@@ -71,6 +74,21 @@ private struct ScanLight: View {
         }
         .padding(.horizontal, Space.s)
         .clipped()
+    }
+}
+
+/// Fine lines along the upper and lower edge, the same scale as on the rings.
+private struct ScannerTicks: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let from = rect.minX + 52, to = rect.maxX - 52
+        guard to > from else { return path }
+        for (n, x) in stride(from: from, through: to, by: 7).enumerated() {
+            let length = n % 5 == 0 ? 8.0 : 5
+            path.move(to: CGPoint(x: x, y: rect.minY)); path.addLine(to: CGPoint(x: x, y: rect.minY + length))
+            path.move(to: CGPoint(x: x, y: rect.maxY)); path.addLine(to: CGPoint(x: x, y: rect.maxY - length))
+        }
+        return path
     }
 }
 

@@ -149,7 +149,7 @@ final class ForgeUITests: XCTestCase {
         shot("98-light-week")
 
         app.tabBars.buttons["Postępy"].tap()
-        app.buttons["Siła"].tap()
+        app.buttons["page-Siła"].tap()
         sleep(3)
         shot("98-light-chart")
 
@@ -163,12 +163,32 @@ final class ForgeUITests: XCTestCase {
         sleep(3)
         shot("98-light-food")
         app.tabBars.buttons["Profil"].tap()
-        let toggle = app.switches["lightEffects"]
-        for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
-        XCTAssertEqual(toggle.value as? String, "1", "The effects start switched on")
-        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "0")
+        let settings = app.descendants(matching: .any)["lightEffects"].firstMatch
+        for _ in 0..<5 where !(settings.exists && settings.isHittable) { app.swipeUp() }
+        settings.tap()
+        let off = app.segmentedControls.buttons["Wyłączone"], full = app.segmentedControls.buttons["Pełne"]
+        XCTAssertTrue(full.waitForExistence(timeout: 5))
+        XCTAssertTrue(full.isSelected, "The effects start switched on")
+        sleep(2)
+        shot("99-light-settings")
+        off.tap()
+        XCTAssertTrue(off.isSelected)
+        sleep(1)
         shot("99-light-switch")
+
+        // Without any light a set is ticked just the same.
+        app.tabBars.buttons["Start"].tap()
+        for _ in 0..<4 where !app.buttons["startWorkout"].isHittable { app.swipeDown() }
+        app.buttons["startWorkout"].tap()
+        app.buttons["Dodaj ćwiczenie"].firstMatch.tap()
+        let again = app.buttons.matching(NSPredicate(format: "label CONTAINS ' kg × '")).firstMatch
+        XCTAssertTrue(again.waitForExistence(timeout: 10))
+        again.tap()
+        app.buttons["addPicked"].tap()
+        XCTAssertTrue(app.buttons["Odhacz serię 1"].waitForExistence(timeout: 5))
+        app.buttons["Odhacz serię 1"].tap()
+        XCTAssertTrue(app.buttons["Seria 1 wykonana"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Odhacz serię 2"].exists, "The next set opens at once")
     }
 
     /// Cardio with time and distance, next to a machine, and exercises that have to show up at once.
@@ -337,7 +357,7 @@ final class ForgeUITests: XCTestCase {
         shot("111-change-map-body")
         app.navigationBars.buttons.firstMatch.tap()
 
-        app.segmentedControls.buttons["Siła"].tap()
+        app.buttons["page-Siła"].tap()
         XCTAssertTrue(app.buttons["partLevels"].firstMatch.waitForExistence(timeout: 10))
         shot("112-strength")
         app.buttons["partLevels"].firstMatch.tap()
@@ -346,7 +366,7 @@ final class ForgeUITests: XCTestCase {
         shot("113-levels")
         app.navigationBars.buttons.firstMatch.tap()
 
-        app.segmentedControls.buttons["Trening"].tap()
+        app.buttons["page-Trening"].tap()
         let crew = app.buttons["crew"].firstMatch
         for _ in 0..<4 where !(crew.exists && crew.isHittable) { app.swipeUp() }
         crew.tap()
@@ -439,7 +459,12 @@ final class ForgeUITests: XCTestCase {
         shot("125-plates")
         app.buttons["Zamknij"].firstMatch.tap()
 
+        // Only the exercise that is being done is open.
+        let folded = app.buttons.matching(NSPredicate(format: "identifier == 'openExercise' AND label BEGINSWITH 'Prostowanie'")).firstMatch
+        reach(folded, app)
+        folded.tap()
         let options = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opcje ćwiczenia Prostowanie'")).firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
         for _ in 0..<5 where !(options.exists && options.isHittable) { app.swipeUp(velocity: .slow) }
         options.tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Maszyna: '")).firstMatch.tap()
@@ -495,7 +520,8 @@ final class ForgeUITests: XCTestCase {
         row.tap()
         app.buttons["addPicked"].tap()
         for n in 0..<2 {
-            let reps = app.textFields.matching(identifier: "reps").element(boundBy: n)
+            // Only the next set is open.
+            let reps = app.textFields["reps"].firstMatch
             XCTAssertTrue(reps.waitForExistence(timeout: 5))
             enter("10", into: reps, app)
             app.buttons["Gotowe"].firstMatch.tap()
@@ -708,10 +734,10 @@ final class ForgeUITests: XCTestCase {
         app.tabBars.buttons["Postępy"].tap()
         sleep(1)
         shot("15-progress-body")
-        app.buttons["Siła"].tap()
+        app.buttons["page-Siła"].tap()
         sleep(1)
         shot("16-progress-strength")
-        app.segmentedControls.buttons["Trening"].tap()
+        app.buttons["page-Trening"].tap()
         sleep(1)
         shot("17-progress-training")
 
@@ -953,8 +979,8 @@ final class ForgeUITests: XCTestCase {
         for _ in 0..<3 where !composition.isHittable { app.swipeUp() }
         sleep(1)
         shot("75-composition")
-        for _ in 0..<3 where !app.segmentedControls.buttons["Trening"].isHittable { app.swipeDown() }
-        app.segmentedControls.buttons["Trening"].tap()
+        for _ in 0..<3 where !app.buttons["page-Trening"].isHittable { app.swipeDown() }
+        app.buttons["page-Trening"].tap()
         let statistics = app.buttons["Statystyki treningu"]
         for _ in 0..<4 where !statistics.isHittable { app.swipeUp() }
         statistics.tap()
@@ -1151,7 +1177,7 @@ final class ForgeUITests: XCTestCase {
         shot("46-health-session")
 
         app.tabBars.buttons["Postępy"].tap()
-        app.segmentedControls.buttons["Ruch"].tap()
+        app.buttons["page-Ruch"].tap()
         XCTAssertTrue(app.staticTexts["Kroki"].waitForExistence(timeout: 5))
         sleep(1)
         shot("47-health-activity")
@@ -1211,23 +1237,28 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(press.waitForExistence(timeout: 5))
         press.tap()
         app.buttons["addPicked"].tap()
-        let reps = app.textFields.matching(identifier: "reps")
+        let reps = app.textFields["reps"], sets = app.buttons.matching(identifier: "complete")
         XCTAssertTrue(reps.firstMatch.waitForExistence(timeout: 5))
-        for (n, value) in ["15", "14"].enumerated() {
-            reps.element(boundBy: n).tap()
-            reps.element(boundBy: n).typeText(value)
-        }
+        enter("15", into: reps.firstMatch, app)
+        app.buttons["Gotowe"].firstMatch.tap()
+        // A tap opens another set.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Seria 2: '")).firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Seria 1: '")).firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        enter("14", into: reps.firstMatch, app)
         app.buttons["Gotowe"].firstMatch.tap()
 
         app.buttons["Seria 1, opcje"].tap()
         app.buttons["Usuń serię"].tap()
         let undo = app.buttons["undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
-        XCTAssertEqual(reps.count, 2)
+        sleep(1)
+        XCTAssertEqual(sets.count, 2)
         shot("90-undo-set")
         undo.tap()
         XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(reps.count, 3)
+        sleep(1)
+        XCTAssertEqual(sets.count, 3)
         XCTAssertEqual(reps.firstMatch.value as? String, "15", "The same set must come back to the same place")
 
         app.buttons["Opcje ćwiczenia Wyciskanie na maszynie"].tap()

@@ -31,10 +31,10 @@ struct BarcodeView: View {
                 case .on:
                     picture
                         .overlay { ScannerFrame(found: place, isFound: didRead, reads: reads) }
-                        .overlay(alignment: .bottomTrailing) { torch }
+                        .overlay(alignment: .topTrailing) { torch }
                         .frame(height: 400)
                         .clipShape(.rect(cornerRadius: Space.radius))
-                        .overlay(RoundedRectangle(cornerRadius: Space.radius).strokeBorder(Color.forgeStroke))
+                        .overlay(RoundedRectangle(cornerRadius: Space.radius).strokeBorder(Color.forgeHairline))
                 case .denied:
                     EmptyCard(icon: "camera", title: "Aparat jest wyłączony", message: "Włącz go dla FORGE w Ustawieniach iPhone'a albo wpisz kod poniżej.")
                     Button("Otwórz Ustawienia") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.buttonStyle(.forgeSecondary)
@@ -45,12 +45,12 @@ struct BarcodeView: View {
                 VStack(alignment: .leading, spacing: Space.m) {
                     Text("Wpisz kod").font(.forgeTitle)
                     HStack {
-                        TextField("Cyfry spod kodu", text: $typed).keyboardType(.numberPad).font(.title3).monospacedDigit().accessibilityIdentifier("typedCode")
+                        TextField("Cyfry spod kodu", text: $typed).keyboardType(.numberPad).font(.forgeValue).monospacedDigit().padding(.horizontal, Space.m).frame(minHeight: 48).background(Color.forgeSunken, in: .rect(cornerRadius: Space.smallRadius)).accessibilityIdentifier("typedCode")
                         Button("Szukaj") {
                             hideKeyboard()
                             if let code = Barcode.normalized(typed) { look(code) }
                         }
-                        .fontWeight(.semibold)
+                        .fontWeight(.semibold).frame(minWidth: 64, minHeight: 48)
                         .disabled(Barcode.normalized(typed) == nil)
                     }
                     if typed.count >= 13, Barcode.normalized(typed) == nil {
@@ -123,9 +123,9 @@ struct BarcodeView: View {
         if hasTorch {
             Button { isLit.toggle() } label: {
                 Image(systemName: isLit ? "flashlight.on.fill" : "flashlight.off.fill").font(.headline).foregroundStyle(isLit ? Color.stageAccent : .white)
-                    .frame(width: 46, height: 46).background(.black.opacity(0.6), in: .circle)
+                    .frame(width: 46, height: 46).background(.black.opacity(0.6), in: .circle).overlay(Circle().strokeBorder(.white.opacity(0.14)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.forgeTile)
             .padding(Space.l)
             .accessibilityLabel(isLit ? "Wyłącz latarkę" : "Włącz latarkę")
         }

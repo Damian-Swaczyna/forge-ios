@@ -1,6 +1,6 @@
 name: iOS
 # Building takes a Mac runner for several minutes, so the app is only built when asked for: by hand or by a commit message with [ios].
-# [ipa] builds an unsigned Release .ipa for a real iPhone and puts it on the ci-ipa branch. Sideloadly signs it.
+# [ipa] builds an unsigned Release .ipa for a real iPhone and puts it on the ci-look-ipa branch. Sideloadly signs it.
 on:
   workflow_dispatch:
   push:
@@ -145,9 +145,9 @@ jobs:
               n=$((n + 1))
             done
           ) > ../watch.log 2>&1 || { echo "Watch screenshots failed"; tail -15 ../watch.log; }
-          git init -q -b ci-screenshots-${{ strategy.job-index }} && git add -A
+          git init -q -b ci-look-${{ strategy.job-index }} && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-screenshots-${{ strategy.job-index }}
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-look-${{ strategy.job-index }}
 
   ipa:
     if: contains(github.event.head_commit.message, '[ipa]')
@@ -181,6 +181,6 @@ jobs:
           rm -rf out/Payload/Forge.app/PlugIns
           codesign -f -s - --entitlements Config/Forge.entitlements out/Payload/Forge.app
           cd out && zip -qry FORGE-basic.ipa Payload && rm -rf Payload && ls -l
-          git init -q -b ci-ipa && git add -A
+          git init -q -b ci-look-ipa && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "FORGE.ipa of ${GITHUB_SHA}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-ipa
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-look-ipa

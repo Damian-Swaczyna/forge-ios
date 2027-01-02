@@ -9,12 +9,13 @@ struct ProgressScreen: View {
     }
     @State private var page = Page.body
     @State private var range = TimeRange.quarter
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 HeadlineCard()
-                Picker("Widok", selection: $page) { ForEach(Page.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+                PageTabs(pages: Page.allCases.map { ($0, $0.rawValue) }, selection: $page)
                 switch page {
                 case .body: BodyProgress(range: range)
                 case .strength: StrengthProgress(range: range)
@@ -26,6 +27,11 @@ struct ProgressScreen: View {
             .padding(Space.l)
         }
         .forgeScreen()
+        // The card of the last record on Start leads here.
+        .onChange(of: router.showsStrength, initial: true) {
+            guard router.showsStrength else { return }
+            (page, router.showsStrength) = (.strength, false)
+        }
         .navigationTitle("Postępy")
         .toolbar {
             Menu {
@@ -107,7 +113,7 @@ private struct BodyProgress: View {
                     Text(items.isEmpty ? "Brak pomiarów. Dodaj pierwszy, a wykres pokaże trend." : "Brak pomiarów z tego okresu.")
                         .font(.subheadline).foregroundStyle(Color.forgeSecondary)
                 } else {
-                    TrendChart(samples: samples, smooth: true, format: { "\(NumberText.short($0)) \(settings.unit(for: kind))" })
+                    TrendChart(samples: samples, smooth: true, previous: range.previous(of: items.map { Sample(date: $0.date, value: settings.display($0.value, for: kind)) }), format: { "\(NumberText.short($0)) \(settings.unit(for: kind))" })
                     if let change = Trends.change(samples, since: nil) {
                         Text("Zmiana trendu: \(change < 0 ? "−" : "+")\(NumberText.short(abs(change))) \(settings.unit(for: kind))")
                             .font(.footnote).foregroundStyle(Color.forgeSecondary)
@@ -247,7 +253,7 @@ private struct StrengthProgress: View {
                 ForEach(list) { Text($0.name).tag($0.id) }
             }
             .pickerStyle(.navigationLink)
-            .forgeCard()
+            .forgeCard(padding: Space.m)
             StrengthProgressCard(slug: current.id, kind: current.kind, bodyweightFraction: current.fraction, range: range).id(current.id)
             let shown = records.filter { $0.date >= (range.start(from: .now) ?? .distantPast) }
             VStack(alignment: .leading, spacing: Space.m) {

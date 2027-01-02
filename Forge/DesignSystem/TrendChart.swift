@@ -9,6 +9,10 @@ struct TrendChart: View {
     var smooth = false
     /// A dashed line to get to.
     var goal: Double?
+    /// The same stretch of time before this one, moved here, to compare with.
+    var previous: [Sample] = []
+    /// Puts a ring around every new best value.
+    var marksRecords = false
     let format: (Double) -> String
     var height: CGFloat = 200
     @State private var selectedDate: Date?
@@ -25,13 +29,26 @@ struct TrendChart: View {
         return points.min { abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate)) }
     }
     private var domain: ClosedRange<Double> {
-        let values = points.map(\.value) + (goal.map { [$0] } ?? [])
+        let values = points.map(\.value) + previous.map(\.value) + (goal.map { [$0] } ?? [])
         guard let low = values.min(), let high = values.max() else { return 0...1 }
         let pad = max((high - low) * 0.15, abs(high) * 0.01, 0.5)
         return max(0, low - pad)...(high + pad)
     }
 
+    /// Every value that was better than all before it.
+    private var records: [Sample] {
+        guard marksRecords, points.count < 120 else { return [] }
+        var best = points.first?.value ?? 0
+        return points.dropFirst().filter { point in
+            guard point.value > best + 0.0001 else { return false }
+            best = point.value
+            return true
+        }
+    }
+    private var before: [Sample] { smooth ? Trends.smoothed(previous.sorted { $0.date < $1.date }) : previous.sorted { $0.date < $1.date } }
+
     var body: some View {
+        let records = records, before = before.count > 1 ? before : []
         VStack(alignment: .leading, spacing: Space.s) {
             HStack {
                 Group {
@@ -47,19 +64,30 @@ struct TrendChart: View {
                     .font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
             }
             Chart {
+                ForEach(before, id: \.self) { point in
+                    LineMark(x: .value("Data", point.date), y: .value("Wartość", point.value), series: .value("Okres", "poprzedni"))
+                        .foregroundStyle(Color.forgeSecondary.opacity(0.75))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 5]))
+                        .interpolationMethod(.monotone)
+                }
                 ForEach(line, id: \.self) { point in
                     AreaMark(x: .value("Data", point.date), yStart: .value("Dół", domain.lowerBound), yEnd: .value("Wartość", point.value))
                         .foregroundStyle(LinearGradient(colors: [Color.forgeAccent.opacity(0.22), Color.forgeAccent.opacity(0)], startPoint: .top, endPoint: .bottom))
                         .interpolationMethod(.monotone)
-                    LineMark(x: .value("Data", point.date), y: .value("Wartość", point.value))
+                    LineMark(x: .value("Data", point.date), y: .value("Wartość", point.value), series: .value("Okres", "ten"))
                         .foregroundStyle(Color.forgeAccentText)
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                         .interpolationMethod(.monotone)
                 }
                 ForEach(points.count > 60 ? [] : points, id: \.self) { point in
                     PointMark(x: .value("Data", point.date), y: .value("Wartość", point.value))
                         .foregroundStyle(smooth ? Color.forgeSecondary : Color.forgeAccentText)
-                        .symbolSize(smooth ? 22 : 50)
+                        .symbolSize(smooth ? 18 : 30)
+                }
+                ForEach(records, id: \.self) { point in
+                    PointMark(x: .value("Data", point.date), y: .value("Wartość", point.value)).symbol {
+                        Circle().fill(Color.forgeCard).overlay(Circle().strokeBorder(Color.forgeAccentText, lineWidth: 2)).frame(width: 10, height: 10)
+                    }
                 }
                 if let goal {
                     RuleMark(y: .value("Cel", goal)).foregroundStyle(Color.forgeAccentText.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
@@ -73,6 +101,7 @@ struct TrendChart: View {
             .chartXSelection(value: $selectedDate)
             .chartXAxis {
                 AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
+                    AxisTick(length: 5, stroke: StrokeStyle(lineWidth: 1.3)).foregroundStyle(Color.forgeTick)
                     AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(Color.forgeSecondary)
                 }
             }
@@ -85,8 +114,10 @@ struct TrendChart: View {
             .chartPlotStyle { plot in plot.mask(alignment: .leading) { reveal } }
             .chartOverlay { proxy in light(proxy) }
             .frame(height: height)
+            .animation(effects.isOn ? .smooth(duration: 0.55) : nil, value: samples)
+            if !before.isEmpty || !records.isEmpty { legend(hasPrevious: !before.isEmpty, hasRecords: !records.isEmpty) }
         }
-        // Drawn once, when it is first seen. Later changes of the range show at once.
+        // Drawn once, when it is first seen. Later changes of the range only move the line.
         .onScrollVisibilityChange(threshold: 0.5) { isVisible in
             guard isVisible, !didDraw else { return }
             didDraw = true
@@ -98,6 +129,24 @@ struct TrendChart: View {
                 landed += 1
             }
         }
+    }
+
+    private func legend(hasPrevious: Bool, hasRecords: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.l) { legendItems(hasPrevious, hasRecords) }
+            VStack(alignment: .leading, spacing: Space.xs) { legendItems(hasPrevious, hasRecords) }
+        }
+        .font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+    }
+    @ViewBuilder private func legendItems(_ hasPrevious: Bool, _ hasRecords: Bool) -> some View {
+        if hasPrevious {
+            HStack(spacing: 6) { Capsule().fill(Color.forgeAccentText).frame(width: 14, height: 3); Text("ten okres") }
+            HStack(spacing: 6) {
+                HStack(spacing: 2) { ForEach(0..<4, id: \.self) { _ in Capsule().fill(Color.forgeSecondary).frame(width: 2.5, height: 2) } }
+                Text("poprzedni")
+            }
+        }
+        if hasRecords { HStack(spacing: 6) { Circle().strokeBorder(Color.forgeAccentText, lineWidth: 2).frame(width: 10, height: 10); Text("rekord") } }
     }
 
     private var lineCurve: MonotoneCurve? { MonotoneCurve(line.map { (x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) }) }
@@ -182,6 +231,12 @@ struct BarSeriesChart: View {
     var height: CGFloat = 160
     @State private var selectedDate: Date?
 
+    /// The present day or week stands out, and so does a touched one.
+    private func tone(_ bar: Bar) -> AnyShapeStyle {
+        let isNow = Calendar.current.isDate(bar.date, equalTo: .now, toGranularity: unit)
+        let isStrong = selected.map { $0 == bar } ?? isNow
+        return isStrong ? AnyShapeStyle(LinearGradient(colors: [.forgeAccentTop, .forgeAccentBottom], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.forgeAccent.opacity(0.42))
+    }
     private var selected: Bar? {
         selectedDate.flatMap { date in bars.last { $0.date <= date } }
     }
@@ -193,8 +248,8 @@ struct BarSeriesChart: View {
             Chart {
                 ForEach(bars, id: \.self) { bar in
                     BarMark(x: .value("Data", bar.date, unit: unit), y: .value("Wartość", bar.value), width: .ratio(0.6))
-                        .foregroundStyle(Color.forgeAccent.opacity(selected == nil || selected == bar ? 1 : 0.4))
-                        .cornerRadius(4)
+                        .foregroundStyle(tone(bar))
+                        .cornerRadius(5)
                 }
                 ForEach(goal.map { [$0] } ?? [], id: \.self) { value in
                     RuleMark(y: .value("Cel", value)).foregroundStyle(Color.forgeSecondary).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
@@ -212,6 +267,15 @@ struct BarSeriesChart: View {
             }
             .frame(height: height)
         }
+    }
+}
+
+extension TimeRange {
+    /// What was measured in the stretch before this one, moved so that both lie over each other. Empty when everything is shown.
+    func previous(of all: [Sample], now: Date = .now) -> [Sample] {
+        guard let start = start(from: now) else { return [] }
+        let length = now.timeIntervalSince(start), earlier = start.addingTimeInterval(-length)
+        return all.filter { $0.date >= earlier && $0.date < start }.map { Sample(date: $0.date.addingTimeInterval(length), value: $0.value) }
     }
 }
 

@@ -267,7 +267,7 @@ struct WeeklyMusclesView: View {
                             Spacer()
                             Text(days[muscle].map { $0 == 0 ? "dzisiaj" : "\($0)" } ?? "nigdy").font(.subheadline.weight(.semibold)).monospacedDigit()
                         }
-                        .frame(minHeight: 32)
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

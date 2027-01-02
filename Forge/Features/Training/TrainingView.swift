@@ -49,7 +49,7 @@ struct TrainingView: View {
                     NavigationLink { PlanView() } label: { ShortcutTile(title: "Plan", icon: "calendar") }.accessibilityLabel("Plan treningowy")
                     NavigationLink { AssistantView() } label: { ShortcutTile(title: "Asystent", icon: "text.bubble") }.accessibilityLabel("Zapytaj asystenta")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.forgeTile)
 
                 LighterWeekCard()
 
@@ -97,12 +97,13 @@ private struct ShortcutTile: View {
     let icon: String
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: icon).font(.title3).foregroundStyle(Color.forgeAccentText).frame(height: 24)
+            Image(systemName: icon).font(.title3).foregroundStyle(Color.forgeText).frame(height: 24)
             Text(title).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, minHeight: 64)
         .padding(.horizontal, 4)
-        .background(Color.forgeRaised, in: .rect(cornerRadius: 14))
+        .background(LinearGradient(colors: [.forgeCardTop, .forgeCard], startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: Space.control))
+        .overlay { RoundedRectangle(cornerRadius: Space.control).strokeBorder(Color.forgeHairline, lineWidth: 1).allowsHitTesting(false) }
         .contentShape(Rectangle())
     }
 }

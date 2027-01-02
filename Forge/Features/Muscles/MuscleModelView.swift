@@ -107,6 +107,9 @@ final class MuscleScene {
     private var pitch: Float = 0
     private static let restingScale = 1.04
     private static let restingHeight: Float = -0.13
+    /// The view without any zoom.
+    private var fullScale = restingScale
+    private let fullHeight: Float
     private static let muscleColor = UIColor(white: 0.60, alpha: 1)
 
     /// Reads the model away from the main thread.
@@ -118,6 +121,7 @@ final class MuscleScene {
     }
 
     init(model: AnatomyModel, motion: ExerciseMotions.Motion? = nil) {
+        fullHeight = motion == nil ? Self.restingHeight : 0
         let fibres = Self.fibreTexture()
         var others: [AnatomyModel.Tissue: SCNMaterial] = [:]
         if motion != nil {
@@ -156,6 +160,7 @@ final class MuscleScene {
             body.position = SCNVector3(0, -0.815, -0.09)
         }
         turntable.addChildNode(body)
+        turntable.addChildNode(Self.floor(at: motion.map { -$0.center.z } ?? -0.815))
         tilt.addChildNode(turntable)
         scene.rootNode.addChildNode(tilt)
 
@@ -164,7 +169,7 @@ final class MuscleScene {
         camera.camera?.orthographicScale = Self.restingScale
         camera.camera?.zNear = 0.1
         camera.camera?.zFar = 10
-        camera.position = SCNVector3(0, motion == nil ? Self.restingHeight : 0, 3)
+        camera.position = SCNVector3(0, fullHeight, 3)
         scene.rootNode.addChildNode(camera)
         light(.directional, 950, from: SCNVector3(-2.2, 2.4, 2.6))
         light(.directional, 260, from: SCNVector3(2.4, 0.6, 2))
@@ -204,9 +209,13 @@ final class MuscleScene {
         SCNTransaction.begin()
         SCNTransaction.animationDuration = 0.6
         applyRotation()
-        camera.camera?.orthographicScale = Self.restingScale
-        camera.position.y = Self.restingHeight
+        resetZoom()
         SCNTransaction.commit()
+    }
+    var isZoomed: Bool { (camera.camera?.orthographicScale ?? fullScale) < fullScale * 0.98 }
+    func resetZoom() {
+        camera.camera?.orthographicScale = fullScale
+        camera.position.y = fullHeight
     }
     func drag(x: Float, y: Float) {
         yaw += x
@@ -216,10 +225,10 @@ final class MuscleScene {
     func zoom(by factor: Double, towards height: Float) {
         guard let lens = camera.camera else { return }
         let old = lens.orthographicScale
-        lens.orthographicScale = min(Self.restingScale, max(0.22, old / factor))
+        lens.orthographicScale = min(fullScale, max(fullScale * 0.21, old / factor))
         // Keeps the pinched height in place.
-        let limit = Float(Self.restingScale - lens.orthographicScale)
-        camera.position.y = min(limit, max(-limit, camera.position.y - Self.restingHeight + height * Float(old - lens.orthographicScale))) + Self.restingHeight
+        let limit = Float(fullScale - lens.orthographicScale)
+        camera.position.y = min(limit, max(-limit, camera.position.y - fullHeight + height * Float(old - lens.orthographicScale))) + fullHeight
     }
     private func applyRotation() {
         turntable.eulerAngles.y = yaw
@@ -228,7 +237,8 @@ final class MuscleScene {
 
     /// Makes a movement fill the view.
     func fit(halfWidth: Float, halfHeight: Float, aspect: Float) {
-        camera.camera?.orthographicScale = Double(max(halfHeight, halfWidth / max(0.1, aspect)) * 1.04)
+        fullScale = Double(max(halfHeight, halfWidth / max(0.1, aspect)) * 1.04)
+        resetZoom()
     }
 
     // MARK: Building
@@ -265,6 +275,28 @@ final class MuscleScene {
                                    elements: [element])
         geometry.materials = [material]
         return geometry
+    }
+
+    /// A ring of fine lines under the figure, like the plate of a measuring stand. It turns with the figure.
+    private static func floor(at height: Float) -> SCNNode {
+        var points: [SCNVector3] = [], corners: [Int32] = []
+        let count = 72
+        for i in 0..<count {
+            let angle = Float(i) / Float(count) * 2 * .pi, outer: Float = 0.56, inner = outer - (i % 18 == 0 ? 0.07 : i % 6 == 0 ? 0.05 : 0.032)
+            let along = SIMD2(cos(angle), sin(angle)), across = SIMD2(-along.y, along.x) * 0.0024
+            let first = Int32(points.count)
+            for corner in [along * inner - across, along * inner + across, along * outer + across, along * outer - across] { points.append(SCNVector3(corner.x, 0, corner.y)) }
+            corners += [0, 1, 2, 0, 2, 3].map { first + $0 }
+        }
+        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: points)], elements: [SCNGeometryElement(indices: corners, primitiveType: .triangles)])
+        let material = SCNMaterial()
+        material.lightingModel = .constant
+        material.diffuse.contents = UIColor(white: 0.42, alpha: 1)
+        material.isDoubleSided = true
+        geometry.materials = [material]
+        let node = SCNNode(geometry: geometry)
+        node.position.y = height
+        return node
     }
 
     private static func neutral(_ tissue: AnatomyModel.Tissue, fibres: CGImage?) -> SCNMaterial {

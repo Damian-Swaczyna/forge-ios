@@ -22,7 +22,7 @@ struct ExerciseDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(exercise.name).font(.title.bold())
+                    Text(exercise.name).font(.forgeScreen)
                     if let english = ExerciseFinder.englishNames[exercise.slug] { Text(english).foregroundStyle(Color.forgeSecondary) }
                     Text("\(exercise.category.title) · \(exercise.equipment.title) · \(exercise.difficulty.title)")
                         .font(.subheadline).foregroundStyle(Color.forgeSecondary)
@@ -32,7 +32,6 @@ struct ExerciseDetailView: View {
                     Image(uiImage: image).resizable().scaledToFit().clipShape(.rect(cornerRadius: Space.radius)).accessibilityLabel("Zdjęcie ćwiczenia")
                 }
                 ExerciseAnimation(slug: exercise.slug, intensities: settings.highlighter.byRole(exercise.involvements))
-                MuscleStage(intensities: settings.highlighter.byRole(exercise.involvements), height: 300)
                 VStack(alignment: .leading, spacing: Space.s) {
                     muscles("Główne", .primary)
                     muscles("Pomocnicze", .secondary)
@@ -217,7 +216,7 @@ struct StrengthProgressCard: View {
                     .font(.subheadline).foregroundStyle(Color.forgeSecondary)
             } else {
                 TrendChart(samples: points.map { Sample(date: $0.date, value: settings.display($0.value, metric: metric)) },
-                           goal: metric == .heaviestSet ? goal.map { settings.display($0, metric: metric) } : nil, format: { text($0, metric) })
+                           goal: metric == .heaviestSet ? goal.map { settings.display($0, metric: metric) } : nil, previous: previous(metric, variant), marksRecords: true, format: { text($0, metric) })
                 if let first = points.first, let last = points.last, points.count > 1 {
                     let change = last.value - first.value
                     Text("\(prefix(series))Zmiana w tym okresie: \(change < 0 ? "−" : "+")\(settings.text(abs(change), metric: metric))")
@@ -235,6 +234,11 @@ struct StrengthProgressCard: View {
         .forgeCard()
     }
 
+    /// The same number in the time before the chosen one.
+    private func previous(_ metric: StrengthMetric, _ variant: String) -> [Sample] {
+        guard metric != .repsAtWeight, range != .all else { return [] }
+        return range.previous(of: StrengthAnalytics.progression(metric, exerciseID: slug, variant: variant, sessions: store.sessions).map { Sample(date: $0.date, value: settings.display($0.value, metric: metric)) })
+    }
     private func weightPicker(_ weights: [WeightSeries], _ series: WeightSeries) -> some View {
         Picker("Ciężar", selection: Binding(get: { series.weightKg }, set: { chosenWeight = $0 })) {
             ForEach(weights) { item in Text("\(settings.weight(item.weightKg, decimals: 2)), \(Plural.workouts(item.points.count))").tag(item.weightKg) }

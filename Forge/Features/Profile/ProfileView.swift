@@ -13,7 +13,7 @@ struct ProfileView: View {
             Section {
                 NavigationLink { ProfileEditor() } label: {
                     HStack(spacing: Space.l) {
-                        Image(systemName: "person.crop.circle.fill").font(.system(.largeTitle)).foregroundStyle(Color.forgeAccentText)
+                        IconPlate(icon: "person.fill")
                         VStack(alignment: .leading) {
                             Text(profile.map { $0.name.isEmpty ? "Twój profil" : $0.name } ?? "Twój profil").font(.title3.bold())
                             Text(profile?.goal.title ?? "").foregroundStyle(Color.forgeSecondary)
@@ -43,7 +43,7 @@ struct ProfileView: View {
                 Picker(selection: settings.binding(\.weightUnit)) { ForEach(WeightUnit.allCases) { Text($0.rawValue).tag($0) } } label: { Label("Ciężar", systemImage: "scalemass") }
                 Picker(selection: settings.binding(\.lengthUnit)) { ForEach(LengthUnit.allCases) { Text($0.rawValue).tag($0) } } label: { Label("Długość", systemImage: "ruler") }
                 Picker(selection: settings.binding(\.theme)) { ForEach(AppTheme.allCases) { Text($0.title).tag($0) } } label: { Label("Motyw", systemImage: "circle.lefthalf.filled") }
-                Toggle(isOn: settings.binding(\.lightEffects)) { Label("Efekty świetlne", systemImage: "sparkles") }.accessibilityIdentifier("lightEffects")
+                NavigationLink { EffectSettingsView() } label: { LabeledContent { Text(settings.values.effectsLevel.title) } label: { Label("Efekty świetlne", systemImage: "sparkles") } }.accessibilityIdentifier("lightEffects")
                 NavigationLink { LockSettingsView() } label: { Label("Blokada i podgląd", systemImage: "faceid") }
                 NavigationLink { NotificationSettingsView() } label: { Label("Powiadomienia", systemImage: "bell") }
             }
@@ -265,7 +265,7 @@ struct OnboardingView: View {
             Form {
                 VStack(spacing: Space.m) {
                     MuscleStage(intensities: [.chest: 1, .quads: 1, .lats: 1, .frontDelts: 0.45, .triceps: 0.45, .glutes: 0.45], height: 240, showsLabels: false)
-                    Text("Witaj w FORGE").font(.title.bold())
+                    Text("Witaj w FORGE").font(.forgeScreen)
                     Text("Podaj kilka danych, a aplikacja wyliczy cele. Wszystko zostaje na tym iPhonie.")
                         .foregroundStyle(Color.forgeSecondary).multilineTextAlignment(.center)
                 }

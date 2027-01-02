@@ -157,6 +157,7 @@ struct MuscleStage: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .overlay { if let scanStart { ScanScale(start: scanStart).padding(.bottom, showsLabels ? 26 : 0).transition(.opacity) } }
         .frame(height: height)
         .padding(.vertical, Space.l)
         .padding(.horizontal, Space.s)
@@ -165,7 +166,7 @@ struct MuscleStage: View {
             if let onOpenModel {
                 Button(action: onOpenModel) {
                     Label("3D", systemImage: "rotate.3d").font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 12).frame(minHeight: 36).background(.white.opacity(0.12), in: .capsule)
+                        .padding(.horizontal, 12).frame(minHeight: 36).background(.white.opacity(0.12), in: .capsule).overlay(Capsule().strokeBorder(.white.opacity(0.1)))
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -174,6 +175,28 @@ struct MuscleStage: View {
                 .accessibilityIdentifier("openModel")
             }
         }
+    }
+}
+
+/// A scale between the two figures that shows how far the scan is.
+private struct ScanScale: View {
+    let start: Date
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let time = timeline.date.timeIntervalSince(start), edge = ScanTiming.edge(time)
+            Canvas { context, size in
+                for i in 0...48 {
+                    let part = Double(i) / 48, isLit = part <= edge, near = max(0, 1 - abs(part - edge) * 12)
+                    let width = (i % 8 == 0 ? 12.0 : 7.0) + 8 * near
+                    context.fill(Path(CGRect(x: (size.width - width) / 2, y: part * (size.height - 1.5), width: width, height: 1.5)),
+                                 with: .color(isLit ? Color.stageAccent.opacity(0.45 + 0.55 * near) : .white.opacity(0.16)))
+                }
+            }
+            .frame(width: 24)
+            .opacity(time < ScanTiming.finale ? 1 : max(0, 1 - (time - ScanTiming.finale) / 0.5))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

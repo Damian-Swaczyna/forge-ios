@@ -2,47 +2,36 @@ import SceneKit
 import SwiftUI
 import ForgeCore
 
-/// The figure doing the exercise, with the working muscles lit. Shows nothing for exercises without a recorded movement.
+/// The exercise on a dark stage: how it moves, and which muscles do the work. Exercises without a recorded movement show the muscles only.
 struct ExerciseAnimation: View {
     let slug: String
     let intensities: [MuscleGroup: Double]
     var height: CGFloat = 340
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppSettings.self) private var settings
     @State private var figure: ExerciseFigure?
+    @State private var phase = MovementPhase()
     @State private var isPlaying = false
     @State private var failed = false
+    @State private var page = Page.motion
+
+    private enum Page: Hashable { case motion, muscles }
 
     /// Most built-in exercises have a movement; ones the user made don't.
     static func isAvailable(_ slug: String) -> Bool { ExerciseCatalog.hasMotion(slug) }
 
     var body: some View {
         if Self.isAvailable(slug), !failed {
-            VStack(spacing: Space.s) {
-                ZStack(alignment: .bottomTrailing) {
-                    RadialGradient(colors: [.stageTop, .stageBottom], center: .init(x: 0.5, y: 0.4), startRadius: 10, endRadius: height)
-                    if let figure {
-                        ExerciseFigureView(figure: figure, isPlaying: isPlaying)
-                            .accessibilityElement()
-                            .accessibilityLabel("Animacja ćwiczenia")
-                            .accessibilityIdentifier("exerciseAnimation")
-                        Button(isPlaying ? "Zatrzymaj animację" : "Odtwórz animację", systemImage: isPlaying ? "pause.fill" : "play.fill") { isPlaying.toggle() }
-                            .labelStyle(.iconOnly)
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(.white.opacity(0.14), in: .circle)
-                            .padding(Space.m)
-                            .accessibilityIdentifier("animationPlayPause")
-                    } else {
-                        ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+            VStack(spacing: 0) {
+                PageTabs(pages: [(Page.motion, "Ruch"), (.muscles, "Mięśnie")], selection: $page).padding(.horizontal, Space.l).padding(.top, Space.xs)
+                ZStack {
+                    if page == .motion { motion.transition(.opacity) } else { muscles.transition(.opacity.combined(with: .scale(scale: 0.97))) }
                 }
-                .frame(height: height)
-                .clipShape(.rect(cornerRadius: Space.radius))
-                Text("Ruch jest poglądowy. Przeciągnij w bok, aby obejrzeć go z innej strony.")
-                    .font(.footnote).foregroundStyle(Color.forgeSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: height + 64)
             }
+            .background(StageBackground())
+            .clipShape(.rect(cornerRadius: Space.radius))
+            .environment(\.colorScheme, .dark)
             .task(id: slug) {
                 guard figure == nil else { return }
                 guard let files = await ExerciseFigure.load(), let motion = files.motions[slug] else {
@@ -51,11 +40,101 @@ struct ExerciseAnimation: View {
                 }
                 let made = ExerciseFigure(model: files.model, motion: motion)
                 made.muscles.show(intensities, selected: nil, animated: false)
+                phase.value = made.progress
+                made.onMove = { [phase] in phase.value = $0 }
                 figure = made
-                isPlaying = !reduceMotion
+                isPlaying = !reduceMotion && settings.values.playsExercises
             }
             .onChange(of: intensities) { figure?.muscles.show(intensities, selected: nil) }
+        } else {
+            MuscleStage(intensities: intensities, height: 300)
         }
+    }
+
+    @ViewBuilder private var motion: some View {
+        if let figure {
+            VStack(spacing: 0) {
+                ExerciseFigureView(figure: figure, isPlaying: isPlaying)
+                    .accessibilityElement()
+                    .accessibilityLabel("Animacja ćwiczenia")
+                    .accessibilityHint("Przeciągnij w bok, aby obrócić. Rozsuń palce, aby przybliżyć.")
+                    .accessibilityIdentifier("exerciseAnimation")
+                HStack(spacing: Space.m) {
+                    Button(isPlaying ? "Zatrzymaj animację" : "Odtwórz animację", systemImage: isPlaying ? "pause.fill" : "play.fill") { isPlaying.toggle() }
+                        .labelStyle(.iconOnly)
+                        .contentTransition(.symbolEffect(.replace))
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .background(.white.opacity(0.12), in: .circle)
+                        .contentShape(Circle())
+                        .buttonStyle(.forgeTile)
+                        .accessibilityIdentifier("animationPlayPause")
+                    if figure.motion.isHold {
+                        Text("Pozycja do utrzymania").font(.forgeLabel).foregroundStyle(.white.opacity(0.65))
+                        Spacer()
+                    } else {
+                        PhaseSlider(phase: phase) { value in
+                            isPlaying = false
+                            figure.show(value)
+                        }
+                    }
+                }
+                .frame(height: 64)
+                .padding(.horizontal, Space.l)
+            }
+        } else {
+            ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var muscles: some View {
+        HStack(spacing: Space.s) {
+            ForEach(BodySide.allCases) { side in
+                VStack(spacing: Space.s) {
+                    MuscleFigure(side: side, intensities: intensities)
+                    Text(side.title).font(.forgeLabel).foregroundStyle(.white.opacity(0.65))
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(Space.l)
+    }
+}
+
+/// Where the movement is now. Apart from the view, so that only the slider is drawn again on every frame.
+@MainActor @Observable
+private final class MovementPhase { var value = 0.0 }
+
+/// Shows the phase of the movement on a scale. Dragging stops the figure at the chosen place.
+private struct PhaseSlider: View {
+    let phase: MovementPhase
+    let onChange: (Double) -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            GeometryReader { geo in
+                TickScale(value: phase.value, count: 40)
+                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: 3, height: 26).offset(x: phase.value * (geo.size.width - 3)) }
+                    .frame(height: 16).frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    // A little sideways first, so that the page still scrolls.
+                    .gesture(DragGesture(minimumDistance: 4).onChanged { onChange(min(1, max(0, $0.location.x / max(1, geo.size.width)))) })
+                    .simultaneousGesture(SpatialTapGesture().onEnded { onChange(min(1, max(0, $0.location.x / max(1, geo.size.width)))) })
+            }
+            .frame(height: 34)
+            HStack {
+                Text("Początek")
+                Spacer()
+                Text("Koniec ruchu")
+            }
+            .font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Faza ruchu")
+        .accessibilityValue("\(Int((phase.value * 100).rounded())) procent")
+        .accessibilityAdjustableAction { direction in onChange(min(1, max(0, phase.value + (direction == .increment ? 0.1 : -0.1)))) }
+        .accessibilityIdentifier("movementPhase")
     }
 }
 
@@ -72,6 +151,11 @@ final class ExerciseFigure {
     private var gear: [SCNNode] = []
     /// Seconds into the movement.
     private var time: Double
+    /// Set while the user holds the movement at one place.
+    private var held: Double?
+    /// Tells where the movement is, 0 to 1.
+    var onMove: ((Double) -> Void)?
+    private(set) var progress = 0.0
 
     private static var loading: Task<Files?, Never>?
     /// Both files are read once, away from the main thread, and kept for the next exercise.
@@ -111,12 +195,31 @@ final class ExerciseFigure {
     }
 
     func advance(by seconds: Double) {
+        // Goes on from the place where the user left it.
+        if let held {
+            time = Self.time(at: held)
+            self.held = nil
+        }
         time += seconds
         apply()
     }
+    func show(_ progress: Double) {
+        held = progress
+        apply()
+    }
+    /// The moment of the first half of a repetition that looks like this.
+    private static func time(at progress: Double) -> Double {
+        var low = 0.0, high = 1.6
+        for _ in 0..<24 {
+            let middle = (low + high) / 2
+            if ExerciseMotions.progress(at: middle) < progress { low = middle } else { high = middle }
+        }
+        return low
+    }
 
     private func apply() {
-        let progress = motion.isHold ? (1 - cos(time * .pi / 2)) / 2 : ExerciseMotions.progress(at: time)
+        progress = held ?? (motion.isHold ? (1 - cos(time * .pi / 2)) / 2 : ExerciseMotions.progress(at: time))
+        onMove?(progress)
         let pose = motion.pose(at: progress)
         SCNTransaction.begin()
         SCNTransaction.disableActions = true
@@ -180,12 +283,18 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
         pan.delegate = self
         addGestureRecognizer(pan)
         turn = pan
+        addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:))))
+        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTap(_:)))
+        double.numberOfTapsRequired = 2
+        addGestureRecognizer(double)
     }
     @available(*, unavailable) required init?(coder: NSCoder) { return nil }
 
+    private var fitted = CGSize.zero
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard bounds.width > 0, bounds.height > 0 else { return }
+        guard bounds.width > 0, bounds.height > 0, bounds.size != fitted else { return }
+        fitted = bounds.size
         figure.muscles.fit(halfWidth: figure.motion.halfWidth, halfHeight: figure.motion.halfHeight, aspect: Float(bounds.width / bounds.height))
     }
     override func didMoveToWindow() {
@@ -211,6 +320,19 @@ private final class ExerciseFigureUIView: SCNView, UIGestureRecognizerDelegate {
         let move = gesture.translation(in: self)
         gesture.setTranslation(.zero, in: self)
         figure.muscles.drag(x: Float(move.x) * 0.01, y: 0)
+    }
+    @objc private func pinch(_ gesture: UIPinchGestureRecognizer) {
+        guard bounds.height > 0 else { return }
+        figure.muscles.zoom(by: Double(gesture.scale), towards: Float(1 - 2 * gesture.location(in: self).y / bounds.height))
+        gesture.scale = 1
+    }
+    /// Closer to the tapped place, or back to the whole figure.
+    @objc private func doubleTap(_ gesture: UITapGestureRecognizer) {
+        guard bounds.height > 0 else { return }
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = UIAccessibility.isReduceMotionEnabled ? 0 : 0.35
+        if figure.muscles.isZoomed { figure.muscles.resetZoom() } else { figure.muscles.zoom(by: 2, towards: Float(1 - 2 * gesture.location(in: self).y / bounds.height)) }
+        SCNTransaction.commit()
     }
     /// Only sideways drags turn the figure; the page still scrolls up and down.
     /// UIKit asks this view about the drag of the page around it too, and that one must never be refused here.

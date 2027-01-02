@@ -111,6 +111,8 @@ private struct DayNutrition: View {
     @State private var change = 0
     @State private var light = 0
     @State private var proteinLight = 0
+    @State private var kcalLight = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let effects = LightEffects()
     private let dayKey: Int
     /// The new entries and the day they went to.
@@ -129,25 +131,30 @@ private struct DayNutrition: View {
         let total = held ?? sum
         let target = profiles.first?.targets ?? Macros()
         VStack(alignment: .leading, spacing: Space.l) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(Int(total.kcal.rounded()))").font(.forgeHero).monospacedDigit()
-                    .contentTransition(.numericText(value: total.kcal)).lightPop(light, scale: 1.15, delay: 0.5, anchor: .leading)
-                Text(target.kcal > 0 ? "/ \(Int(target.kcal)) kcal" : "kcal").foregroundStyle(Color.forgeSecondary)
-                Spacer()
-                if target.kcal > 0 {
-                    let left = target.kcal - total.kcal
-                    Text(left >= 0 ? "zostało \(Int(left.rounded()))" : "ponad cel o \(Int((-left).rounded()))").font(.subheadline).foregroundStyle(Color.forgeSecondary)
+            if target.kcal > 0 {
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.l)) : AnyLayout(HStackLayout(spacing: Space.l))
+                layout {
+                    GaugeRing(value: total.kcal / target.kcal, width: 9, ticks: 60, light: kcalLight) {
+                        VStack(spacing: 0) {
+                            Text("\(Int(total.kcal.rounded()))").font(.forgeHero).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                                .contentTransition(.numericText(value: total.kcal)).lightPop(light, scale: 1.1, delay: 0.5)
+                            Text("z \(Int(target.kcal)) kcal").font(.forgeLabel).foregroundStyle(Color.forgeSecondary).lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    .frame(width: 164, height: 164)
+                    left(total, target)
                 }
-            }
-            if target.kcal > 0 { ProgressBar(value: total.kcal / target.kcal, light: light) } else {
-                NavigationLink("Ustaw cele kalorii i białka") { ProfileEditor() }.tint(Color.forgeAccentText)
+            } else {
+                Measure(value: "\(Int(total.kcal.rounded()))", unit: "kcal", font: .forgeHero, number: total.kcal).lightPop(light, scale: 1.1, delay: 0.5, anchor: .leading)
+                NavigationLink("Ustaw cele kalorii i białka") { ProfileEditor() }.tint(Color.forgeAccentText).frame(minHeight: 44)
             }
             // Bars toward the goals, or the shares where there are no goals. Never both.
             if target.protein + target.carbs + target.fat > 0 {
                 HStack(alignment: .top, spacing: Space.m) {
-                    macro("Białko", total.protein, target.protein, .seriesProtein, reached: proteinLight)
-                    macro("Węglowodany", total.carbs, target.carbs, .seriesCarbs)
-                    macro("Tłuszcz", total.fat, target.fat, .seriesFat)
+                    MacroColumn(title: "Białko", value: total.protein, target: target.protein, color: .seriesProtein, reached: proteinLight)
+                    MacroColumn(title: "Węglowodany", value: total.carbs, target: target.carbs, color: .seriesCarbs)
+                    MacroColumn(title: "Tłuszcz", value: total.fat, target: target.fat, color: .seriesFat)
                 }
             } else {
                 MacroShareBar(macros: sum)
@@ -171,7 +178,12 @@ private struct DayNutrition: View {
                 guard change == id else { return }
                 withAnimation(.smooth(duration: 0.7)) { held = nil }
                 light += 1
-                if target.protein > 0, before.protein < target.protein, new.protein >= target.protein { proteinLight += 1 }
+                if target.protein > 0, before.protein < target.protein, new.protein >= target.protein {
+                    proteinLight += 1
+                    Haptics.goal()
+                }
+                // Close to the goal is good, far over it is nothing to celebrate.
+                if target.kcal > 0, before.kcal < target.kcal * 0.95, new.kcal >= target.kcal * 0.95, new.kcal <= target.kcal * 1.05 { kcalLight += 1 }
             }
         }
 
@@ -184,14 +196,14 @@ private struct DayNutrition: View {
         }
         ForEach(meals) { meal in
             VStack(alignment: .leading, spacing: Space.m) {
-                HStack {
+                HStack(spacing: 0) {
                     SectionTitle(title: meal.name, detail: "\(Int(meal.total.kcal.rounded())) kcal")
                     Button {
                         setName = FoodSet.suggestedName(for: meal.name)
                         saving = meal
-                    } label: { Image(systemName: "bookmark").font(.footnote).frame(width: 44, height: 32).contentShape(Rectangle()) }
+                    } label: { Image(systemName: "bookmark").font(.subheadline).frame(width: 44, height: 44).contentShape(Rectangle()) }
                         .buttonStyle(.plain).foregroundStyle(Color.forgeSecondary).accessibilityLabel("Zapisz \(meal.name) jako zestaw")
-                    Button { copying = CopySource(title: meal.name, meals: [meal]) } label: { Image(systemName: "doc.on.doc").font(.footnote).frame(width: 44, height: 32).contentShape(Rectangle()) }
+                    Button { copying = CopySource(title: meal.name, meals: [meal]) } label: { Image(systemName: "doc.on.doc").font(.subheadline).frame(width: 44, height: 44).contentShape(Rectangle()) }
                         .buttonStyle(.plain).foregroundStyle(Color.forgeSecondary).accessibilityLabel("Kopiuj posiłek \(meal.name)")
                 }
                 ForEach(meal.orderedEntries) { entry in
@@ -252,16 +264,27 @@ private struct DayNutrition: View {
         return "Suma jest niepełna: \(Plural.text(count, "wpis", "wpisy", "wpisów")) bez danych (\(missing.map(\.title).joined(separator: ", ")))."
     }
 
-    private func macro(_ title: String, _ value: Double, _ target: Double, _ color: Color, reached: Int = 0) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption.weight(.medium)).foregroundStyle(Color.forgeSecondary).lineLimit(1).minimumScaleFactor(0.7)
-            Text("\(Int(value.rounded())) g").font(.headline).monospacedDigit().contentTransition(.numericText(value: value)).lightPop(reached, scale: 1.35, delay: 0.5, anchor: .leading)
-            ProgressBar(value: target > 0 ? value / target : 0, color: color, light: reached)
-            if target > 0 {
-                Text(value < target ? "zostało \(Int((target - value).rounded())) g" : "cel osiągnięty").font(.caption2).foregroundStyle(Color.forgeSecondary)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+    /// What is still missing today.
+    private func left(_ total: Macros, _ target: Macros) -> some View {
+        let kcal = target.kcal - total.kcal
+        return VStack(alignment: .leading, spacing: Space.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kcal >= 0 ? "Zostało" : "Ponad cel o").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+                Measure(value: "\(Int(abs(kcal).rounded()))", unit: "kcal", font: .forgeNumber, number: abs(kcal))
+            }
+            if target.protein > 0 {
+                let protein = target.protein - total.protein
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Białko").font(.forgeLabel).foregroundStyle(Color.forgeSecondary)
+                    if protein > 0 {
+                        Text("brakuje \(Int(protein.rounded(.up))) g").font(.subheadline.weight(.semibold)).monospacedDigit().contentTransition(.numericText(value: protein))
+                    } else {
+                        Label("cel osiągnięty", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Color.forgeAccentText).lightPop(proteinLight, scale: 1.1, delay: 0.5, anchor: .leading)
+                    }
+                }
             }
         }
+        .lineLimit(1).minimumScaleFactor(0.7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }

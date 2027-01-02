@@ -32,7 +32,7 @@ struct WorkoutDetailView: View {
             VStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     if isSummary { Text("Trening zapisany").font(.forgeLabel).foregroundStyle(Color.forgeAccentText) }
-                    Text(workout.name).font(.title.bold())
+                    Text(workout.name).font(.forgeScreen)
                     Text(workout.startedAt.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
                         .font(.subheadline).foregroundStyle(Color.forgeSecondary)
                 }
@@ -43,7 +43,7 @@ struct WorkoutDetailView: View {
                 }
                 .task {
                     guard !isLit else { return }
-                    guard isSummary, effects.isOn else { return withAnimation(.easeInOut(duration: 0.8).delay(0.2)) { isLit = true } }
+                    guard isSummary, effects.scansMuscles else { return withAnimation(.easeInOut(duration: 0.8).delay(0.2)) { isLit = true } }
                     // The screen first has to slide in.
                     try? await Task.sleep(for: .seconds(0.35))
                     (isLit, scanStart) = (true, .now)
@@ -55,23 +55,26 @@ struct WorkoutDetailView: View {
                     Text("Objętość nie obejmuje \(Plural.sets(totals.setsWithoutLoad)) z masą ciała, bo FORGE nie zna Twojej wagi z tego dnia. Dodasz ją w Postępach.")
                         .font(.footnote).foregroundStyle(Color.forgeSecondary)
                 }
-                Grid(horizontalSpacing: Space.l, verticalSpacing: Space.l) {
-                    GridRow {
+                VStack(alignment: .leading, spacing: Space.l) {
+                    HStack(alignment: .firstTextBaseline) {
                         StatTile(label: "czas", value: NumberText.duration(Int(workout.duration)))
                         StatTile(label: "objętość", value: settings.volume(totals.volumeKg))
                     }
-                    GridRow {
+                    HStack(alignment: .firstTextBaseline) {
                         StatTile(label: "serie", value: "\(totals.sets)")
                         StatTile(label: "powtórzenia", value: "\(totals.reps)")
                     }
                     if totals.cardioSeconds > 0 {
-                        GridRow {
+                        HStack(alignment: .firstTextBaseline) {
                             StatTile(label: "cardio", value: NumberText.duration(totals.cardioSeconds))
                             if totals.cardioMeters > 0 { StatTile(label: "dystans", value: settings.distance(totals.cardioMeters)) }
                         }
                     }
                 }
                 .forgeCard()
+
+                if isSummary, [record].towardGoal.count > 0 { WeekGoalCard() }
+                if !records.isEmpty { NewRecordsCard(records: records, isLit: isSummary && effects.isOn) }
 
                 if isSummary { Button { isSharing = true } label: { Label("Obrazek z treningu", systemImage: "square.and.arrow.up") }.buttonStyle(.forgeSecondary).accessibilityIdentifier("sharePicture") }
 
@@ -83,10 +86,6 @@ struct WorkoutDetailView: View {
                 if record.id == store.sessions.first?.id { CoachCard(session: record) }
 
                 SessionHealthCard(workout: workout)
-
-                if !records.isEmpty {
-                    NewRecordsCard(records: records, isLit: isSummary && effects.isOn)
-                }
 
                 ForEach(Array(record.exercises.enumerated()), id: \.offset) { index, exercise in
                     VStack(alignment: .leading, spacing: Space.s) {
@@ -293,6 +292,49 @@ struct WorkoutEditSheet: View {
     }
 }
 
+/// What the finished workout means for the week. The ring moves on by this one.
+private struct WeekGoalCard: View {
+    @Query private var profiles: [UserProfile]
+    @Environment(WorkoutStore.self) private var store
+    @State private var light = 0
+    @State private var counted = false
+    private let effects = LightEffects()
+
+    private var goal: Int { profiles.first?.weeklyWorkoutGoal ?? 3 }
+
+    var body: some View {
+        let goal = goal
+        let count = store.sessions(from: Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start).towardGoal.count
+        let shown = counted || !effects.isOn ? count : max(0, count - 1)
+        HStack(spacing: Space.l) {
+            GaugeRing(value: Double(shown) / Double(max(1, goal)), width: 6, ticks: 40, light: light) {
+                Text("\(shown)/\(goal)").font(.forgeNumber).monospacedDigit().contentTransition(.numericText(value: Double(shown))).lineLimit(1).minimumScaleFactor(0.5)
+            }
+            .frame(width: 92, height: 92)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("Cel tygodnia").font(.forgeTitle)
+                Text(count >= goal ? "Osiągnięty. \(Plural.workouts(count)) w tym tygodniu." : "Jeszcze \(Plural.workouts(goal - count)) w tym tygodniu.")
+                    .font(.subheadline).foregroundStyle(Color.forgeSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .forgeCard(count >= goal ? .achievement : .standard)
+        .accessibilityElement(children: .combine)
+        .onScrollVisibilityChange(threshold: 0.6) { isVisible in
+            guard isVisible, !counted else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(0.5))
+                withAnimation(.snappy) { counted = true }
+                if count == goal {
+                    Haptics.goal()
+                    if effects.isOn { light += 1 }
+                }
+            }
+        }
+    }
+}
+
 /// The records of the workout that has just ended. When the card comes into view, they are set one after another.
 private struct NewRecordsCard: View {
     let records: [PersonalRecord]
@@ -311,7 +353,7 @@ private struct NewRecordsCard: View {
                 RecordRow(record: record, showsOldValue: old.contains(record.id), charging: charging[record.id] ?? 0, landed: landed[record.id] ?? 0)
             }
         }
-        .forgeCard()
+        .forgeCard(.achievement)
         .overlay { LightFrame(pulse: frame) }
         .overlay { OneShot(trigger: closed, duration: 1.1, delay: 0.3) { Embers(progress: $0, points: [0.12, 0.35, 0.6, 0.86].map { UnitPoint(x: $0, y: 0.95) }, rise: 110) } }
         .lightPop(closed, scale: 1.018, delay: 0.3)
