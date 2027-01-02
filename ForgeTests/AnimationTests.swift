@@ -6,39 +6,48 @@ import ForgeCore
 /// Draws every exercise the way the app does and keeps the pictures for a look by eye.
 @MainActor
 final class AnimationTests: XCTestCase {
+    /// Every exercise at the start, in the middle and at the end, with a weight where one belongs. Also how long it takes to open one.
     func testEveryExerciseIsDrawn() async throws {
+        let clock = ContinuousClock(), began = clock.now
         let loaded = await ExerciseFigure.load()
-        let files = try XCTUnwrap(loaded)
+        let files = try XCTUnwrap(loaded), read = clock.now - began
         let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
-        let size = CGSize(width: 230, height: 260), columns = 8
-        let all = ExerciseCatalog.all.filter { ExerciseCatalog.hasMotion($0.id) }
-        let rows = (all.count + columns - 1) / columns
+        let all = ExerciseCatalog.all.filter { ExerciseCatalog.hasMotion($0.id) }, side: CGFloat = 300, perSheet = 20
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        var pictures: [[UIImage]] = [[], []]
-        for exercise in all {
-            let motion = try XCTUnwrap(files.motions[exercise.id], exercise.id)
-            let figure = ExerciseFigure(files: files, motion: motion)
-            figure.muscles.show(MuscleHighlighter().byRole(exercise.muscles), selected: nil, animated: false)
-            figure.muscles.fit(halfWidth: motion.halfWidth, halfHeight: motion.halfHeight, aspect: Float(size.width / size.height))
-            renderer.scene = figure.muscles.scene
-            renderer.pointOfView = figure.muscles.camera
-            figure.advance(by: -0.8)
-            pictures[0].append(renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X))
-            figure.advance(by: motion.isHold ? 2 : 1.7)
-            pictures[1].append(renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X))
-        }
-        for (n, images) in pictures.enumerated() {
-            let sheet = UIGraphicsImageRenderer(size: CGSize(width: size.width * CGFloat(columns), height: size.height * CGFloat(rows)), format: format).image { context in
+        var opening: [Duration] = []
+        for (number, first) in stride(from: 0, to: all.count, by: perSheet).enumerated() {
+            let group = Array(all[first..<min(all.count, first + perSheet)]), rows = (group.count + 1) / 2
+            var pictures: [[UIImage]] = []
+            for exercise in group {
+                let start = clock.now
+                let motion = try XCTUnwrap(files.motions[exercise.id], exercise.id)
+                let figure = ExerciseFigure(files: files, motion: motion)
+                figure.muscles.show(MuscleHighlighter().byRole(exercise.muscles), selected: nil, animated: false)
+                figure.muscles.fit(halfWidth: motion.halfWidth, halfHeight: motion.halfHeight, aspect: 1)
+                figure.show(ShownLoad(weightKg: exercise.equipment == .dumbbell ? 16 : exercise.kind == .weighted || exercise.kind == .assisted ? 60 : 0, reps: 10, source: .last))
+                opening.append(clock.now - start)
+                renderer.scene = figure.muscles.scene
+                renderer.pointOfView = figure.muscles.camera
+                pictures.append([0, 0.5, 1].map { place in
+                    figure.show(place)
+                    return renderer.snapshot(atTime: 0, with: CGSize(width: side, height: side), antialiasingMode: .multisampling4X)
+                })
+            }
+            let sheet = UIGraphicsImageRenderer(size: CGSize(width: side * 6, height: side * CGFloat(rows)), format: format).image { context in
                 UIColor(white: 0.1, alpha: 1).setFill()
-                context.fill(CGRect(x: 0, y: 0, width: 4000, height: 4000))
-                for (i, image) in images.enumerated() { image.draw(in: CGRect(origin: CGPoint(x: CGFloat(i % columns) * size.width, y: CGFloat(i / columns) * size.height), size: size)) }
+                context.fill(CGRect(x: 0, y: 0, width: 4000, height: 9000))
+                for (n, images) in pictures.enumerated() {
+                    for (k, image) in images.enumerated() { image.draw(in: CGRect(x: CGFloat(n % 2 * 3 + k) * side, y: CGFloat(n / 2) * side, width: side, height: side)) }
+                    (group[n].id as NSString).draw(at: CGPoint(x: CGFloat(n % 2 * 3) * side + 6, y: CGFloat(n / 2) * side + 4), withAttributes: [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: UIColor.white])
+                }
             }
             let attachment = XCTAttachment(image: sheet)
-            attachment.name = "7\(n)-exercises"
+            attachment.name = "7\(number)-exercises"
             attachment.lifetime = .keepAlways
             add(attachment)
         }
+        print("3D TIMES read \(read) opening mean \(opening.reduce(.zero, +) / opening.count) worst \(opening.max() ?? .zero)")
     }
 
     /// The machine from close by: five places of the movement, other weights, other sides and the grip.

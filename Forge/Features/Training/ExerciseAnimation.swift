@@ -8,6 +8,7 @@ struct ExerciseAnimation: View {
     let intensities: [MuscleGroup: Double]
     /// The set that the machine shows. Nil outside of a workout and without a history.
     var load: ShownLoad?
+    var kind = ExerciseKind.weighted
     var height: CGFloat = 340
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppSettings.self) private var settings
@@ -41,19 +42,22 @@ struct ExerciseAnimation: View {
                     return
                 }
                 let made = ExerciseFigure(files: files, motion: motion)
-                made.show(load)
+                made.show(load, gear: gear)
                 made.muscles.show(intensities, selected: nil, animated: false)
                 phase.value = made.progress
                 made.onMove = { [phase] in phase.move(to: $0, state: $1) }
                 figure = made
                 isPlaying = !reduceMotion && settings.values.playsExercises
             }
-            .onChange(of: load) { figure?.show(load) }
+            .onChange(of: load) { figure?.show(load, gear: gear) }
+            .onChange(of: gear) { figure?.show(load, gear: gear) }
             .onChange(of: intensities) { figure?.muscles.show(intensities, selected: nil) }
         } else {
             MuscleStage(intensities: intensities, height: 300)
         }
     }
+
+    private var gear: LoadGear { LoadGear(barKg: settings.barKg(for: slug), platesKg: settings.platesKg) }
 
     @ViewBuilder private var motion: some View {
         if let figure {
@@ -63,7 +67,7 @@ struct ExerciseAnimation: View {
                     .accessibilityLabel("Animacja ćwiczenia")
                     .accessibilityHint("Przeciągnij w bok, aby obrócić. Rozsuń palce, aby przybliżyć.")
                     .accessibilityIdentifier("exerciseAnimation")
-                    .overlay(alignment: .top) { if figure.motion.rig != nil { StageReadout(load: load, phase: phase).allowsHitTesting(false) } }
+                    .overlay(alignment: .top) { StageReadout(load: load, kind: kind, phase: phase).allowsHitTesting(false) }
                 HStack(spacing: Space.m) {
                     Button(isPlaying ? "Zatrzymaj animację" : "Odtwórz animację", systemImage: isPlaying ? "pause.fill" : "play.fill") { isPlaying.toggle() }
                         .labelStyle(.iconOnly)
@@ -88,8 +92,8 @@ struct ExerciseAnimation: View {
                 }
                 .frame(height: 64)
                 .padding(.horizontal, Space.l)
-                if figure.motion.rig != nil {
-                    Text("Liczba płyt i podświetlenie są poglądowe").font(.caption2).foregroundStyle(.white.opacity(0.5)).lineLimit(1).minimumScaleFactor(0.7)
+                if kind != .cardio {
+                    Text(figure.motion.showsLoad ? "Obciążenie i podświetlenie są poglądowe" : "Podświetlenie mięśni jest poglądowe").font(.caption2).foregroundStyle(.white.opacity(0.5)).lineLimit(1).minimumScaleFactor(0.7)
                         .frame(height: 20, alignment: .top).padding(.horizontal, Space.l)
                 }
             }
@@ -128,6 +132,7 @@ private final class MovementPhase {
 /// The set that the machine is loaded with, and what happens to the weight right now.
 private struct StageReadout: View {
     let load: ShownLoad?
+    let kind: ExerciseKind
     let phase: MovementPhase
     @Environment(AppSettings.self) private var settings
 
@@ -135,7 +140,7 @@ private struct StageReadout: View {
         HStack(alignment: .top) {
             if let load {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(settings.describe(SetRecord(weightKg: load.weightKg, reps: load.reps), kind: .weighted)).font(.forgeNumber).monospacedDigit().contentTransition(.numericText())
+                    Text(settings.describe(SetRecord(weightKg: load.weightKg, reps: load.reps), kind: kind)).font(.forgeNumber).monospacedDigit().contentTransition(.numericText())
                     Text(source(load.source)).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.65))
                 }
                 // Beside the head, also with long numbers.
@@ -145,7 +150,7 @@ private struct StageReadout: View {
                 .accessibilityIdentifier("shownLoad")
             }
             Spacer(minLength: Space.s)
-            if let name { Text(name).font(.caption.weight(.semibold)).foregroundStyle(phase.state == .lifting ? Color.stageAccent : .white.opacity(0.65)).accessibilityHidden(true) }
+            if kind.hasPhases, let name { Text(name).font(.caption.weight(.semibold)).foregroundStyle(phase.state == .lifting ? Color.stageAccent : .white.opacity(0.65)).accessibilityHidden(true) }
         }
         .foregroundStyle(.white)
         .lineLimit(1).minimumScaleFactor(0.6)
@@ -167,6 +172,11 @@ private struct StageReadout: View {
         case .last: "Ostatni trening"
         }
     }
+}
+
+private extension ExerciseKind {
+    /// Something is lifted and lowered. Held positions and cardio have no such phases.
+    var hasPhases: Bool { self != .timed && self != .cardio }
 }
 
 /// Shows the phase of the movement on a scale. Dragging stops the figure at the chosen place.
@@ -229,8 +239,8 @@ final class ExerciseFigure {
         if let loading { return await loading.value }
         let task = Task.detached(priority: .userInitiated) { () -> Files? in
             guard let model = await MuscleScene.load(), let url = Bundle.main.url(forResource: "Motions", withExtension: "bin"),
-                  let data = try? Data(contentsOf: url), let motions = try? ExerciseMotions(data: data),
-                  let machinesURL = Bundle.main.url(forResource: "Equipment", withExtension: "bin"), let machinesData = try? Data(contentsOf: machinesURL),
+                  let data = try? Data(contentsOf: url, options: .mappedIfSafe), let motions = try? ExerciseMotions(data: data),
+                  let machinesURL = Bundle.main.url(forResource: "Equipment", withExtension: "bin"), let machinesData = try? Data(contentsOf: machinesURL, options: .mappedIfSafe),
                   let machines = try? EquipmentModels(data: machinesData) else { return nil }
             return Files(model: model, motions: motions, machines: machines)
         }
@@ -241,7 +251,7 @@ final class ExerciseFigure {
     init(files: Files, motion: ExerciseMotions.Motion) {
         self.motion = motion
         muscles = MuscleScene(model: files.model, motion: motion)
-        machine = motion.rig.flatMap { EquipmentRig(rig: $0, models: files.machines) }
+        machine = EquipmentRig(motion: motion, models: files.machines)
         // Starts in the middle, so the still picture already shows what the exercise is about.
         time = 0.8
         if let machine { muscles.body.addChildNode(machine.node) }
@@ -277,9 +287,9 @@ final class ExerciseFigure {
         held = progress
         apply()
     }
-    /// Loads the machine with the weight of a set.
-    func show(_ load: ShownLoad?) {
-        machine?.show(load?.weightKg)
+    /// Loads the equipment with the weight of a set.
+    func show(_ load: ShownLoad?, gear: LoadGear = LoadGear()) {
+        machine?.show(load?.weightKg, gear: gear)
         apply()
     }
     /// The moment of the first half of a repetition that looks like this.
@@ -294,14 +304,15 @@ final class ExerciseFigure {
 
     private func apply() {
         progress = held ?? (motion.isHold ? (1 - cos(time * .pi / 2)) / 2 : ExerciseMotions.progress(at: time))
-        let state = held == nil && !motion.isHold ? ExerciseMotions.phase(at: time) : nil
+        // A movement that starts at the top begins with the second half: the weight goes down first.
+        let clock = time + (motion.startsHigh ? 2 : 0)
+        let state = held == nil && !motion.isHold ? ExerciseMotions.phase(at: clock) : nil
         onMove?(progress, state)
         let pose = motion.pose(at: progress)
         SCNTransaction.begin()
         SCNTransaction.disableActions = true
         machine?.apply(pose)
-        // Only where the equipment is a real mechanism: there the start is known to be the side where the weight rests.
-        if motion.rig != nil { muscles.show(effort: Float(held.map { 0.35 + 0.65 * $0 } ?? ExerciseMotions.effort(at: time))) }
+        if !motion.isHold { muscles.show(effort: Float(held.map { 0.35 + 0.65 * (motion.startsHigh ? 1 - $0 : $0) } ?? ExerciseMotions.effort(at: clock))) }
         for (bone, (rotation, position)) in zip(muscles.bones, zip(pose.rotations, pose.positions)) {
             bone.simdOrientation = simd_quatf(vector: rotation)
             bone.simdPosition = position

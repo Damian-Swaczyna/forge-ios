@@ -22,7 +22,7 @@ struct ExerciseDetailView: View {
 
     /// What the machine on the stage is loaded with. Read from the workout, so a changed weight shows at once.
     private var load: ShownLoad? {
-        guard exercise.kind == .weighted else { return nil }
+        guard [.weighted, .bodyweight, .assisted].contains(exercise.kind) else { return nil }
         return item.flatMap { ShownLoad.current(in: $0.orderedSets.map(\.record)) } ?? history.first.flatMap { ShownLoad.last(in: $0.sets) }
     }
 
@@ -39,7 +39,7 @@ struct ExerciseDetailView: View {
                 if let data = exercise.imageData, let image = UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().clipShape(.rect(cornerRadius: Space.radius)).accessibilityLabel("Zdjęcie ćwiczenia")
                 }
-                ExerciseAnimation(slug: exercise.slug, intensities: settings.highlighter.byRole(exercise.involvements), load: load)
+                ExerciseAnimation(slug: exercise.slug, intensities: settings.highlighter.byRole(exercise.involvements), load: load, kind: exercise.kind)
                 VStack(alignment: .leading, spacing: Space.s) {
                     muscles("Główne", .primary)
                     muscles("Pomocnicze", .secondary)

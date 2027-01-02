@@ -32,63 +32,66 @@ def quaternion(m):
                   [m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], m[0, 0] + m[1, 1] + m[2, 2]]]) / 3
     v = np.linalg.eigh(k)[1][:, -1]; return v
 
-SAMPLES = 9
+SAMPLES = 13
+def frame_of(name):
+    """What the camera shows: the whole body with its weights, and of a big machine only what is near it."""
+    import view
+    m = motions.ALL[name]; cam = solver.rot((1, 0, 0), m["pitch"]) @ solver.rot((0, 0, 1), -m["yaw"]); pts = []
+    for t in np.linspace(0, 1, 5):
+        R, P, k, c = motions.evaluate(name, t); pts += [p + R[b] @ np.array([0, 0, 215.0 if b == "head" else 0]) + d * 75 for b, p in P.items() for d in np.concatenate([np.eye(3), -np.eye(3)])] + [P["foot" + s] + R["foot" + s] @ np.array([0, -170, -50.0]) for s in "RL"]
+        for l in k.loads:
+            part = k.parts[l["part"]]; pos, T = part.place(c); pts += [pos + T @ (l["at"] - part.pivot) + d * (200 if l["kind"] == "plates" else 100) for d in np.concatenate([np.eye(3), -np.eye(3)])]
+    v = np.array(pts) @ cam.T; lo, hi = v.min(0), v.max(0); more = .2 * (hi - lo)[[0, 2]].max(); a, b = view.bounds(name); lo, hi = np.maximum(np.minimum(a, lo), lo - more), np.minimum(np.maximum(b, hi), hi + more); return cam.T @ ((lo + hi) / 2), hi - lo
+
+pieces, ids, blob_pieces = [], {}, []
+def piece(mesh, pivot):
+    """A solid piece once, however many machines use it. Returns its number."""
+    rows, blob = [], b""
+    for look, (v, n, f) in sorted(mesh.parts().items()):
+        rec = np.zeros(len(v), dtype=[("p", "<i2", 3), ("n", "i1", 3), ("x", "u1")]); q = np.round((v - pivot) * 10); assert np.abs(q).max() < 32768; rec["p"] = q; rec["n"] = np.round(n * 127)
+        rec, back = np.unique(rec, return_inverse=True); f = back.ravel()[f]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; assert len(rec) < 65536, len(rec)
+        blob += rec.tobytes() + f.astype("<u2").tobytes(); rows.append(dict(look=look, vertices=len(rec), indices=int(f.size))); blob += b"\0" * (-len(blob) % 4)
+    if blob not in ids: ids[blob] = len(pieces); pieces.append(rows); blob_pieces.append(blob)
+    return ids[blob]
+
+def metres(v, digits=4): return [round(float(x) / 1000, digits) for x in v]
 def movement(name):
-    m = motions.ALL[name]; q, pos, gear, pts = [], [], [], []
-    cam = solver.rot((1, 0, 0), m["pitch"]) @ solver.rot((0, 0, 1), -m["yaw"])
+    m = motions.ALL[name]; q, pos, ropes, lifts, tracks = [], [], [], [], {}; kit = motions.kit(name); names = list(kit.parts)
     for t in np.linspace(0, 1, SAMPLES):
-        R, P, g, _ = motions.evaluate(name, t); R, P = solver.pack(R, P); now = np.array([quaternion(r) for r in R])
+        R, P, _, c = motions.evaluate(name, t); R, P = solver.pack(R, P); now = np.array([quaternion(r) for r in R])
         if q: now *= np.where((now * q[-1]).sum(1) < 0, -1, 1)[:, None]
-        q.append(now); pos.append(P); gear.append(g)
-        # Room for the whole body around the joints: 75 mm, more for the head.
-        for b, r, p in zip(rig.BONES, R, P): pts += [p + r @ np.array([0, 0, 215.0 if b == "head" else 0]) + d * 75 for d in np.concatenate([np.eye(3), -np.eye(3)])]
-        pts += [P[k] + R[k] @ np.array([0, -170, -50.0]) for k, b in enumerate(rig.BONES) if b[:4] == "foot"]
-        for x in g:
-            if x["k"] == "box": pts += [x["c"] + solver.rot((1, 0, 0), x["rx"]) @ (np.array(s) * x["s"] / 2) for s in ((1, 1, 1), (-1, 1, 1), (1, -1, 1), (1, 1, -1), (-1, -1, 1), (-1, 1, -1), (1, -1, -1), (-1, -1, -1))]
-            elif x["r"] not in (5, 38, 9): pts += [e + d * x["r"] for e in (x["a"], x["b"]) for d in np.concatenate([np.eye(3), -np.eye(3)])]
-    if m.get("rig"):
-        for _, g in m["rig"]["groups"].values():
-            for v, _, _ in g.parts().values(): pts += list(v[::7])
+        q.append(now); pos.append(P); ropes.append(kit.cables(c)); lifts.append([s.lift(c) for s in kit.stacks])
+        for n in names:
+            p, T = kit.parts[n].place(c); k = quaternion(T); last = tracks.setdefault(n, [])
+            if last and k @ last[-1][1] < 0: k = -k
+            last.append((np.array(p, float), k))
     q, pos = np.array(q), np.array(pos); worst = np.degrees(2 * np.arccos(np.clip(np.abs((q[1:] * q[:-1]).sum(2)), 0, 1))).max(0); b = worst.argmax()
-    if worst[b] > 40: print("  jump:", name, rig.BONES[b], round(worst[b]))
-    v = np.array(pts) @ cam.T; lo, hi = v.min(0), v.max(0); center = cam.T @ ((lo + hi) / 2); assert np.isfinite(q).all() and np.isfinite(pos).all()
-    data = [np.round(q * 32767), np.round(pos * 10)]; items = []
-    for k, x in enumerate(gear[0]):
-        s = np.array([np.concatenate([g[k]["a"], g[k]["b"]]) if x["k"] == "cyl" else g[k]["c"] for g in gear]); still = np.abs(s - s[0]).max() < .05
-        items.append(dict(shape=x["k"], look=x["m"], still=bool(still), **(dict(radius=round(x["r"] / 1000, 4)) if x["k"] == "cyl" else dict(size=[round(float(a) / 1000, 4) for a in x["s"]], tilt=float(x["rx"])))))
-        data.append(np.round((s[:1] if still else s) * 10))
+    if worst[b] > 30: print("  jump:", name, rig.BONES[b], round(worst[b]))
+    assert np.isfinite(q).all() and np.isfinite(pos).all()
+    data = [np.round(q * 32767), np.round(pos * 10)]; gear = []; parts = []
+    for k in range(len(ropes[0])):
+        s = np.array([np.concatenate(r[k]) for r in ropes]); still = np.abs(s - s[0]).max() < .05; gear.append(dict(shape="cyl", look="cable", still=bool(still), radius=.004)); data.append(np.round((s[:1] if still else s) * 10))
+    for n in names:
+        p = np.array([x[0] for x in tracks[n]]); k = np.array([x[1] for x in tracks[n]]); still = bool(np.abs(p - p[0]).max() < .05 and np.abs(k - k[0]).max() < 1e-4); parts.append(dict(piece=piece(kit.parts[n].mesh, kit.parts[n].pivot), still=still))
+        data += [np.round((p[:1] if still else p) * 10), np.round((k[:1] if still else k) * 32767)]
     flat = np.concatenate([d.ravel() for d in data]); assert np.abs(flat).max() < 32768, name
-    extra = {}
-    if m.get("rig"):
-        at = [m["rig"]["at"](motions.evaluate(name, t)[3].g["R"]) for t in np.linspace(0, 1, SAMPLES)]; extra["rig"] = dict(model=m["rig"]["model"], turns=dict(arms=[round(float(a[0]), 3) for a in at]), lift=[round(float(a[1]) / 1000, 5) for a in at])
-    head = dict(id=name, **extra, yaw=float(m["yaw"]), pitch=float(m["pitch"]), hold=bool(m["hold"]), center=[round(float(c) / 1000, 3) for c in center], half=[round(float(h) / 2000, 3) for h in (hi - lo)[[0, 2]]], gear=items)
+    lifts = np.array(lifts); stacks = [dict(at=metres(s.at), turn=float(s.turn), plates=s.plates, pitch=s.pitch / 1000, lift=[round(float(x) / 1000, 5) for x in lifts[:, k] - min(0, lifts[:, k].min())]) for k, s in enumerate(kit.stacks)]
+    loads = [dict(kind=l["kind"], part=names.index(l["part"]), at=metres(l["at"] - kit.parts[l["part"]].pivot), axis=[round(float(x), 5) for x in l["axis"]], room=round(l["room"] / 1000, 4), share=l.get("share", 1), bar=bool(l.get("bar", False)), bumpers=bool(l.get("full", False))) for l in kit.loads]
+    center, size = frame_of(name)
+    head = dict(id=name, yaw=float(m["yaw"]), pitch=float(m["pitch"]), hold=bool(m["hold"]), down=bool(m["down"]), center=metres(center, 3), half=metres(size[[0, 2]] / 2, 3), gear=gear, parts=parts, stacks=stacks, loads=loads)
     return head, flat.astype("<i2").tobytes()
 
 def machines():
-    """Every machine once: its parts that never move, its parts that turn together, and the pieces of a weight stack."""
-    heads, blob = {}, b""
-    def add(name, groups):
-        nonlocal blob; rows = []
-        for group, (pivot, mesh) in groups.items():
-            parts = []
-            for look, (v, n, f) in sorted(mesh.parts().items()):
-                assert len(v) < 65536; rec = np.zeros(len(v), dtype=[("p", "<i2", 3), ("n", "i1", 3), ("x", "u1")]); rec["p"] = np.round((v - pivot) * 10); rec["n"] = np.round(n * 127)
-                blob += rec.tobytes() + f.astype("<u2").tobytes(); parts.append(dict(look=look, vertices=len(v), indices=int(f.size))); blob += b"\0" * (-len(blob) % 4)
-            rows.append(dict(name=group, pivot=[round(float(x) / 1000, 4) for x in pivot], parts=parts))
-        heads[name] = dict(groups=rows)
-    for m in motions.ALL.values():
-        r = m.get("rig")
-        if r and r["model"] not in heads:
-            add(r["model"], r["groups"]); s = r["stack"]
-            if s: heads[r["model"]]["stack"] = dict(at=[s.x / 1000, s.y / 1000, s.bottom / 1000], plates=s.plates, pitch=s.pitch / 1000)
-    add("stack", {k: (np.zeros(3), g) for k, g in equipment.stack_pieces().items()})
-    head = pad(dict(models=[dict(name=k, machine=v) for k, v in heads.items()])); print("machines:", sum(p["indices"] // 3 for h in heads.values() for g in h["groups"] for p in g["parts"]), "triangles"); return b"FORGEEQ1" + struct.pack("<I", len(head)) + head + blob
+    """Every solid piece once, and the numbers of the pieces of a weight stack."""
+    stack = {k: piece(g, np.zeros(3)) for k, g in equipment.stack_pieces().items()}
+    head = pad(dict(pieces=pieces, stack=stack)); print("pieces:", len(pieces), sum(p["indices"] // 3 for g in pieces for p in g), "triangles"); return b"FORGEEQ2" + struct.pack("<I", len(head)) + head + b"".join(blob_pieces)
 
 def movements():
     heads, blob = [], b""
     for name in motions.ALL: h, d = movement(name); heads.append(h); blob += d
-    head = pad(dict(samples=SAMPLES, bones=len(rig.BONES), motions=heads)); return b"FORGEMO1" + struct.pack("<I", len(head)) + head + blob
+    head = pad(dict(samples=SAMPLES, bones=len(rig.BONES), motions=heads)); return b"FORGEMO2" + struct.pack("<I", len(head)) + head + blob
 
 if __name__ == "__main__":
-    for name, data in (("Anatomy3D.bin", figure(sys.argv[1])), ("Motions.bin", movements()), ("Equipment.bin", machines())):
-        open(os.path.join(sys.argv[2], name), "wb").write(data); print(name, len(data) // 1024, "KB")
+    # The movements come before the machines, because they collect the pieces.
+    for name, make in (("Anatomy3D.bin", lambda: figure(sys.argv[1])), ("Motions.bin", movements), ("Equipment.bin", machines)):
+        data = make(); open(os.path.join(sys.argv[2], name), "wb").write(data); print(name, len(data) // 1024, "KB")

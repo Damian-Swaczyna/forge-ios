@@ -34,29 +34,63 @@ import Testing
         #expect(throws: AnatomyModel.FormatError.self) { try EquipmentModels(data: data.dropLast(8)) }
     }
 
-    /// The mechanism of every machine: rigid arms on fixed axles, hands on the handles and a cable that keeps its length.
-    @Test func machinesAreRigid() throws {
+    /// The equipment of every exercise: solid pieces from the file, stacks that go up with the weight, and a place for every load.
+    @Test func equipmentFitsTheMovements() throws {
         guard let data = Self.shipped("Equipment"), let moves = Self.shipped("Motions") else { return }
         let models = try EquipmentModels(data: data), motions = try ExerciseMotions(data: moves)
-        #expect(models["stack"] != nil)
-        for (id, motion) in motions.motions {
-            guard let rig = motion.rig else { continue }
-            let machine = try #require(models[rig.model], "\(id) has no machine")
-            #expect(motion.pose(at: 0).lift == 0 && rig.maxLift > 0.1, "\(id) lifts nothing")
-            let arms = try #require(machine.groups.first { $0.name == "arms" })
-            func length(_ v: SIMD3<Float>) -> Float { (v * v).sum().squareRoot() }
-            var cable: Float?, last: Float = -0.001
-            for step in 0...40 {
-                let pose = motion.pose(at: Double(step) / 40)
-                let total = pose.gear.reduce(Float(0)) { $0 + length($1[1] - $1[0]) }
-                #expect(abs(total - (cable ?? total)) < 0.002, "\(id): the cable changes its length")
-                cable = cable ?? total
-                #expect(pose.lift >= last - 0.0005, "\(id): the plates go back while the weight is lifted")
-                last = pose.lift
-                #expect(abs(try #require(pose.turns["arms"])) < 90)
+        for name in EquipmentModels.StackPiece.allCases { #expect(!models.piece(models.stackPiece(name)).isEmpty) }
+        #expect(models.piece(-1).isEmpty && models.piece(models.count).isEmpty)
+        func length(_ v: SIMD3<Float>) -> Float { (v * v).sum().squareRoot() }
+        for id in motions.ids {
+            let motion = try #require(motions[id])
+            #expect(motion.pieces.allSatisfy { $0.shape < models.count }, "\(id) misses a piece")
+            #expect(motion.stacks.allSatisfy { $0.maxLift > 0.05 && $0.maxLift < 0.56 }, "\(id): the plates leave their rods")
+            #expect(motion.loads.allSatisfy { motion.pieces.indices.contains($0.piece) && abs(length($0.axis) - 1) < 0.01 && $0.room > 0.05 && $0.share > 0 })
+            var last = motion.pose(at: 0)
+            #expect(last.pieces.count == motion.pieces.count && last.lifts.count == motion.stacks.count)
+            for step in 1...40 {
+                let now = motion.pose(at: Double(step) / 40)
+                for (a, b) in zip(last.pieces, now.pieces) {
+                    #expect(length(b.position - a.position) < 0.09 && (a.rotation * b.rotation).sum() > 0.98, "\(id): a piece jumps")
+                }
+                last = now
             }
-            #expect(!arms.parts.isEmpty)
         }
+    }
+
+    /// Everybody knows what is on the bar: the right equipment shows the weight, and body weight exercises have no invented plates.
+    @Test func equipmentMatchesTheCatalog() throws {
+        guard let moves = Self.shipped("Motions") else { return }
+        let motions = try ExerciseMotions(data: moves)
+        for exercise in ExerciseCatalog.all where ExerciseCatalog.hasMotion(exercise.id) {
+            let motion = try #require(motions[exercise.id])
+            switch exercise.equipment {
+            case .barbell: #expect(motion.loads.filter { $0.kind == .plates }.count == (exercise.id == "t-bar-row" ? 1 : 2), "\(exercise.id)")
+            case .dumbbell: #expect(motion.loads.contains { $0.kind == .dumbbell }, "\(exercise.id)")
+            case .cable: #expect(!motion.stacks.isEmpty, "\(exercise.id)")
+            case .machine where exercise.kind == .weighted: #expect(motion.showsLoad, "\(exercise.id)")
+            case .bodyweight: #expect(!motion.showsLoad, "\(exercise.id)")
+            default: break
+            }
+        }
+    }
+
+    @Test func platesFollowTheWeight() {
+        func iron(_ kg: Double?, bar: Double = 20, share: Double = 0.5, bumper: Bool = false, room: Float = 0.33) -> [Double] {
+            LoadLook.plates(weightKg: kg, barKg: bar, sizesKg: Plates.standardKg, share: share, isBumper: bumper, room: room).map(\.weightKg)
+        }
+        #expect(iron(20) == [] && iron(nil) == [] && iron(15) == [] && iron(.nan) == [])
+        #expect(iron(60) == [20] && iron(100) == [25, 15] && iron(62.5) == [20, 1.25])
+        #expect(iron(40, bar: 0) == [20] && iron(40, bar: 0, share: 1).reduce(0, +) == 40)
+        #expect(iron(nil, bumper: true) == [10] && iron(30, bumper: true) == [10, 5])
+        var last = 0.0
+        for kg in stride(from: 20.0, through: 400, by: 2.5) {
+            let now = iron(kg).reduce(0, +)
+            #expect(now >= last)
+            last = now
+        }
+        #expect(LoadLook.plate(20).radius == LoadLook.plate(25).radius && LoadLook.plate(10, isBumper: true).radius == 0.225 && LoadLook.plate(11.34).radius > LoadLook.plate(10).radius)
+        #expect(LoadLook.dumbbell(weightKg: 20).radius > LoadLook.dumbbell(weightKg: 10).radius && LoadLook.dumbbell(weightKg: nil).radius > 0.03)
     }
 
     @Test func effortFollowsThePhase() {
