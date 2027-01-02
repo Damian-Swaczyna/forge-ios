@@ -173,6 +173,8 @@ public struct ExerciseProgress: Hashable, Sendable {
         case .drop: summary = "Ostatnie trzy treningi: \(trail). Wynik jest słabszy. Jeden gorszy okres jeszcze o niczym nie przesądza."
         default: summary = "Ostatnie trzy treningi: \(trail). Wynik jest taki sam\(gains.isEmpty ? "" : ", a lepsze są: \(gains.joined(separator: "; "))"). Za wcześnie, żeby mówić o stagnacji."
         }
+        // "powt." at the end of a sentence already has its dot.
+        summary = summary.replacing("powt..", with: "powt.")
         self.gains = gains
 
         // The number comes from the same double progression as the next workout.

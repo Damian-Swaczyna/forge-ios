@@ -171,7 +171,7 @@ private struct CardioDraftSection: View {
                 ForEach(exercises) { Text($0.name).tag($0.slug) }
             } label: { name("Rodzaj", .exercise) }
             DatePicker(selection: Binding { draft.start } set: { draft.start = $0; draft.hasTime = true; seen(.start) }, in: ...Date.now) { name("Początek", .start) }
-            row("Czas", "min", .seconds, Double(draft.seconds ?? 0) / 60, decimals: 2, maximum: 600) { draft.seconds = $0 > 0 ? Int(($0 * 60).rounded()) : nil }
+            row((draft.seconds ?? 0) % 60 == 0 ? "Czas" : "Czas (\(NumberText.duration(draft.seconds ?? 0)))", "min", .seconds, Double(draft.seconds ?? 0) / 60, decimals: 2, maximum: 600) { draft.seconds = $0 > 0 ? Int(($0 * 60).rounded()) : nil }
             row("Dystans", settings.distanceUnit, .meters, settings.displayDistance(draft.meters ?? 0), decimals: 2, maximum: 1000) { draft.meters = $0 > 0 ? settings.storedDistance($0) : nil }
             row("Średnie tętno", "ud./min", .heartRate, Double(draft.heartRate ?? 0), decimals: 0, maximum: 240) { draft.heartRate = $0 > 0 ? Int($0) : nil }
             row("Kalorie aktywne", "kcal", .activeKcal, Double(draft.activeKcal ?? 0), decimals: 0, maximum: 9999) { draft.activeKcal = $0 > 0 ? Int($0) : nil }

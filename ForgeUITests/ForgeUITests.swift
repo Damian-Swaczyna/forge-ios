@@ -1556,6 +1556,7 @@ final class ForgeUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         app.tabBars.buttons["Postępy"].tap()
+        app.segmentedControls.buttons["Siła"].tap()
         let verdict = app.descendants(matching: .any)["progressVerdict"].firstMatch
         reach(verdict, app)
         sleep(1)

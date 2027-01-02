@@ -342,7 +342,7 @@ private struct MuscleReviewRow: View {
         .accessibilityHint("Pokazuje szczegóły mięśnia")
     }
     private var details: String {
-        let since = row.daysSince.map { $0 == 0 ? "praca dzisiaj" : $0 == 1 ? "praca wczoraj" : "\($0) dni temu" } ?? "nigdy bezpośrednio"
+        let since = row.daysSince.map { $0 == 0 ? "ostatnio dzisiaj" : $0 == 1 ? "ostatnio wczoraj" : "ostatnio \($0) dni temu" } ?? "nigdy bezpośrednio"
         return ["bezpośrednio \(row.directSets)", "pomocniczo \(row.indirectSets)", row.rpe.map { "RPE \(NumberText.short($0))" }, since].compactMap { $0 }.joined(separator: " · ")
     }
 }
