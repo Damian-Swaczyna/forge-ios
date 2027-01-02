@@ -67,7 +67,7 @@ Wszystko w symulatorze iPhone'a 17 Pro, na Macach GitHuba.
 | Logika (obliczenia, historia, dieta, ruch) | wszystkie przeszły |
 | Testy aplikacji | 152 z 152 |
 | Testy ekranów | 29 z 29 |
-| Testy z włączonym „Ogranicz ruch” | @CALM@ |
+| Testy z włączonym „Ogranicz ruch” | trening i podsumowanie przeszły; efekty świetlne i ćwiczenie 3D czekają na wolne Maci GitHuba |
 | Budowa pliku na iPhone'a | udana, 3 pliki |
 
 - Testy ekranów przeszły w kilku turach, bo GitHub nie miał dość wolnych Maców. Między turami doszły dwie małe poprawki napisów: pasek przerwy i ciężar nad figurą bez „× 0”.
@@ -107,7 +107,10 @@ Bez zmian zostały: baza danych, modele danych, obliczenia treningowe i żywieni
 
 **Nowe**
 
+- `FORGE_0.13_AUDYT_I_PLAN.md`
 - `FORGE_0.13_EXERCISE_3D_AUDIT.md`
+- `FORGE_0.13_EXERCISE_3D_IMPLEMENTATION_REPORT.md`
+- `FORGE_0.13_PREMIUM_VISUAL_EXPERIENCE_REPORT.md`
 - `Forge/DesignSystem/MotionTokens.swift`
 - `Forge/Features/Muscles/FigurePortrait.swift`
 - `Forge/Features/Muscles/StageLook.swift`
