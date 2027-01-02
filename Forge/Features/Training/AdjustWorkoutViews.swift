@@ -145,7 +145,7 @@ struct AvoidMuscleSheet: View {
                         } label: { Label("Lista", systemImage: "list.bullet").font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
                             .accessibilityLabel("Wybierz mięsień z listy").accessibilityIdentifier("muscleList")
                     }
-                    MuscleStage(intensities: Dictionary(uniqueKeysWithValues: muscles.map { ($0, 1.0) }), height: 250, showsLabels: false) { toggle($0) }
+                    MuscleStage(intensities: Dictionary(uniqueKeysWithValues: muscles.map { ($0, 1.0) }), height: 250, showsLabels: false, onTap: { toggle($0) })
                     if let result {
                         HStack(spacing: Space.s) { ForEach(AvoidMuscle.Level.allCases) { item in Chip(title: item.title, isOn: level == item) { withAnimation(.snappy) { level = item; find() } }.accessibilityIdentifier("level-\(item.rawValue)") } }
                         changes(result)
