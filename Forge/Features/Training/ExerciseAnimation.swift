@@ -184,9 +184,9 @@ private struct StageReadout: View {
 
     var body: some View {
         HStack(alignment: .top) {
-            if let load {
+            if let load, let set = settings.describe(planned: SetRecord(weightKg: load.weightKg, reps: load.reps), kind: kind) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(settings.describe(SetRecord(weightKg: load.weightKg, reps: load.reps), kind: kind)).font(.forgeNumber).monospacedDigit().contentTransition(.numericText())
+                    Text(set).font(.forgeNumber).monospacedDigit().contentTransition(.numericText())
                     Text(source(load.source)).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.65))
                 }
                 .animation(Motion.change, value: load)

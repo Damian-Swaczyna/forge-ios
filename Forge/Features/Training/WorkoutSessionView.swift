@@ -1022,9 +1022,7 @@ struct RestBar: View {
         let items = store.active?.orderedItems ?? []
         let item = items.first { item in item.orderedSets.contains(where: \.isCompleted) && !item.orderedSets.allSatisfy(\.isCompleted) } ?? items.first { !$0.orderedSets.allSatisfy(\.isCompleted) }
         guard let item, let set = item.orderedSets.first(where: { !$0.isCompleted }), item.kind.usesReps else { return nil }
-        // Repetitions may still be open, then the weight alone says what to set up.
-        guard set.reps > 0 else { return set.weightKg > 0 && item.kind == .weighted ? settings.weight(set.weightKg, decimals: 2) : nil }
-        return settings.describe(set.record, kind: item.kind)
+        return settings.describe(planned: set.record, kind: item.kind)
     }
 
     private func clock(_ left: TimeInterval, _ beat: Double, _ isLast: Bool) -> some View {

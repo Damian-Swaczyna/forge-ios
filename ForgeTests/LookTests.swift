@@ -35,4 +35,13 @@ struct LookTests {
         #expect(abs(try #require(earlier.first).date.timeIntervalSince(start) - length / 2) < 1)
         #expect(TimeRange.all.previous(of: samples, now: now).isEmpty)
     }
+
+    /// The figure and the rest bar name a set before its repetitions are typed.
+    @Test func anOpenSetHasNoZeroes() throws {
+        let settings = AppSettings(defaults: try defaults())
+        #expect(settings.describe(planned: SetRecord(weightKg: 130, reps: 0), kind: .weighted) == "130 kg")
+        #expect(settings.describe(planned: SetRecord(weightKg: 20, reps: 0), kind: .assisted) == "−20 kg")
+        #expect(settings.describe(planned: SetRecord(weightKg: 0, reps: 0), kind: .bodyweight) == nil)
+        #expect(settings.describe(planned: SetRecord(weightKg: 60, reps: 12), kind: .weighted) == "60 kg × 12")
+    }
 }

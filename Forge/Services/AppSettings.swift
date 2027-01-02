@@ -393,6 +393,13 @@ final class AppSettings {
         describe(SetRecord(weightKg: step.weightKg, reps: step.reps, seconds: step.seconds), kind: step.kind)
     }
 
+    /// The same for a set that is still to be done: without repetitions only the weight, and nothing when neither is known.
+    func describe(planned set: SetRecord, kind: ExerciseKind) -> String? {
+        guard kind.usesReps, set.reps == 0 else { return describe(set, kind: kind) }
+        guard set.weightKg > 0 else { return nil }
+        return (kind == .weighted ? "" : kind == .assisted ? "−" : "+") + weight(set.weightKg, decimals: 2)
+    }
+
     /// "60 kg × 12", "+10 kg × 5", "−30 kg × 8", "12 powt.", "1:00", "20:00 · 3,5 km"
     func describe(_ set: SetRecord, kind: ExerciseKind) -> String {
         switch kind {
