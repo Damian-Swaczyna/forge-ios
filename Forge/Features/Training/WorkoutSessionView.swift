@@ -299,7 +299,8 @@ private struct LiveVolume: View {
             Spacer(minLength: 0)
             if past.count > 1 { VolumeLine(values: past + [kg]).frame(width: 60, height: 32).accessibilityHidden(true) }
         }
-        .animation(effects.isOn ? .smooth(duration: 0.8) : nil, value: kg)
+        // Never without animation: it would jump over the open set while the card still closes.
+        .animation(effects.isOn ? .smooth(duration: 0.8) : .snappy, value: kg)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("liveVolume")
     }
