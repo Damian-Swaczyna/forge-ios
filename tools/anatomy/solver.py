@@ -17,9 +17,9 @@ def two_bones(root, target, a, b, pole):
     return root + d * x + unit(p) * h, root + d * L
 
 CUT = -195
-REST = dict(hy=-82, hz=828, pitch=0, roll=0, yaw=0, lum=0, chest=0, neck=0, twist=0, shrug=0, reach=0,
-            h=(-215, -110, 760), hp=(-.3, 1, 0), ha=(0, -1, 0), curl=1, wrist=0,
-            f=(-92, -66, 58), fp=0, align=0, out=8, kp=(-.12, -1, 0))
+REST = dict(hy=-82, hz=841, loose=90, pitch=0, roll=0, yaw=0, lum=0, chest=0, neck=0, twist=0, shrug=0, reach=0,
+            h=(-225, -110, 770), hp=(-.3, 1, 0), ha=(0, -1, 0), curl=1, wrist=0,
+            f=(-92, -66, 71), fp=0, align=0, out=8, kp=(-.12, -1, 0))
 GRIP = J["grip"]                          # the middle of a bar in the closed hand
 FIST = (55, 89, 24)                       # how far each finger joint closes around a bar
 THUMB = (-63, -24, 103, 47)
@@ -36,12 +36,13 @@ def part_way(a, b, axis, start=-180):
     d = (rot(n, deg) @ a).T @ b; e = unit(np.cross(axis, [0, 1.0, 0])); w = d @ e; turned = np.degrees(np.arctan2(np.cross(e, w) @ axis, e @ w)); turned = (turned - start) % 360 + start
     return rot(n, deg / 2) @ a @ rot(axis, turned / 2)
 
-def blend(a, b, t, pivots={}):
+def blend(a, b, t, pivots={}, mid=None):
     """Between two poses. A hand or foot with a pivot swings around it instead of moving in a straight line."""
     out = {}
     look = lambda q, k: q[k] if k in q else q.get(k[:-1], REST[k[:-1]]) if k not in REST else REST[k]      # "fL" falls back to "f"
     for k in {**REST, **a, **b}:
         x, y = np.array(look(a, k), float), np.array(look(b, k), float); v = x + (y - x) * t
+        if mid and k in mid: v = x * (1 - t) * (1 - 2 * t) + 4 * t * (1 - t) * np.array(mid[k], float) + y * t * (2 * t - 1)      # through a third pose in the middle
         if k in pivots:
             c = np.array(pivots[k], float); p, q = x - c, y - c; lp, lq = np.linalg.norm(p), np.linalg.norm(q); w = np.arccos(np.clip(p @ q / lp / lq, -1, 1))
             v = c + (np.sin((1 - t) * w) * p / lp + np.sin(t * w) * q / lq) / np.sin(w) * (lp + (lq - lp) * t)
@@ -73,8 +74,14 @@ def solve(p):
         shoulder = sc + Rcl @ (J["shoulder"] - J["clavicle"])
         la, lb = np.linalg.norm(J["elbow"] - J["shoulder"]), np.linalg.norm(J["wrist"] - J["elbow"])
         wrist = target.copy(); d0 = J["knuckles"] - J["wrist"]; a0 = np.array([-1.0, 0, 0])
+        if "hang" in p:                   # straight arms: how high the hands are follows from the shoulders
+            d = target - shoulder; target = np.array([target[0], target[1], shoulder[2] - np.sqrt(max(p["hang"] ** 2 - d[0] ** 2 - d[1] ** 2, 1e4))]); wrist = target.copy()
+        given = axis
         for _ in range(12):
             elbow, w = two_bones(shoulder, wrist, la, lb, pole); fd = unit(w - elbow)
+            # A loose handle turns with the hand, so that the wrist stays nearly straight.
+            axis = given; tilt = np.degrees(np.arcsin(np.clip(axis @ fd, -1, 1))); over = tilt - np.clip(tilt, -get("loose"), get("loose"))
+            if abs(over) > .01: q = np.cross(axis, fd); axis = rot(q, -over) @ axis
             # The hand is turned around the grip first, then the wrist can bend a little.
             Rh = rot(axis, p["wrist"]) @ (frame(axis, fd) @ frame(a0, d0).T)
             wrist = wrist * .3 + .7 * (target - Rh @ (GRIP - J["wrist"]))
