@@ -75,7 +75,7 @@ struct AmountView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    if unknown.isDisjoint(with: Nutrient.main), per100.looksInconsistent { Text("Kalorie nie zgadzają się z makro. Porównaj wartości z etykietą. Różnicę mogą też dawać błonnik, alkohol i słodziki.").foregroundStyle(Color.seriesFat) }
+                    if unknown.isDisjoint(with: Nutrient.main), per100.looksInconsistent { Text("Kalorie nie zgadzają się z makro. Porównaj wartości z etykietą. Różnicę mogą też dawać błonnik, alkohol i słodziki.").foregroundStyle(Color.forgeWarning) }
                     if isFromWeb { Text("Dane z Open Food Facts, wpisane przez wolontariuszy.") }
                 }
             }
@@ -136,7 +136,7 @@ struct ProductEditor: View {
     var body: some View {
         ForgeForm {
             if case .remote(let remote) = seed, remote.needsReview {
-                Section { Label(note(for: remote), systemImage: "exclamationmark.triangle").foregroundStyle(Color.seriesFat) }
+                Section { Label(note(for: remote), systemImage: "exclamationmark.triangle").foregroundStyle(Color.forgeWarning) }
             }
             Section {
                 TextField("Nazwa", text: $name)

@@ -39,7 +39,7 @@ struct CardioImportView: View {
                     .disabled(reading != nil)
                     .accessibilityIdentifier("pickScreenshot")
                     if let reading { HStack { ProgressView(); Text("Czytam zrzut \(reading.done + 1) z \(reading.all)…").foregroundStyle(Color.forgeSecondary) } }
-                    ForEach(failures, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Color.seriesFat) }
+                    ForEach(failures, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Color.forgeWarning) }
                 } footer: {
                     Text("Możesz wybrać do \(Self.most) zrzutów naraz, na przykład z Fitness, Stravy albo Garmina. FORGE czyta liczby na telefonie, obrazy nigdzie nie są wysyłane ani zapisywane.")
                 }
@@ -163,7 +163,7 @@ private struct CardioDraftSection: View {
             if let picture {
                 HStack(spacing: Space.m) {
                     Image(uiImage: picture).resizable().scaledToFit().frame(height: 90).clipShape(.rect(cornerRadius: 8)).accessibilityLabel("Podgląd zrzutu")
-                    Text(draft.isStrength ? "To wygląda na trening siłowy. Tutaj dodajesz tylko cardio." : "Sprawdź liczby z obrazem obok.").font(.subheadline).foregroundStyle(draft.isStrength ? Color.seriesFat : Color.forgeSecondary)
+                    Text(draft.isStrength ? "To wygląda na trening siłowy. Tutaj dodajesz tylko cardio." : "Sprawdź liczby z obrazem obok.").font(.subheadline).foregroundStyle(draft.isStrength ? Color.forgeWarning : Color.forgeSecondary)
                 }
             }
             Picker(selection: Binding { draft.exerciseID ?? "" } set: { draft.exerciseID = $0.isEmpty ? nil : $0; seen(.exercise) }) {
@@ -192,18 +192,18 @@ private struct CardioDraftSection: View {
         }
     }
 
-    private func warning(_ text: String) -> some View { Label(text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Color.seriesFat) }
+    private func warning(_ text: String) -> some View { Label(text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Color.forgeWarning) }
     private func name(_ text: String, _ field: CardioDraft.Field) -> some View {
         HStack(spacing: 6) {
             Text(text)
-            if draft.uncertain.contains(field) { Image(systemName: "questionmark.circle").foregroundStyle(Color.seriesFat).accessibilityLabel("do sprawdzenia") }
+            if draft.uncertain.contains(field) { Image(systemName: "questionmark.circle").foregroundStyle(Color.forgeWarning).accessibilityLabel("do sprawdzenia") }
         }
     }
     /// A value the user set is theirs, so it needs no second look.
     private func seen(_ field: CardioDraft.Field) { draft.uncertain.remove(field) }
     private func row(_ label: String, _ unit: String, _ field: CardioDraft.Field, _ value: Double, decimals: Int, maximum: Double, _ change: @escaping (Double) -> Void) -> some View {
         HStack {
-            if draft.uncertain.contains(field) { Image(systemName: "questionmark.circle").foregroundStyle(Color.seriesFat).accessibilityLabel("do sprawdzenia") }
+            if draft.uncertain.contains(field) { Image(systemName: "questionmark.circle").foregroundStyle(Color.forgeWarning).accessibilityLabel("do sprawdzenia") }
             NumberRow(label: label, unit: unit, value: value, decimals: decimals, maximum: maximum) { change($0); seen(field) }
         }
     }

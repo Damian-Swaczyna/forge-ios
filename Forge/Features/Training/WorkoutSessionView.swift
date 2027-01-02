@@ -888,7 +888,7 @@ struct SetRow: View {
                     Text(set.isWarmup ? "R" : "\(number)").font(.headline)
                     if let rpe = set.rpe { Text("@\(NumberText.short(rpe))").font(.caption2.weight(.semibold)) }
                 }
-                .foregroundStyle(set.isWarmup ? Color.seriesFat : Color.forgeText)
+                .foregroundStyle(set.isWarmup ? Color.forgeWarning : Color.forgeText)
                 .frame(width: 40, height: 46)
                 .background(Color.forgeRaised, in: .rect(cornerRadius: Space.smallRadius))
             }

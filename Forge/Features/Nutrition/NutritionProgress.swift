@@ -42,7 +42,7 @@ struct NutritionProgress: View {
                 let incomplete = days.count(where: \.hasGaps)
                 if incomplete > 0 {
                     Text("Białko może być zaniżone: \(Plural.text(incomplete, "dzień", "dni", "dni")) z produktami bez tej wartości.")
-                        .font(.footnote).foregroundStyle(Color.seriesFat)
+                        .font(.footnote).foregroundStyle(Color.forgeWarning)
                 }
             }
             .forgeCard()

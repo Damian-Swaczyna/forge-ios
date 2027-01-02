@@ -138,6 +138,8 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .foregroundStyle(Color.forgeOnAccent)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: height)
             .padding(.horizontal, Space.m)
             .background { LimeSurface(radius: Space.control) }

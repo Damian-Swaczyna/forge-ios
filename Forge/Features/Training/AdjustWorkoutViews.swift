@@ -43,7 +43,7 @@ struct ShortWorkoutSheet: View {
                     if minutes(short.seconds) != minutes(short.fullSeconds) { Text("zamiast \(minutes(short.fullSeconds))").font(.subheadline).foregroundStyle(Color.forgeSecondary) }
                 }
                 Text(short.fits ? (short.adjustment.changes.isEmpty ? "Cały trening mieści się w tym czasie." : "\(choice.name), najważniejsze ćwiczenia zostają.") : "Dłużej niż \(short.minutes) min. Zdejmij serię albo zostaw, jak jest.")
-                    .font(.subheadline).foregroundStyle(short.fits ? Color.forgeSecondary : Color.seriesFat)
+                    .font(.subheadline).foregroundStyle(short.fits ? Color.forgeSecondary : Color.forgeWarning)
             }
             VStack(spacing: Space.m) {
                 ForEach(short.kept) { item in
@@ -133,8 +133,7 @@ struct AvoidMuscleSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {
                     Text(AvoidMuscle.advice).font(.subheadline).foregroundStyle(Color.forgeText)
-                        .padding(Space.m).frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(RoundedRectangle(cornerRadius: Space.smallRadius).strokeBorder(Color.seriesFat))
+                        .forgeCard(.warning, padding: Space.m)
                     HStack {
                         Text(muscles.isEmpty ? "Dotknij mięśnia na sylwetce albo wybierz z listy." : picked).font(.subheadline.weight(muscles.isEmpty ? .regular : .semibold)).accessibilityIdentifier("avoided")
                         Spacer()

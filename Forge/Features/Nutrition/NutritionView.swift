@@ -168,7 +168,7 @@ private struct DayNutrition: View {
                 MacroShareBar(macros: sum)
             }
             if !meals.isEmpty { Text(fiberText(sum.fiber)).font(.footnote).foregroundStyle(Color.forgeSecondary) }
-            if let note = gapNote { Label(note, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Color.seriesFat) }
+            if let note = gapNote { Label(note, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Color.forgeWarning) }
         }
         .forgeCard()
         .onChange(of: sum) { old, new in

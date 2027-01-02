@@ -205,7 +205,7 @@ private struct ProductRow: View {
                 Text(name).multilineTextAlignment(.leading)
                 if !brand.isEmpty { Text(brand).font(.footnote).foregroundStyle(Color.forgeSecondary) }
                 Text(needsReview ? "Niepełne wartości, uzupełnij z etykiety" : "\(Int(per100.kcal.rounded())) kcal, białko \(unknown.contains(.protein) ? "nieznane" : "\(NumberText.short(per100.protein)) g") / 100 \(unit)")
-                    .font(.footnote).foregroundStyle(needsReview ? Color.seriesFat : Color.forgeSecondary)
+                    .font(.footnote).foregroundStyle(needsReview ? Color.forgeWarning : Color.forgeSecondary)
             }
             Spacer()
             if isFavorite { Image(systemName: "star.fill").foregroundStyle(Color.forgeAccentText).accessibilityLabel("Ulubiony") }
@@ -267,7 +267,7 @@ struct MacroSection: View {
             if limitsToWeight, macros.protein + macros.carbs + macros.fat > 101 {
                 Text("Suma białka, węglowodanów i tłuszczu nie może przekraczać 100 g.").foregroundStyle(Color.forgeDanger)
             } else if unknown.isDisjoint(with: Nutrient.main), macros.looksInconsistent {
-                Text("Z makro wychodzi około \(Int(macros.energyFromMacros)) kcal. Sprawdź, czy wartości są dobrze przepisane. Różnicę mogą też dawać błonnik, alkohol i słodziki.").foregroundStyle(Color.seriesFat)
+                Text("Z makro wychodzi około \(Int(macros.energyFromMacros)) kcal. Sprawdź, czy wartości są dobrze przepisane. Różnicę mogą też dawać błonnik, alkohol i słodziki.").foregroundStyle(Color.forgeWarning)
             } else {
                 Text("Puste pole znaczy „nie wiem”. Jeśli czegoś nie ma, wpisz 0.")
             }

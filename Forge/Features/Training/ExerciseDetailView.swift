@@ -324,5 +324,5 @@ private struct ProgressVerdict: View {
         case .tooLittle, .paused: "clock"
         }
     }
-    private var tint: Color { progress.verdict == .progress ? .forgeAccentText : progress.verdict == .drop || progress.verdict == .stagnation ? .seriesFat : .forgeText }
+    private var tint: Color { progress.verdict == .progress ? .forgeAccentText : progress.verdict == .drop || progress.verdict == .stagnation ? .forgeWarning : .forgeText }
 }

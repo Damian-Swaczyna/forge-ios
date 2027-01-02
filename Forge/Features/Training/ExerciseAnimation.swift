@@ -41,7 +41,7 @@ struct ExerciseAnimation: View {
                 let made = ExerciseFigure(model: files.model, motion: motion)
                 made.muscles.show(intensities, selected: nil, animated: false)
                 phase.value = made.progress
-                made.onMove = { [phase] in phase.value = $0 }
+                made.onMove = { [phase] in phase.move(to: $0) }
                 figure = made
                 isPlaying = !reduceMotion && settings.values.playsExercises
             }
@@ -74,8 +74,9 @@ struct ExerciseAnimation: View {
                         Text("Pozycja do utrzymania").font(.forgeLabel).foregroundStyle(.white.opacity(0.65))
                         Spacer()
                     } else {
-                        PhaseSlider(phase: phase) { value in
+                        PhaseSlider(phase: phase, isPlaying: isPlaying) { value in
                             isPlaying = false
+                            phase.value = value
                             figure.show(value)
                         }
                     }
@@ -104,11 +105,16 @@ struct ExerciseAnimation: View {
 
 /// Where the movement is now. Apart from the view, so that only the slider is drawn again on every frame.
 @MainActor @Observable
-private final class MovementPhase { var value = 0.0 }
+private final class MovementPhase {
+    var value = 0.0
+    /// The scale has 40 lines, so smaller steps would be drawn for nothing.
+    func move(to new: Double) { if abs(new - value) >= 0.02 || new != value && (new == 0 || new == 1) { value = new } }
+}
 
 /// Shows the phase of the movement on a scale. Dragging stops the figure at the chosen place.
 private struct PhaseSlider: View {
     let phase: MovementPhase
+    let isPlaying: Bool
     let onChange: (Double) -> Void
 
     var body: some View {
@@ -132,7 +138,7 @@ private struct PhaseSlider: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Faza ruchu")
-        .accessibilityValue("\(Int((phase.value * 100).rounded())) procent")
+        .accessibilityValue(isPlaying ? "w ruchu" : "\(Int((phase.value * 100).rounded())) procent")
         .accessibilityAdjustableAction { direction in onChange(min(1, max(0, phase.value + (direction == .increment ? 0.1 : -0.1)))) }
         .accessibilityIdentifier("movementPhase")
     }

@@ -9,6 +9,7 @@ struct NextPlanDayCard: View {
     @Environment(AppRouter.self) private var router
     @Environment(AgentStore.self) private var agent
     @Environment(AppSettings.self) private var settings
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var chosen: String?
     @State private var showsReady = false
     @State private var shortening: WorkoutChoice?
@@ -39,7 +40,8 @@ struct NextPlanDayCard: View {
                     PlanTargets(targets: isLighter ? choice.targets.map(lighter) : choice.targets)
                     if isLighter { Text("Lżejszy tydzień: te same ciężary, połowa serii.").font(.footnote).foregroundStyle(Color.forgeSecondary) }
                     Button { start(choice) } label: { Label("Zacznij: \(choice.name)", systemImage: "play.fill") }.buttonStyle(.forgePrimary).accessibilityIdentifier("startPlanDay")
-                    HStack(spacing: Space.s) {
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.s))
+                    layout {
                         Button("Mam mało czasu") { shortening = offered(choice, isLighter) }.accessibilityIdentifier("shortWorkout")
                         Button("Coś mnie boli") { avoiding = offered(choice, isLighter) }.accessibilityIdentifier("avoidMuscle")
                     }

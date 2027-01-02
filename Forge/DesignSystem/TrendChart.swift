@@ -98,6 +98,7 @@ struct TrendChart: View {
                 }
             }
             .chartYScale(domain: domain)
+            .chartXScale(range: .plotDimension(startPadding: 5, endPadding: 9))
             .chartXSelection(value: $selectedDate)
             .chartXAxis {
                 AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in

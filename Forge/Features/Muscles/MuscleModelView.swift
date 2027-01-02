@@ -104,7 +104,9 @@ final class MuscleScene {
     private let tilt = SCNNode()
     private var materials: [MuscleGroup: SCNMaterial] = [:]
     private var yaw: Float = 0.35
-    private var pitch: Float = 0
+    /// A little from above, so that the plate under the feet is seen.
+    private static let restingPitch: Float = 0.06
+    private var pitch: Float = restingPitch
     private static let restingScale = 1.04
     private static let restingHeight: Float = -0.13
     /// The view without any zoom.
@@ -205,7 +207,7 @@ final class MuscleScene {
         // The shorter way round.
         let turn = Float.pi * 2
         yaw = angle.radians + ((yaw - angle.radians) / turn).rounded() * turn
-        pitch = 0
+        pitch = Self.restingPitch
         SCNTransaction.begin()
         SCNTransaction.animationDuration = 0.6
         applyRotation()

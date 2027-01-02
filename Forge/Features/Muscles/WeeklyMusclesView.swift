@@ -312,7 +312,7 @@ private struct ChangeMark: View {
     let change: MuscleChange
     var body: some View {
         Image(systemName: change.direction == .up ? "arrow.up" : change.direction == .down ? "arrow.down" : "equal").font(.caption.weight(.bold))
-            .foregroundStyle(change.direction == .up ? Color.forgeAccentText : change.direction == .down ? Color.seriesFat : Color.forgeSecondary).frame(width: 16)
+            .foregroundStyle(change.direction == .up ? Color.forgeAccentText : change.direction == .down ? Color.forgeWarning : Color.forgeSecondary).frame(width: 16)
             .accessibilityLabel(change.direction == .up ? "więcej niż wcześniej" : change.direction == .down ? "mniej niż wcześniej" : "podobnie jak wcześniej")
     }
 }
