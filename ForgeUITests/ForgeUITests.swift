@@ -700,6 +700,10 @@ final class ForgeUITests: XCTestCase {
         sleep(1)
         shot("14-muscle-detail")
         app.buttons["Zamknij"].tap()
+        // In the sample weeks every big muscle has one workout. Two of them share a small one, and those are folded since 0.11.
+        let small = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mniejsze mięśnie'")).firstMatch
+        for _ in 0..<8 where !small.isHittable { app.swipeUp(velocity: .slow) }
+        small.tap()
         let frequency = app.buttons.matching(NSPredicate(format: "label CONTAINS ' razy, '")).firstMatch
         for _ in 0..<4 where !frequency.isHittable { app.swipeUp() }
         XCTAssertTrue(frequency.isHittable, "The weekly map must say how often a muscle was trained")
