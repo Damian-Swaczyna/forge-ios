@@ -31,7 +31,7 @@ struct ExerciseAnimation: View {
         if Self.isAvailable(slug), !failed {
             VStack(spacing: 0) {
                 PageTabs(pages: [(Page.motion, "Ruch"), (.muscles, "Mięśnie")], selection: $page).padding(.horizontal, Space.l).padding(.top, Space.xs)
-                stage.frame(height: height + 64)
+                stage.frame(height: height + 88)
             }
             .background(StageBackground())
             .clipShape(.rect(cornerRadius: Space.radius))
@@ -65,6 +65,11 @@ struct ExerciseAnimation: View {
         if let figure {
             let isMuscles = page == .muscles
             VStack(spacing: 0) {
+                // Above the figure, so that no equipment ever lies under it.
+                ZStack(alignment: .top) {
+                    if isMuscles { legend.transition(.opacity) } else { StageReadout(load: load, kind: kind, phase: phase).transition(.opacity) }
+                }
+                .frame(height: 46, alignment: .top)
                 ExerciseFigureView(figure: figure, isPlaying: isPlaying, isStanding: isMuscles, scans: effects.scansMuscles, moves: !reduceMotion, onReady: { isReady = true }) { muscle in
                     guard page == .muscles else { return }
                     withAnimation(Motion.change) { picked = muscle == picked ? nil : muscle }
@@ -74,9 +79,8 @@ struct ExerciseAnimation: View {
                     .accessibilityHint("Przeciągnij w bok, aby obrócić. Rozsuń palce, aby przybliżyć.")
                     .accessibilityIdentifier("exerciseAnimation")
                     .overlay { if !isReady { ProgressView().tint(.white).allowsHitTesting(false) } }
-                    .overlay(alignment: .top) {
-                        if isMuscles { legend.transition(.opacity) } else { StageReadout(load: load, kind: kind, phase: phase).allowsHitTesting(false).transition(.opacity) }
-                    }
+                    // High equipment leaves the picture without an edge.
+                    .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14); Rectangle() } }
                 Group { if isMuscles { angles(figure).transition(.opacity) } else { player(figure).transition(.opacity) } }
                     .frame(height: 64)
                     .padding(.horizontal, Space.l)
@@ -143,9 +147,7 @@ struct ExerciseAnimation: View {
                     if !text.isEmpty {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Circle().fill(Color.stageAccent.opacity(role == .primary ? 1 : 0.4)).frame(width: 8, height: 8)
-                            Text(text).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(role == .primary ? 0.95 : 0.65)).fixedSize(horizontal: false, vertical: true)
-                                // Beside the head.
-                                .frame(maxWidth: 118, alignment: .leading)
+                            Text(text).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(role == .primary ? 0.95 : 0.65)).lineLimit(1).minimumScaleFactor(0.65)
                         }
                     }
                 }
@@ -187,8 +189,6 @@ private struct StageReadout: View {
                     Text(settings.describe(SetRecord(weightKg: load.weightKg, reps: load.reps), kind: kind)).font(.forgeNumber).monospacedDigit().contentTransition(.numericText())
                     Text(source(load.source)).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.65))
                 }
-                // Beside the head, also with long numbers.
-                .frame(maxWidth: 140, alignment: .leading)
                 .animation(Motion.change, value: load)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("shownLoad")

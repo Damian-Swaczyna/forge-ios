@@ -171,7 +171,7 @@ private struct TurnedShape {
             body.reverse()
             ring.reverse()
         }
-        turn(.plate, body, around: 40)
+        turn(.plastic, body, around: 40)
         turn(.plateEdge, ring, around: 40)
     }
 
