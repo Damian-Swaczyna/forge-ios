@@ -55,7 +55,7 @@ struct GaugeRing<Center: View>: View {
                 }
             }
             .padding(9 + width / 2)
-            center().padding(width + 14)
+            center().padding(width + 17)
         }
         .aspectRatio(1, contentMode: .fit)
         .overlay { GeometryReader { geo in Sparks(trigger: light, count: 22, radius: geo.size.width * 0.62, delay: lightDelay, duration: 0.9).position(x: geo.size.width / 2, y: geo.size.height / 2) } }

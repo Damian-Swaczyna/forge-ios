@@ -458,6 +458,9 @@ final class ForgeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Na każdą stronę"].waitForExistence(timeout: 5))
         shot("125-plates")
         app.buttons["Zamknij"].firstMatch.tap()
+        // A tap while the sheet still slides away is lost.
+        XCTAssertTrue(app.staticTexts["Na każdą stronę"].waitForNonExistence(timeout: 10))
+        sleep(1)
 
         // Only the exercise that is being done is open.
         let folded = app.buttons.matching(NSPredicate(format: "identifier == 'openExercise' AND label BEGINSWITH 'Prostowanie'")).firstMatch
@@ -1591,7 +1594,7 @@ final class ForgeUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         app.tabBars.buttons["Postępy"].tap()
-        app.segmentedControls.buttons["Siła"].tap()
+        app.buttons["page-Siła"].tap()
         let verdict = app.descendants(matching: .any)["progressVerdict"].firstMatch
         reach(verdict, app)
         sleep(1)
